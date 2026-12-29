@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>Nova Launcher</string>
+<key>CFBundleDisplayName</key><string>Nova Launcher</string>
+<key>CFBundleIdentifier</key><string>local.novalauncher.mac</string>
+<key>CFBundleExecutable</key><string>NovaLauncher</string>
+<key>CFBundleIconFile</key><string>Nova</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>3.1.1</string>
+<key>CFBundleVersion</key><string>14</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSMicrophoneUsageDescription</key><string>Nova uses your microphone only when you choose to start or accept a Social voice call.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+</dict></plist>

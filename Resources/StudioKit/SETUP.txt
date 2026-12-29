@@ -1,0 +1,27 @@
+Nova Studio Kit — for experiences you own or edit
+
+1. Open your experience in Roblox Studio.
+2. Add a Script in ServerScriptService. Paste NovaServerDirectory.server.lua into it.
+3. Add a LocalScript in StarterPlayer > StarterPlayerScripts. Paste NovaHUD.client.lua into it.
+4. Edit the config at the top of the LocalScript to change position, colors,
+   font, background image and an optional death audio asset ID.
+5. Publish and test with multiple public servers. MemoryStore and teleports
+   require a published experience. Studio play mode shows the HUD, but the
+   public server directory and teleports need live servers.
+
+The server directory only lists the same place in this experience. It uses
+MemoryStore quotas and entries expire after 60 seconds. The server validates
+join requests. Set REGION in the server script only if your deployment knows
+its region. Roblox does not provide a hosting-region API here. Unspecified is
+the default. Region filtering checks the most recent 100 directory entries.
+
+Death audio and image assets must be available to the experience. Upload or
+use assets you have permission to use. The audio field is empty by default.
+The HUD is a separate ScreenGui in your experience. Its settings are session
+only. It cannot rearrange Roblox's protected menus or other games' interfaces.
+
+Optional lighting presets
+Place NovaLighting.server.lua in ServerScriptService to apply the selected
+Studio lighting preset to your own experience. Original leaves Lighting alone.
+The other presets add color correction, bloom and sun rays and change ambient
+light and brightness. Check compatibility with any existing lighting scripts.

@@ -1,0 +1,300 @@
+import AppKit
+import SwiftUI
+import CoreText
+import UniformTypeIdentifiers
+
+extension Color {
+    init(hex: String) {
+        let s = HexColor.normalize(hex) ?? "#10121E"
+        let n = UInt32(s.dropFirst(), radix: 16) ?? 0
+        self.init(red: Double((n >> 16) & 255) / 255,
+                  green: Double((n >> 8) & 255) / 255,
+                  blue: Double(n & 255) / 255)
+    }
+    var hexString: String? {
+        guard let rgb = NSColor(self).usingColorSpace(.deviceRGB) else { return nil }
+        func byte(_ v: CGFloat) -> Int { Int((min(1, max(0, v)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", byte(rgb.redComponent), byte(rgb.greenComponent), byte(rgb.blueComponent))
+    }
+}
+
+enum Section: String, CaseIterable, Identifiable {
+    case home = "Home", social = "Social", library = "Library", circle = "AFK Circle", daily = "Daily Games", ai = "AI Guess", servers = "Servers", mods = "Roblox Mods", hud = "Game HUD", appearance = "Appearance", themes = "Theme Studio", cursor = "Cursor Lab", guide = "Guide", settings = "Settings"
+    var id: String { rawValue }
+    var icon: String {
+        switch self {
+        case .home: return "house.fill"
+        case .social: return "bubble.left.and.bubble.right"
+        case .library: return "square.grid.2x2"
+        case .ai: return "sparkles"
+        case .daily: return "calendar"
+        case .circle: return "arrow.trianglehead.clockwise"
+        case .hud: return "rectangle.inset.filled"
+        case .servers: return "network"
+        case .appearance: return "rectangle.on.rectangle"
+        case .guide: return "book"
+        case .mods: return "shippingbox"
+        case .themes: return "paintpalette"
+        case .cursor: return "cursorarrow.rays"
+        case .settings: return "slider.horizontal.3"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .home: return "Your games and Nova friends"
+        case .social: return "Connect with linked Nova accounts"
+        case .library: return "Your personal collection"
+        case .ai: return "Guess from clues with on-device or connected AI"
+        case .daily: return "Three offline challenges that refresh each day"
+        case .circle: return "Timed circle walking for the focused Roblox window"
+        case .hud: return "Customize the panel shown over Roblox"
+        case .servers: return "Browse public servers and rejoin a saved instance"
+        case .appearance: return "Arrange your workspace and preview backgrounds"
+        case .guide: return "Get started and find customization resources"
+        case .mods: return "Customize your Roblox client assets"
+        case .themes: return "Shape the look of your workspace"
+        case .cursor: return "Design your pointer and click effects"
+        case .settings: return "Preferences and app information"
+        }
+    }
+}
+
+@MainActor
+final class LauncherStore: ObservableObject {
+    @Published var state = LauncherState() {
+        didSet { scheduleSave() }
+    }
+    @Published var section: Section = .home
+    @Published var socialFocusUsername: String?
+    @Published var socialJoin: SocialInvite?
+    @Published var modBusy = false
+    @Published var modBuildMessage: String?
+    @Published var modBuildFailed = false
+    @Published var managedRecord: ManagedRobloxRecord?
+    @Published var showAdd = false
+    @Published var editingGame: GameEntry?
+    @Published var notice: String?
+    @Published var focusSearch = false
+    private var saveTask: DispatchWorkItem?
+    private var noticeTask: DispatchWorkItem?
+    let directory: URL
+    var stateFile: URL { directory.appendingPathComponent("state.json") }
+
+    init() {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        directory = base.appendingPathComponent("NovaLauncher", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = directory.appendingPathComponent("state.json")
+        if FileManager.default.fileExists(atPath: file.path) {
+            do {
+                let data = try Data(contentsOf: file)
+                state = try JSONDecoder().decode(LauncherState.self, from: data)
+            } catch {
+                let backup = directory.appendingPathComponent("state-unreadable-\(UUID().uuidString).json")
+                try? FileManager.default.copyItem(at: file, to: backup)
+                notice = "Settings could not be read. A backup was kept."
+            }
+        }
+        _ = BuiltInAssets.registeredFonts
+        managedRecord = RobloxModBuilder.record(directory)
+        for (_, filename) in state.importedFonts {
+            let url = directory.appendingPathComponent(filename)
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }
+
+    lazy var gameOverlay = GameOverlayController(store: self)
+    lazy var circleWalk = CircleWalkController()
+    lazy var socialClient = SocialHomeClient()
+    var circlePreferences: CircleWalkPreferences { state.circleWalk ?? CircleWalkPreferences() }
+    func circleBinding<T>(_ key: WritableKeyPath<CircleWalkPreferences, T>) -> Binding<T> {
+        Binding(get: { self.circlePreferences[keyPath: key] }, set: { value in
+            var p = self.circlePreferences; p[keyPath: key] = value; self.state.circleWalk = p
+        })
+    }
+    var hud: GameHUDPreferences { state.gameHUD ?? GameHUDPreferences() }
+    func hudBinding<T>(_ key: WritableKeyPath<GameHUDPreferences, T>) -> Binding<T> {
+        Binding(get: { self.hud[keyPath: key] }, set: { value in
+            var p = self.hud; p[keyPath: key] = value; self.state.gameHUD = p
+            self.gameOverlay.refresh()
+        })
+    }
+    var appearance: LauncherAppearance { state.appearance ?? LauncherAppearance() }
+    var theme: LauncherTheme { state.theme }
+    var accent: Color { Color(hex: theme.accent) }
+    var secondary: Color { Color(hex: theme.secondary) }
+    var background: Color { Color(hex: theme.background) }
+    var surface: Color { Color(hex: theme.surface) }
+    func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
+        let scaled = size * CGFloat(state.theme.fontScale)
+        if state.theme.fontName == "System" { return .system(size: scaled, weight: weight) }
+        return .custom(state.theme.fontName, size: scaled)
+    }
+
+    private func scheduleSave() {
+        saveTask?.cancel()
+        let task = DispatchWorkItem { [weak self] in self?.saveNow() }
+        saveTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: task)
+    }
+    func saveNow() {
+        do {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(state).write(to: stateFile, options: .atomic)
+        } catch { notify("Could not save settings: \(error.localizedDescription)") }
+    }
+    func notify(_ message: String) {
+        noticeTask?.cancel()
+        notice = message
+        let task = DispatchWorkItem { [weak self] in self?.notice = nil }
+        noticeTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: task)
+    }
+    func sound() {
+        guard theme.sounds, let s = NSSound(named: NSSound.Name("Tink")) else { return }
+        s.volume = Float(min(1, max(0, theme.volume)))
+        s.stop(); s.play()
+    }
+    func navigate(_ destination: Section) {
+        section = destination
+        sound()
+    }
+    func toggleFavorite(_ game: GameEntry) {
+        guard let i = state.games.firstIndex(where: { $0.id == game.id }) else { return }
+        state.games[i].favorite.toggle(); sound()
+    }
+    func deleteGame(_ game: GameEntry) {
+        state.games.removeAll { $0.id == game.id }
+        notify("Game removed from your library.")
+    }
+    func saveGame(id: UUID?, name: String, placeID: String, privateLink: String?) -> Bool {
+        guard let valid = RobloxLinks.validID(placeID) else { notify("Invalid place ID."); return false }
+        if state.games.contains(where: { $0.placeID == valid && $0.id != id }) {
+            notify("This place is already in your library."); return false
+        }
+        if let privateLink, RobloxLinks.privateURL(privateLink) == nil {
+            notify("Use a valid Roblox private-server link."); return false
+        }
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let id, let i = state.games.firstIndex(where: { $0.id == id }) {
+            state.games[i].name = title.isEmpty ? "Place \(valid)" : String(title.prefix(70))
+            state.games[i].placeID = valid
+            state.games[i].privateLink = privateLink
+        } else {
+            state.games.insert(GameEntry(name: title.isEmpty ? "Place \(valid)" : String(title.prefix(70)),
+                                         placeID: valid, privateLink: privateLink, favorite: true), at: 0)
+        }
+        sound(); notify("Game saved."); return true
+    }
+    func launch(_ game: GameEntry) {
+        guard RobloxLinks.validID(game.placeID) != nil else { notify("Invalid place ID."); return }
+        let workspace = NSWorkspace.shared
+        let target: URL
+        if game.privateLink != nil {
+            guard let link = game.privateLink.flatMap(RobloxLinks.privateURL) else {
+                notify("Invalid private-server link."); return
+            }
+            target = link
+        } else {
+            let deep = game.launchURL
+            target = workspace.urlForApplication(toOpen: deep) == nil ? game.webLaunchURL : deep
+        }
+        if mods.hasEnabledMods {
+            guard let record = managedRecord, record.profile == mods else {
+                navigate(.mods); notify("Build the current Roblox mods first."); return
+            }
+            openManaged(target, record: record)
+        } else {
+            guard workspace.open(target) else { notify("Could not open Roblox."); return }
+        }
+        gameOverlay.arm()
+        if let i = state.games.firstIndex(where: { $0.id == game.id }) { state.games[i].lastLaunched = Date() }
+        sound(); notify("Opening \(game.name)…")
+    }
+    func openPage(_ game: GameEntry) { NSWorkspace.shared.open(game.pageURL) }
+    func apply(_ preset: LauncherTheme) {
+        state.theme = preset; sound(); notify("\(preset.name) applied.")
+    }
+    func savePreset(name: String) {
+        let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48))
+        guard !title.isEmpty else { return }
+        var copy = theme; copy.id = UUID(); copy.name = title
+        state.presets.append(copy); notify("Preset saved.")
+    }
+    func deletePreset(_ id: UUID) {
+        state.presets.removeAll { $0.id == id }; notify("Preset removed.")
+    }
+    func resetTheme() { state.theme = .violet; notify("Default theme restored.") }
+    private func pickFile(types: [UTType]) -> URL? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = types; panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+    func importImage(cursor: Bool) {
+        guard let url = pickFile(types: cursor ? [.png] : [.png, .jpeg, .heic]) else { return }
+        do {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            let limit = cursor ? 2_000_000 : 8_000_000
+            guard size > 0, size <= limit else { notify("Image is too large for this setting."); return }
+            let data = try Data(contentsOf: url)
+            guard NSImage(data: data) != nil else { notify("This image could not be opened."); return }
+            if cursor {
+                state.theme.cursorImage = data
+                state.theme.cursorStyle = .custom
+                state.theme.cursorEnabled = true
+            } else { state.theme.backgroundImage = data }
+            notify(cursor ? "Cursor image imported." : "Background imported.")
+        } catch { notify("Could not import image.") }
+    }
+    func importFont() {
+        guard let url = pickFile(types: [UTType(filenameExtension: "ttf")!, UTType(filenameExtension: "otf")!]) else { return }
+        do {
+            let filename = "\(UUID().uuidString).\(url.pathExtension.lowercased())"
+            let dest = directory.appendingPathComponent(filename)
+            try FileManager.default.copyItem(at: url, to: dest)
+            guard CTFontManagerRegisterFontsForURL(dest as CFURL, .process, nil),
+                  let descriptors = CTFontManagerCreateFontDescriptorsFromURL(dest as CFURL) as? [CTFontDescriptor],
+                  let descriptor = descriptors.first,
+                  let name = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String,
+                  NSFont(name: name, size: 14) != nil else {
+                notify("This font could not be registered."); return
+            }
+            state.importedFonts[name] = filename; state.theme.fontName = name
+            notify("Font imported.")
+        } catch { notify("Could not import font.") }
+    }
+    func exportTheme(_ preset: LauncherTheme? = nil) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = "\((preset ?? theme).name.replacingOccurrences(of: "/", with: "-")).json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(preset ?? theme).write(to: url, options: .atomic)
+            notify("Theme exported.")
+        } catch { notify("Could not export theme.") }
+    }
+    func importTheme() {
+        guard let url = pickFile(types: [.json]) else { return }
+        do {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size > 0, size < 16_000_000 else { notify("Theme file is too large."); return }
+            var t = try JSONDecoder().decode(LauncherTheme.self, from: Data(contentsOf: url))
+            guard [t.accent, t.secondary, t.background, t.surface].allSatisfy({ HexColor.normalize($0) != nil }),
+                  (t.backgroundImage?.count ?? 0) <= 8_000_000, (t.cursorImage?.count ?? 0) <= 2_000_000,
+                  (t.backgroundImage == nil || NSImage(data: t.backgroundImage!) != nil),
+                  (t.cursorImage == nil || NSImage(data: t.cursorImage!) != nil) else {
+                notify("Invalid theme file."); return
+            }
+            t.id = UUID(); t.name = String(t.name.prefix(48))
+            t.cursorSize = min(64, max(16, t.cursorSize))
+            t.hotspotX = min(1, max(0, t.hotspotX)); t.hotspotY = min(1, max(0, t.hotspotY))
+            t.glow = min(1, max(0, t.glow)); t.particles = min(80, max(0, t.particles))
+            t.fontScale = min(1.35, max(0.85, t.fontScale)); t.volume = min(1, max(0, t.volume))
+            if t.fontName != "System" && NSFont(name: t.fontName, size: 14) == nil { t.fontName = "System" }
+            state.presets.append(t); state.theme = t; notify("Theme imported.")
+        } catch { notify("Could not read this theme file.") }
+    }
+}

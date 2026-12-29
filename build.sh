@@ -1,0 +1,28 @@
+#!/bin/zsh
+set -euo pipefail
+cd "$(dirname "$0")"
+ROOT="$PWD"
+BUILD="$ROOT/.build"
+APP="$ROOT/Nova Launcher.app"
+mkdir -p "$BUILD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
+echo "Building Nova Launcher for $(uname -m)…"
+swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx14.0" \
+  -framework SwiftUI -framework AppKit -framework CoreText -framework UniformTypeIdentifiers -framework MetalKit -framework WebKit -Xlinker -weak_framework -Xlinker FoundationModels \
+  Sources/*.swift -o "$APP/Contents/MacOS/NovaLauncher"
+cp Info.plist "$APP/Contents/Info.plist"
+rm -rf "$APP/Contents/Resources/Presets"
+ditto Resources/Presets "$APP/Contents/Resources/Presets"
+ditto Resources/StudioKit "$APP/Contents/Resources/StudioKit"
+ditto Resources/Social "$APP/Contents/Resources/Social"
+swiftc Tools/make-icon.swift -o "$BUILD/make-icon"
+"$BUILD/make-icon" "$BUILD/icon.png"
+mkdir -p "$BUILD/Nova.iconset"
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" "$BUILD/icon.png" --out "$BUILD/Nova.iconset/icon_"$size"x"$size".png" >/dev/null
+  double=$((size * 2))
+  sips -z "$double" "$double" "$BUILD/icon.png" --out "$BUILD/Nova.iconset/icon_"$size"x"$size"@2x.png" >/dev/null
+done
+iconutil -c icns "$BUILD/Nova.iconset" -o "$APP/Contents/Resources/Nova.icns"
+plutil -lint "$APP/Contents/Info.plist"
+codesign --force --sign - "$APP"
+echo "Built $APP"

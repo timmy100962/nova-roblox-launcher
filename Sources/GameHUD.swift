@@ -1,0 +1,770 @@
+import SwiftUI
+import AppKit
+import CoreGraphics
+import UniformTypeIdentifiers
+
+private final class HUDPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+/// A separate macOS window that follows Roblox while Nova is running.
+@MainActor
+final class GameOverlayController: ObservableObject {
+    @Published var expanded = false { didSet { reposition() } }
+    @Published private(set) var watching = false
+    @Published private(set) var visible = false
+    @Published private(set) var now = Date()
+    @Published private(set) var sessionStarted: Date?
+    @Published private(set) var countdownEnd: Date?
+    @Published private(set) var countdownFinished = false
+    @Published private(set) var stopwatchStarted: Date?
+    @Published private(set) var stopwatchAccumulated: TimeInterval = 0
+    @Published private(set) var laps: [TimeInterval] = []
+    private weak var store: LauncherStore?
+    private var panel: HUDPanel?
+    private var timer: Timer?
+    private var sessionPID: pid_t?
+    private var lastBounds: CGRect?
+    init(store: LauncherStore) { self.store = store }
+
+    func arm() {
+        guard let store, store.hud.enabled else { return }
+        if timer != nil { tick(); return }
+        expanded = store.hud.initiallyExpanded
+        watching = true
+        let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+        timer = t
+        RunLoop.main.add(t, forMode: .common)
+        tick()
+    }
+    func stop() {
+        timer?.invalidate(); timer = nil
+        panel?.orderOut(nil); panel?.close(); panel = nil
+        lastBounds = nil; sessionPID = nil; sessionStarted = nil
+        visible = false; watching = false
+        countdownEnd = nil; countdownFinished = false
+        stopwatchStarted = nil; stopwatchAccumulated = 0; laps = []
+    }
+    func refresh() {
+        guard store?.hud.enabled == true else { stop(); return }
+        if timer == nil { arm() } else { tick() }
+    }
+    private func hidePanel() {
+        panel?.orderOut(nil); lastBounds = nil
+        if visible { visible = false }
+    }
+    private func tick() {
+        guard let store, store.hud.enabled else { stop(); return }
+        let date = Date()
+        if Int(date.timeIntervalSince1970) != Int(now.timeIntervalSince1970) { now = date }
+        if let end = countdownEnd, date >= end {
+            countdownEnd = nil; countdownFinished = true
+            NSSound.beep()
+        }
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer")
+        guard !apps.isEmpty else {
+            if sessionPID != nil { sessionPID = nil; sessionStarted = nil }
+            hidePanel()
+            return // Keep watching for the next Roblox launch.
+        }
+        let foreground = NSWorkspace.shared.frontmostApplication
+        let pid = apps.first(where: { $0.processIdentifier == foreground?.processIdentifier })?.processIdentifier ?? apps[0].processIdentifier
+        if sessionPID != pid {
+            sessionPID = pid; sessionStarted = date
+        }
+        guard apps.contains(where: { $0.processIdentifier == foreground?.processIdentifier }) ||
+                (foreground?.processIdentifier == ProcessInfo.processInfo.processIdentifier && panel?.isKeyWindow == true),
+              let bounds = windowBounds(for: Set(apps.map(\.processIdentifier))) else {
+            hidePanel(); return
+        }
+        if panel == nil {
+            let p = HUDPanel(contentRect: .zero,styleMask: [.borderless,.nonactivatingPanel],backing: .buffered,defer: false)
+            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
+            p.level = .floating; p.isFloatingPanel = true; p.hidesOnDeactivate = false
+            p.becomesKeyOnlyIfNeeded = true; p.isReleasedWhenClosed = false
+            p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+            p.contentView = NSHostingView(rootView: GameHUDPanel(controller: self).environmentObject(store))
+            panel = p
+        }
+        lastBounds = bounds
+        reposition()
+        if panel?.isVisible != true { panel?.orderFrontRegardless() }
+        if !visible { visible = true }
+    }
+    private func windowBounds(for pids: Set<pid_t>) -> CGRect? {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String: Any]],
+              let primary = NSScreen.screens.first else { return nil }
+        let candidates: [CGRect] = windows.compactMap { w in
+            guard let pid = w[kCGWindowOwnerPID as String] as? NSNumber, pids.contains(pid.int32Value),
+                  (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let dict = w[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: dict as CFDictionary),
+                  rect.width >= 400, rect.height >= 300 else { return nil }
+            return CGRect(x: rect.minX,y: primary.frame.maxY - rect.maxY,width: rect.width,height: rect.height)
+        }
+        return candidates.max { $0.width * $0.height < $1.width * $1.height }
+    }
+    private func reposition() {
+        guard let bounds = lastBounds, let store, let panel else { return }
+        let prefs = store.hud
+        let width = min(bounds.width - 24, expanded ? (prefs.compact ? 320 : 400) : 156)
+        let height = min(bounds.height - 48, expanded ? (prefs.compact ? 370 : 480) : 42)
+        guard width > 0, height > 0 else { return }
+        let right = prefs.position == .topRight || prefs.position == .bottomRight
+        let top = prefs.position == .topRight || prefs.position == .topLeft
+        let frame = CGRect(x: right ? bounds.maxX - width - 12 : bounds.minX + 12,
+                           y: top ? bounds.maxY - height - 36 : bounds.minY + 12,
+                           width: width,height: height)
+        if panel.frame != frame { panel.setFrame(frame,display: true) }
+    }
+    func openSettings(_ section: Section = .hud) {
+        store?.navigate(section)
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { !($0 is HUDPanel) && $0.canBecomeMain }) {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            NSWorkspace.shared.open(Bundle.main.bundleURL)
+        }
+        hidePanel()
+    }
+    func startCountdown(seconds: TimeInterval) {
+        guard seconds > 0, seconds <= 3600 else { return }
+        now = Date(); countdownEnd = now.addingTimeInterval(seconds); countdownFinished = false
+    }
+    func cancelCountdown() { countdownEnd = nil; countdownFinished = false }
+    var stopwatchElapsed: TimeInterval {
+        stopwatchAccumulated + (stopwatchStarted.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+    func toggleStopwatch() {
+        now = Date()
+        if let start = stopwatchStarted {
+            stopwatchAccumulated += max(0, now.timeIntervalSince(start)); stopwatchStarted = nil
+        } else { stopwatchStarted = now }
+    }
+    func resetStopwatch() { stopwatchStarted = nil; stopwatchAccumulated = 0; laps = [] }
+    func lap() {
+        now = Date()
+        guard stopwatchStarted != nil else { return }
+        laps.insert(stopwatchElapsed, at: 0); laps = Array(laps.prefix(5))
+    }
+}
+
+struct GameHUDPanel: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameOverlayController
+    @State private var tab: HUDTab = .quick
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkle").foregroundStyle(Color(hex: store.hud.accent))
+                Text("Nova HUD").font(store.font(13,.bold))
+                Spacer(minLength: 4)
+                if controller.expanded {
+                    Button { controller.openSettings() } label: { Image(systemName: "slider.horizontal.3") }
+                        .help("Open Nova HUD settings")
+                }
+                Button { controller.expanded.toggle() } label: {
+                    Image(systemName: controller.expanded ? "chevron.up" : "chevron.down")
+                }.help(controller.expanded ? "Collapse HUD" : "Expand HUD")
+            }.buttonStyle(.plain).padding(.horizontal,13).frame(height: 42)
+            if controller.expanded {
+                Divider().opacity(0.4)
+                if store.hud.layout == .sidebar {
+                    HStack(alignment: .top,spacing: 4) {
+                        ScrollView {
+                            VStack(spacing: 6) {
+                                ForEach(store.hud.tabs) { item in tabButton(item) }
+                            }.padding(.vertical,10)
+                        }.frame(width: 82)
+                        tabContent
+                    }
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(store.hud.tabs) { item in tabButton(item) }
+                        }.padding(8)
+                    }.fixedSize(horizontal: false, vertical: true)
+                    tabContent
+                }
+            }
+        }
+        .frame(maxWidth: .infinity,maxHeight: .infinity,alignment: .top)
+        .foregroundStyle(.white).background {
+            ZStack {
+                Color(hex: store.hud.background).opacity(store.hud.opacity)
+                if store.hud.useMedia && [.image,.video].contains(store.appearance.backgroundKind) {
+                    CustomBackdrop(appearance: store.appearance).opacity(0.7)
+                }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 15))
+        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.22)))
+        .preferredColorScheme(.dark)
+        .onAppear { tab = store.hud.initialTab }
+        .onChange(of: store.hud.tabs) { _, tabs in if !tabs.contains(tab) { tab = .quick } }
+        .onChange(of: store.hud.initialTab) { _, initial in tab = initial }
+    }
+    @ViewBuilder private var tabContent: some View {
+        switch tab {
+        case .quick: HUDQuickJoin()
+        case .servers: HUDServerFinder()
+        case .ai:
+            ScrollView {
+                VStack(alignment: .leading,spacing: 10) {
+                    NovaButton(title: "AI settings",icon: "key") { controller.openSettings(.ai) }
+                    AIGuessClueView(compact: true)
+                }.padding(8)
+            }
+        case .afk:
+            ScrollView { CircleWalkHUDControl().padding(13).frame(maxWidth: .infinity, alignment: .leading) }
+        case .tools: HUDSessionTools(controller: controller)
+        case .notes: ScrollView { HUDNotesEditor().padding(13) }
+        case .social: HUDSocialView()
+        }
+    }
+    private func tabButton(_ item: HUDTab) -> some View {
+        Button { tab = item } label: {
+            VStack(spacing: 3) {
+                Image(systemName: item.icon).font(.system(size: 12))
+                Text(item.rawValue).font(store.font(11,.semibold))
+            }.frame(minWidth: 46, maxWidth: store.hud.layout == .sidebar ? .infinity : nil).padding(7)
+                .background(tab == item ? Color(hex: store.hud.accent).opacity(0.25) : .white.opacity(0.05),
+                            in: RoundedRectangle(cornerRadius: 9))
+        }.buttonStyle(.plain)
+    }
+}
+
+struct HUDQuickJoin: View {
+    @EnvironmentObject var store: LauncherStore
+    @State private var filter = "Favorites"
+    @State private var query = ""
+    private var lastGame: GameEntry? {
+        store.state.games.filter { $0.lastLaunched != nil }.max { ($0.lastLaunched ?? .distantPast) < ($1.lastLaunched ?? .distantPast) }
+    }
+    private var games: [GameEntry] {
+        let list: [GameEntry]
+        if filter == "Favorites" { list = store.state.games.filter(\.favorite) }
+        else { list = store.state.games.filter { $0.lastLaunched != nil }.sorted { ($0.lastLaunched ?? .distantPast) > ($1.lastLaunched ?? .distantPast) } }
+        return query.isEmpty ? list : list.filter { $0.name.localizedCaseInsensitiveContains(query) }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading,spacing: 12) {
+                Text("Quick join").font(store.font(18,.bold))
+                if let lastGame {
+                    NovaButton(title: "Join \(lastGame.name)",icon: "play.fill",primary: true) { store.launch(lastGame) }
+                }
+                if let last = store.state.lastServer {
+                    NovaButton(title: "Rejoin last server",icon: "arrow.clockwise") {
+                        store.joinServer(place: last.placeID,server: last.serverID,name: last.name)
+                    }
+                }
+                Picker("Games", selection: $filter) {
+                    Text("Favorites").tag("Favorites"); Text("Recent").tag("Recent")
+                }.pickerStyle(.segmented)
+                TextField("Search games", text: $query).textFieldStyle(.roundedBorder)
+                if games.isEmpty {
+                    Text("No games here yet. Add favorites in Nova’s Library.").font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                }
+                ForEach(Array(games.prefix(10))) { game in
+                    HStack {
+                        Text(game.name).font(store.font(13,.medium)).lineLimit(1)
+                        Spacer()
+                        Button { store.toggleFavorite(game) } label: {
+                            Image(systemName: game.favorite ? "star.fill" : "star")
+                        }.buttonStyle(.plain).help("Toggle favorite")
+                        NovaButton(title: "Play",icon: "play.fill") { store.launch(game) }
+                    }
+                }
+            }.frame(maxWidth: .infinity,alignment: .leading).padding(13)
+        }
+    }
+}
+
+private func hudTime(_ seconds: TimeInterval) -> String {
+    let n = max(0, Int(seconds))
+    return String(format: "%d:%02d", n / 60, n % 60)
+}
+
+struct HUDSessionTools: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameOverlayController
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Session tools", systemImage: "timer").font(store.font(18,.bold))
+                if let start = controller.sessionStarted {
+                    Text("Roblox app open · \(hudTime(controller.now.timeIntervalSince(start)))")
+                        .font(store.font(13)).foregroundStyle(store.accent)
+                }
+                Divider()
+                Text("Countdown").font(store.font(14,.bold))
+                if let end = controller.countdownEnd {
+                    Text(hudTime(ceil(end.timeIntervalSince(controller.now)))).font(store.font(23,.bold)).monospacedDigit()
+                    NovaButton(title: "Cancel timer") { controller.cancelCountdown() }
+                } else {
+                    if controller.countdownFinished { Text("Timer finished").foregroundStyle(store.accent) }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 58))], alignment: .leading) {
+                        ForEach([1, 5, 10, 25], id: \.self) { minutes in
+                            NovaButton(title: "\(minutes)m") { controller.startCountdown(seconds: Double(minutes * 60)) }
+                        }
+                    }
+                }
+                Divider()
+                Text("Stopwatch").font(store.font(14,.bold))
+                Text(hudTime(controller.stopwatchElapsed)).font(store.font(23,.bold)).monospacedDigit()
+                HStack {
+                    NovaButton(title: controller.stopwatchStarted == nil ? "Start" : "Pause") { controller.toggleStopwatch() }
+                    NovaButton(title: "Lap") { controller.lap() }.disabled(controller.stopwatchStarted == nil)
+                    NovaButton(title: "Reset") { controller.resetStopwatch() }
+                }
+                ForEach(Array(controller.laps.enumerated()), id: \.offset) { index, lap in
+                    Text("Lap \(controller.laps.count - index) · \(hudTime(lap))").font(store.font(12))
+                }
+                Divider()
+                Text("HUD appearance").font(store.font(14,.bold))
+                Picker("Position", selection: store.hudBinding(\.position)) {
+                    ForEach(HUDPosition.allCases) { Text($0.rawValue).tag($0) }
+                }
+                Toggle("Compact panel", isOn: store.hudBinding(\.compact)).tint(store.accent)
+                NovaButton(title: "All HUD settings", icon: "slider.horizontal.3") { controller.openSettings() }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(13)
+        }
+    }
+}
+
+struct HUDNotesEditor: View {
+    @EnvironmentObject var store: LauncherStore
+    @State private var draft = ""
+    private var notes: [HUDNote] { store.state.hudNotes ?? [] }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Local notes", systemImage: "note.text").font(store.font(18,.bold))
+            Text("Keep a checklist or save game codes on this Mac.")
+                .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+            TextField("New note or task", text: $draft, axis: .vertical)
+                .textFieldStyle(.roundedBorder).lineLimit(1...3)
+                .onSubmit { add() }
+            NovaButton(title: "Add note", icon: "plus") { add() }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || notes.count >= 30)
+            ForEach(notes) { note in
+                HStack(alignment: .top) {
+                    Button { toggle(note.id) } label: {
+                        Image(systemName: note.done ? "checkmark.circle.fill" : "circle")
+                    }.buttonStyle(.plain).help("Toggle completed")
+                    Text(note.text).font(store.font(13)).strikethrough(note.done)
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(note.text, forType: .string)
+                    } label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain).help("Copy note")
+                    Button { remove(note.id) } label: { Image(systemName: "trash") }
+                        .buttonStyle(.plain).help("Delete note")
+                }
+                Divider().opacity(0.3)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func add() {
+        let text = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
+        guard !text.isEmpty, notes.count < 30 else { return }
+        store.state.hudNotes = notes + [HUDNote(text: text)]
+        draft = ""
+    }
+    private func toggle(_ id: UUID) {
+        var list = notes
+        guard let index = list.firstIndex(where: { $0.id == id }) else { return }
+        list[index].done.toggle(); store.state.hudNotes = list
+    }
+    private func remove(_ id: UUID) { store.state.hudNotes = notes.filter { $0.id != id } }
+}
+
+struct HUDServerBookmarkRow: View {
+    @EnvironmentObject var store: LauncherStore
+    let server: ServerBookmark
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(server.name).font(store.font(13,.medium)).lineLimit(1)
+                Text(String(server.serverID.prefix(8))).font(store.font(10)).foregroundStyle(.white.opacity(0.55))
+            }
+            Spacer()
+            Button { store.toggleSavedServer(server) } label: {
+                Image(systemName: store.isServerSaved(server) ? "star.fill" : "star")
+            }.buttonStyle(.plain).help("Toggle saved server")
+            NovaButton(title: "Join") { store.joinServer(place: server.placeID, server: server.serverID, name: server.name) }
+        }
+    }
+}
+
+private struct HUDMonitorStatus: View {
+    @ObservedObject var controller: GameOverlayController
+    var body: some View {
+        Label(controller.visible ? "HUD visible on Roblox" : controller.watching ? "Watching for Roblox" : "HUD is off",
+              systemImage: controller.visible ? "checkmark.circle.fill" : "eye")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+}
+
+private struct HUDTabSettings: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("HUD tabs").font(store.font(15,.bold))
+            HStack {
+                NovaButton(title: "Minimal") { applyProfile([.quick, .tools], compact: true) }
+                NovaButton(title: "Explorer") { applyProfile([.quick, .servers, .tools, .notes], compact: false) }
+                NovaButton(title: "All tabs") { applyProfile(HUDTab.allCases, compact: false) }
+            }
+            Text("Show or reorder tabs. Quick is always available.").font(store.font(11)).foregroundStyle(.white.opacity(0.6))
+            ForEach(HUDTab.allCases) { tab in
+                HStack {
+                    Toggle(tab.rawValue, isOn: Binding(
+                        get: { store.hud.tabs.contains(tab) },
+                        set: { enabled in
+                            var tabs = store.hud.tabs
+                            if enabled && !tabs.contains(tab) { tabs.append(tab) }
+                            if !enabled && tab != .quick { tabs.removeAll { $0 == tab } }
+                            store.hudBinding(\.enabledTabs).wrappedValue = tabs
+                            if let start = store.hud.startTab, !tabs.contains(start) {
+                                store.hudBinding(\.startTab).wrappedValue = .quick
+                            }
+                        }
+                    )).disabled(tab == .quick)
+                    Spacer()
+                    if let index = store.hud.tabs.firstIndex(of: tab) {
+                        Button { move(tab, by: -1) } label: { Image(systemName: "chevron.up") }
+                            .disabled(index == 0).help("Move tab earlier")
+                        Button { move(tab, by: 1) } label: { Image(systemName: "chevron.down") }
+                            .disabled(index == store.hud.tabs.count - 1).help("Move tab later")
+                    }
+                }
+            }
+            Picker("Opening tab", selection: Binding(
+                get: { store.hud.initialTab },
+                set: { store.hudBinding(\.startTab).wrappedValue = $0 }
+            )) {
+                ForEach(store.hud.tabs) { Text($0.rawValue).tag($0) }
+            }
+        }
+    }
+    private func applyProfile(_ tabs: [HUDTab], compact: Bool) {
+        var hud = store.hud
+        hud.enabledTabs = tabs; hud.startTab = .quick; hud.compact = compact
+        store.state.gameHUD = hud
+        store.gameOverlay.refresh()
+    }
+    private func move(_ tab: HUDTab, by offset: Int) {
+        var tabs = store.hud.tabs
+        guard let index = tabs.firstIndex(of: tab), tabs.indices.contains(index + offset) else { return }
+        tabs.swapAt(index, index + offset)
+        store.hudBinding(\.enabledTabs).wrappedValue = tabs
+    }
+}
+
+struct HUDServerFinder: View {
+    @EnvironmentObject var store: LauncherStore
+    @State private var place = ""
+    @State private var region: ServerRegion = .all
+    @State private var results: [PublicServer] = []
+    @State private var resultPlace = ""
+    @State private var message = ""
+    @State private var busy = false
+    @State private var consent = false
+    @State private var cursor: String?
+    @State private var list = "Saved"
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading,spacing: 10) {
+                Picker("Server list", selection: $list) {
+                    Text("Saved").tag("Saved"); Text("Recent").tag("Recent")
+                }.pickerStyle(.segmented)
+                let bookmarks = list == "Saved" ? (store.state.savedServers ?? []) : (store.state.serverHistory ?? [])
+                if bookmarks.isEmpty {
+                    Text(list == "Saved" ? "Star a server to save it here." : "Joined servers will appear here.")
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                }
+                ForEach(bookmarks) { server in HUDServerBookmarkRow(server: server) }
+                Divider()
+                TextField("Place ID or Roblox link",text: $place).textFieldStyle(.roundedBorder)
+                Picker("Region",selection: $region) {
+                    ForEach(ServerRegion.allCases) { Text($0.rawValue).tag($0) }
+                }
+                if region != .all && store.state.regionLookupConsent != true {
+                    Text("Region lookup shares the place ID and location request with RoValra.")
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                    NovaButton(title: "Enable lookup") { consent = true }
+                }
+                NovaButton(title: busy ? "Searching…" : "Find servers",icon: "magnifyingglass",primary: true) { search(more: false) }
+                    .disabled(busy || RobloxLinks.placeID(place) == nil || (region != .all && store.state.regionLookupConsent != true))
+                if !message.isEmpty { Text(message).font(store.font(11)).foregroundStyle(.white.opacity(0.7)) }
+                ForEach(results) { server in
+                    HStack {
+                        VStack(alignment: .leading,spacing: 3) {
+                            Text(server.location ?? "Public server").font(store.font(13,.semibold))
+                            Text("\(server.playing)/\(server.maxPlayers) · \(server.id.prefix(8))")
+                                .font(store.font(10)).foregroundStyle(.white.opacity(0.6))
+                        }
+                        Spacer()
+                        let bookmark = ServerBookmark(placeID: resultPlace, serverID: server.id, name: "Place \(resultPlace)", date: Date())
+                        Button { store.toggleSavedServer(bookmark) } label: {
+                            Image(systemName: store.isServerSaved(bookmark) ? "star.fill" : "star")
+                        }.buttonStyle(.plain).help("Save server")
+                        NovaButton(title: "Join") { store.joinServer(place: resultPlace,server: server.id,name: "Place \(resultPlace)") }
+                            .disabled(server.playing >= server.maxPlayers)
+                    }
+                    Divider().opacity(0.35)
+                }
+                if cursor != nil { NovaButton(title: "More servers") { search(more: true) }.disabled(busy) }
+            }.padding(13)
+        }
+        .onAppear {
+            if place.isEmpty { place = store.state.lastServer?.placeID ?? store.state.games.first?.placeID ?? "" }
+        }
+        .alert("Enable RoValra lookup?",isPresented: $consent) {
+            Button("Cancel",role: .cancel) {}
+            Button("Enable") { store.state.regionLookupConsent = true }
+        } message: { Text("Searches send the place ID and requested location to apis.rovalra.com. You can disable lookup in Nova’s Servers page.") }
+    }
+    private func search(more: Bool) {
+        guard let id = RobloxLinks.placeID(place), !busy else { return }
+        let selection = region, next = more ? cursor : nil
+        guard selection == .all || store.state.regionLookupConsent == true else { return }
+        if more && (id != resultPlace || selection != .all) { return }
+        busy = true; message = ""
+        if !more { results = []; cursor = nil; resultPlace = id }
+        Task {
+            defer { busy = false }
+            do {
+                if selection == .all {
+                    let page = try await ServerLookup.publicPage(place: id,cursor: next)
+                    let existing = Set(results.map(\.id))
+                    results += page.data.filter { ServerLookup.validServerID($0.id) && !existing.contains($0.id) }
+                    cursor = page.nextPageCursor
+                } else {
+                    results = try await ServerLookup.regional(place: id,region: selection); cursor = nil
+                }
+                if results.isEmpty { message = "No servers found." }
+            } catch { message = error.localizedDescription }
+        }
+    }
+}
+
+struct GameHUDStudio: View {
+    @EnvironmentObject var store: LauncherStore
+    @State private var studioExport = false
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading,spacing: 16) {
+                Panel {
+                    VStack(alignment: .leading,spacing: 12) {
+                        Label("Game window overlay",systemImage: "rectangle.on.rectangle").font(store.font(21,.bold))
+                        Text("Nova keeps watching for Roblox while Nova is open. The panel returns when you rejoin or reopen Roblox, even if you launch it outside Nova.")
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.68))
+                        Toggle("Show HUD whenever Roblox is open",isOn: store.hudBinding(\.enabled)).tint(store.accent)
+                        HUDMonitorStatus(controller: store.gameOverlay)
+                        HUDLayoutPreview()
+                        NovaButton(title: "Show with running Roblox",icon: "rectangle.on.rectangle",primary: true) {
+                            store.gameOverlay.arm()
+                            store.notify("HUD will appear when Roblox is in front.")
+                        }.disabled(!store.hud.enabled)
+                    }
+                }
+                Panel {
+                    VStack(alignment: .leading,spacing: 13) {
+                        Label("HUD layout",systemImage: "slider.horizontal.3").font(store.font(18,.bold))
+                        Picker("Position",selection: store.hudBinding(\.position)) {
+                            ForEach(HUDPosition.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        Picker("Navigation",selection: Binding(
+                            get: { store.hud.layout ?? .tabs },
+                            set: { store.hudBinding(\.layout).wrappedValue = $0 }
+                        )) {
+                            ForEach(HUDLayout.allCases) { Text($0.rawValue).tag($0) }
+                        }.pickerStyle(.segmented)
+                        HUDTabSettings()
+                        Toggle("Compact panel",isOn: store.hudBinding(\.compact)).tint(store.accent)
+                        Toggle("Start expanded",isOn: store.hudBinding(\.initiallyExpanded)).tint(store.accent)
+                        HexEditor(label: "HUD accent",value: store.hudBinding(\.accent))
+                        HexEditor(label: "HUD background",value: store.hudBinding(\.background))
+                        SettingSlider(label: "Background opacity",value: store.hudBinding(\.opacity),range: 0.35...1,format: { "\(Int($0 * 100))%" })
+                        Toggle("Use Nova’s image or video background",isOn: store.hudBinding(\.useMedia)).tint(store.accent)
+                        Text("Choose media in Appearance. The HUD uses Nova’s font from Theme Studio.")
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.6))
+                    }
+                }
+                Panel { HUDNotesEditor() }
+                Panel {
+                    VStack(alignment: .leading,spacing: 12) {
+                        Label("Inside your own Roblox game",systemImage: "hammer").font(store.font(18,.bold))
+                        Text("For real in-game UI, use Roblox Studio to add Nova’s editable HUD scripts to an experience you own. The overlay cannot rearrange Roblox’s built-in menus or another creator’s game UI.")
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.67))
+                        Picker("Studio lighting preset",selection: Binding(
+                            get: { store.hud.studioLighting ?? .original },
+                            set: { store.hudBinding(\.studioLighting).wrappedValue = $0 }
+                        )) {
+                            ForEach(StudioLightingPreset.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        Text("The export includes an optional lighting script for your own experience.")
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                        TextField("Death audio asset ID · optional",text: Binding(
+                            get: { store.hud.studioDeathID ?? "" },
+                            set: { store.hudBinding(\.studioDeathID).wrappedValue = $0 }
+                        )).textFieldStyle(.roundedBorder)
+                        TextField("Background image asset ID · optional",text: Binding(
+                            get: { store.hud.studioImageID ?? "" },
+                            set: { store.hudBinding(\.studioImageID).wrappedValue = $0 }
+                        )).textFieldStyle(.roundedBorder)
+                        Picker("Studio HUD font",selection: Binding(
+                            get: { store.hud.studioFont ?? "Gotham" },
+                            set: { store.hudBinding(\.studioFont).wrappedValue = $0 }
+                        )) {
+                            ForEach(["Gotham","GothamBold","Code","SourceSans","SourceSansBold","Nunito","Arcade"],id: \.self) {
+                                Text($0).tag($0)
+                            }
+                        }
+                        HStack {
+                            NovaButton(title: "Export Studio scripts",icon: "square.and.arrow.up") { studioExport = true }
+                            NovaButton(title: "Save Brick Clatter WAV",icon: "waveform") { store.saveBrickAudio() }
+                        }
+                        Text("To use Brick Clatter in your game, upload the WAV to Roblox and enter its permitted audio asset ID above.")
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                        Text("Export includes layout, quick join, a server directory and optional death audio. Follow the included setup guide.")
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                    }
+                }
+            }.padding(28)
+        }
+        .alert("Export Studio scripts?",isPresented: $studioExport) {
+            Button("Cancel",role: .cancel) {}
+            Button("Choose folder") { store.exportStudioScripts() }
+        } message: { Text("Choose a folder for a new Nova Studio Kit directory.") }
+    }
+}
+
+struct HUDLayoutPreview: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                LinearGradient(colors: [Color(hex: "#72BCEC"),Color(hex: "#A7DCE8")],startPoint: .top,endPoint: .bottom)
+                VStack(spacing: 0) {
+                    Spacer()
+                    HStack(alignment: .bottom,spacing: 0) {
+                        ForEach(0..<12) { i in
+                            Rectangle().fill(i % 3 == 0 ? Color(hex: "#69AB72") : Color(hex: "#80BD79"))
+                                .frame(height: CGFloat(24 + (i * 19 % 45)))
+                        }
+                    }
+                    Rectangle().fill(Color(hex: "#619A62")).frame(height: 28)
+                }
+                VStack {
+                    if store.hud.position == .bottomLeft || store.hud.position == .bottomRight { Spacer() }
+                    HStack {
+                        if store.hud.position == .topRight || store.hud.position == .bottomRight { Spacer() }
+                        VStack(alignment: .leading,spacing: 6) {
+                            Label("Nova HUD",systemImage: "sparkle").font(.system(size: 11,weight: .bold))
+                                .foregroundStyle(Color(hex: store.hud.accent))
+                            if store.hud.layout == .sidebar {
+                                HStack(alignment: .top,spacing: 6) {
+                                    VStack(spacing: 4) {
+                                        previewTab("Quick", selected: true)
+                                        previewTab("Servers", selected: false)
+                                    }
+                                    previewContent
+                                }
+                            } else {
+                                HStack(spacing: 4) {
+                                    previewTab("Quick", selected: true)
+                                    previewTab("Servers", selected: false)
+                                }
+                                previewContent
+                            }
+                        }.padding(10).background(Color(hex: store.hud.background).opacity(store.hud.opacity),
+                                                 in: RoundedRectangle(cornerRadius: 9))
+                            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.3)))
+                        if store.hud.position == .topLeft || store.hud.position == .bottomLeft { Spacer() }
+                    }
+                    if store.hud.position == .topLeft || store.hud.position == .topRight { Spacer() }
+                }.padding(12)
+            }.frame(width: g.size.width,height: g.size.height).clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 14))
+        }.frame(height: 170)
+    }
+    private func previewTab(_ title: String, selected: Bool) -> some View {
+        Text(title).font(.system(size: 9,weight: .semibold))
+            .padding(.horizontal,6).padding(.vertical,4)
+            .background(selected ? Color(hex: store.hud.accent).opacity(0.4) : .white.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 4))
+    }
+    private var previewContent: some View {
+        VStack(alignment: .leading,spacing: 4) {
+            Capsule().fill(.white.opacity(0.6)).frame(width: 50,height: 4)
+            Capsule().fill(Color(hex: store.hud.accent)).frame(width: 38,height: 7)
+        }
+    }
+}
+
+extension LauncherStore {
+    func saveBrickAudio() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "BrickClatter.wav"
+        panel.allowedContentTypes = [UTType(filenameExtension: "wav")!]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try BuiltInAssets.data("Sounds/BrickClatter.wav").write(to: url,options: .atomic); notify("WAV saved.") }
+        catch { notify("Could not save audio.") }
+    }
+    func exportStudioScripts() {
+        let prefs = hud
+        for id in [prefs.studioDeathID, prefs.studioImageID].compactMap({ $0 }).filter({ !$0.isEmpty }) {
+            guard RobloxLinks.validID(id) != nil else { notify("Use numeric Roblox asset IDs."); return }
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let parent = panel.url,
+              let source = Bundle.main.resourceURL?.appendingPathComponent("StudioKit",isDirectory: true) else { return }
+        do {
+            let fm = FileManager.default
+            var destination = parent.appendingPathComponent("Nova Studio Kit",isDirectory: true)
+            if fm.fileExists(atPath: destination.path) {
+                destination = parent.appendingPathComponent("Nova Studio Kit " + UUID().uuidString.prefix(8),isDirectory: true)
+            }
+            try fm.copyItem(at: source,to: destination)
+            let script = destination.appendingPathComponent("NovaHUD.client.lua")
+            var lua = try String(contentsOf: script,encoding: .utf8)
+            func rgb(_ value: String) -> String {
+                let n = UInt32((HexColor.normalize(value) ?? "#10121E").dropFirst(),radix: 16) ?? 0
+                return "Color3.fromRGB(\((n >> 16) & 255), \((n >> 8) & 255), \(n & 255))"
+            }
+            let position = prefs.position.rawValue.replacingOccurrences(of: " ",with: "")
+            let font = ["Gotham","GothamBold","Code","SourceSans","SourceSansBold","Nunito","Arcade"]
+                .contains(prefs.studioFont ?? "") ? prefs.studioFont! : "Gotham"
+            lua = lua.replacingOccurrences(of: "position = \"TopRight\"",with: "position = \"\(position)\"")
+            lua = lua.replacingOccurrences(of: "accent = Color3.fromRGB(155, 123, 255)",with: "accent = \(rgb(prefs.accent))")
+            lua = lua.replacingOccurrences(of: "background = Color3.fromRGB(23, 26, 43)",with: "background = \(rgb(prefs.background))")
+            lua = lua.replacingOccurrences(of: "transparency = 0.12",with: "transparency = \(min(1,max(0,1-prefs.opacity)))")
+            lua = lua.replacingOccurrences(of: "font = Enum.Font.Gotham",with: "font = Enum.Font.\(font)")
+            lua = lua.replacingOccurrences(of: "compact = false",with: "compact = \(prefs.compact)")
+            lua = lua.replacingOccurrences(of: "initiallyExpanded = false",with: "initiallyExpanded = \(prefs.initiallyExpanded)")
+            if prefs.layout == .sidebar { lua = lua.replacingOccurrences(of: "layout = \"Tabs\"",with: "layout = \"Stacked\"") }
+            for (field,id) in [("deathSoundId",prefs.studioDeathID),("backgroundImage",prefs.studioImageID)] {
+                if let id, !id.isEmpty {
+                    lua = lua.replacingOccurrences(of: "\(field) = \"\"",with: "\(field) = \"rbxassetid://\(id)\"")
+                }
+            }
+            try lua.write(to: script,atomically: true,encoding: .utf8)
+            let lighting = destination.appendingPathComponent("NovaLighting.server.lua")
+            var lightingLua = try String(contentsOf: lighting,encoding: .utf8)
+            lightingLua = lightingLua.replacingOccurrences(of: "local PRESET = \"Original\"",
+                with: "local PRESET = \"\((prefs.studioLighting ?? .original).rawValue)\"")
+            try lightingLua.write(to: lighting,atomically: true,encoding: .utf8)
+            NSWorkspace.shared.open(destination)
+            notify("Studio kit exported.")
+        } catch { notify("Could not export Studio kit: " + error.localizedDescription) }
+    }
+}

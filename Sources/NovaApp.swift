@@ -1,0 +1,133 @@
+import SwiftUI
+import AppKit
+
+@main
+struct NovaLauncherApp: App {
+    @StateObject private var store = LauncherStore()
+    var body: some Scene {
+        WindowGroup("Nova Launcher") {
+            NovaRoot()
+                .environmentObject(store)
+                .frame(minWidth: 940, minHeight: 630)
+                .preferredColorScheme(.dark)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    store.circleWalk.stop(); store.gameOverlay.stop(); LocalSocialService.shared.stop(); store.saveNow()
+                }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1180, height: 780)
+        .commands {
+            CommandGroup(after: .newItem) {
+                Button("Add Game…") { store.showAdd = true }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Button("Search Library") { store.navigate(.library); store.focusSearch = true }.keyboardShortcut("f")
+            }
+            CommandMenu("Workspace") {
+                Button("Home") { store.navigate(.home) }
+                Button("Social") { store.navigate(.social) }
+                Button("Library") { store.navigate(.library) }.keyboardShortcut("1")
+                Button("Roblox Mods") { store.navigate(.mods) }.keyboardShortcut("2")
+                Button("Theme Studio") { store.navigate(.themes) }.keyboardShortcut("3")
+                Button("Cursor Lab") { store.navigate(.cursor) }.keyboardShortcut("4")
+                Button("Appearance") { store.navigate(.appearance) }.keyboardShortcut("6")
+                Button("Servers") { store.navigate(.servers) }.keyboardShortcut("7")
+                Button("Guide") { store.navigate(.guide) }.keyboardShortcut("8")
+                Button("AI Guess") { store.navigate(.ai) }
+                Button("Daily Games") { store.navigate(.daily) }
+                Button("AFK Circle") { store.navigate(.circle) }
+                Button("Game HUD") { store.navigate(.hud) }.keyboardShortcut("9")
+                Button("Settings") { store.navigate(.settings) }.keyboardShortcut("5")
+            }
+        }
+    }
+}
+
+struct NovaRoot: View {
+    @EnvironmentObject var store: LauncherStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var intro = false
+    @State private var didAppear = false
+    var body: some View {
+        ZStack {
+            WorkspaceBackdrop().ignoresSafeArea()
+            HStack(spacing: 0) {
+                if store.appearance.navigation == .sidebar { Sidebar() }
+                else if store.appearance.navigation == .rail { IconRail() }
+                VStack(spacing: 0) {
+                    if store.appearance.navigation == .top { TopNavigation() }
+                    header
+                    Group {
+                        switch store.section {
+                        case .home: NovaHomeView()
+                        case .social: SocialHub()
+                        case .library: LibraryView()
+                        case .servers: ServerBrowser()
+                        case .hud: GameHUDStudio()
+                        case .ai: AIGuessStudio()
+                        case .daily: DailyGamesView()
+                        case .circle: CircleWalkView()
+                        case .appearance: AppearanceStudio()
+                        case .guide: GuideView()
+                        case .mods: RobloxModsView()
+                        case .themes: ThemeStudio()
+                        case .cursor: CursorLab()
+                        case .settings: PreferencesView()
+                        }
+                    }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            if intro {
+                ZStack {
+                    store.background.ignoresSafeArea()
+                    VStack(spacing: 18) {
+                        BrandMark(size: 75)
+                        Text("NOVA LAUNCHER").font(.system(size: 15,weight: .heavy,design: .monospaced)).tracking(3)
+                    }
+                }.transition(.opacity).allowsHitTesting(false)
+            }
+        }
+        .foregroundStyle(.white)
+        .overlay(alignment: .bottom) {
+            if let notice = store.notice {
+                HStack(spacing: 9) {
+                    Image(systemName: "info.circle.fill").foregroundStyle(store.accent)
+                    Text(notice).font(store.font(13,.medium))
+                }.padding(.horizontal,16).padding(.vertical,11)
+                    .background(.regularMaterial,in: Capsule())
+                    .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+                    .padding(.bottom,18).allowsHitTesting(false)
+            }
+        }
+        .overlay { CursorOverlay(theme: store.theme).allowsHitTesting(false) }
+        .sheet(isPresented: $store.showAdd) { GameEditor().environmentObject(store) }
+        .sheet(item: $store.editingGame) { game in GameEditor(game: game).environmentObject(store) }
+        .onAppear {
+            guard !didAppear else { return }; didAppear = true
+            store.gameOverlay.refresh()
+            if store.theme.intro && !reduceMotion && !store.theme.lowPower {
+                intro = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
+                    withAnimation(.easeOut(duration: 0.25)) { intro = false }
+                }
+            }
+        }
+    }
+    private var header: some View {
+        HStack(alignment: .bottom,spacing: 10) {
+            VStack(alignment: .leading,spacing: 5) {
+                Eyebrow(text: "Nova workspace / \(store.section.rawValue)")
+                Text(store.section.rawValue).font(store.font(30,.bold)).tracking(-1)
+                Text(store.section.subtitle).font(store.font(13)).foregroundStyle(.white.opacity(0.56))
+            }
+            Spacer()
+            HStack(spacing: 6) {
+                Circle().fill(Color(hex: "#52E3AE")).frame(width: 6,height: 6)
+                Text("LOCAL").font(.system(size: 10,weight: .semibold,design: .monospaced)).tracking(1)
+            }
+            .foregroundStyle(.white.opacity(0.67))
+            .padding(.horizontal,11).padding(.vertical,7)
+            .background(.white.opacity(0.045),in: Capsule())
+        }
+        .padding(.horizontal,28).padding(.top,store.appearance.navigation == .top ? 14 : 43).padding(.bottom,17)
+        .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.07)).frame(height: 1) }
+    }
+}

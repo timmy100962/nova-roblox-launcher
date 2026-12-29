@@ -1,0 +1,39 @@
+// Runs the real migration and Edge Function against an in-process Postgres, with Roblox and Supabase's HTTP layer faked.
+import { readFileSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
+import { handle } from '../Resources/Social/Supabase/supabase/functions/nova-social/handler.js';
+
+const migrations=new URL('../Resources/Social/Supabase/supabase/migrations/',import.meta.url);
+export const secret='sb_secret_test';
+export async function loadPGlite(){
+  try{return await import('@electric-sql/pglite');}catch{}
+  if(!process.env.NOVA_PGLITE)return null;
+  return import(pathToFileURL(createRequire(path.join(process.env.NOVA_PGLITE,'x.js')).resolve('@electric-sql/pglite')));
+}
+export async function createFake({PGlite},roblox){
+  const db=new PGlite();
+  // Supabase grants every new public function to these roles, so the migration has to take that back.
+  await db.exec(`create role anon; create role authenticated; create role service_role;
+    alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;`);
+  for(const f of readdirSync(migrations).sort())await db.exec(readFileSync(new URL(f,migrations),'utf8'));
+  const env={SUPABASE_URL:'https://project.test',SUPABASE_SECRET_KEYS:JSON.stringify({default:secret})};
+  const json=(status,data)=>new Response(JSON.stringify(data),{status});
+  async function fetcher(url,init){
+    const body=JSON.parse(init.body);
+    if(url==='https://users.roblox.com/v1/usernames/users'){
+      const p=roblox[body.usernames[0].toLowerCase()];
+      return json(200,{data:p?[p]:[]});
+    }
+    if(url!==env.SUPABASE_URL+'/rest/v1/rpc/nova_social')throw Error('Unexpected request '+url);
+    if(init.headers.apikey!==secret||init.headers.Authorization)return json(401,{message:'Invalid JWT'});
+    try{
+      return json(200,await db.transaction(async tx=>{
+        await tx.exec('set local role service_role');
+        return (await tx.query('select public.nova_social($1,$2,$3::jsonb) as v',[body.p_action,body.p_actor,JSON.stringify(body.p_data)])).rows[0].v;
+      }));
+    }catch(e){return json(400,{code:e.code,message:e.message,details:e.detail});}
+  }
+  return {db,env,handle:req=>handle(req,env,fetcher)};
+}

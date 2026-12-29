@@ -1,0 +1,10 @@
+.build/
+Nova Launcher.app/
+.DS_Store
+.claude/
+.claude-flow/
+.swarm/
+PrismDock/
+node_modules/
+.env
+service.env
