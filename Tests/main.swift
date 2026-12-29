@@ -97,6 +97,7 @@ let chatURL = "https://abcdefghijklmnopqrst.supabase.co", chatKey = "sb_publisha
 check(SocialService(url: chatURL, key: chatKey)?.origin.absoluteString == chatURL, "chat server")
 check(SocialService(url: chatURL + ".evil.example", key: chatKey) == nil, "foreign chat server rejected")
 check(SocialService(url: chatURL, key: "sb_secret_" + String(repeating: "a", count: 30)) == nil, "secret key rejected")
+check(SocialService.builtIn != nil, "everyone gets Nova's chat server without setup")
 check(SocialService(url: "http://localhost:8787", key: nil) == nil, "the old local setting falls back to Nova's own server")
 print("Passed \(count) checks including HUD settings.")
 let joinLink = RobloxLinks.serverURL(place: " 0920587237 ", server: "9288d637-d8d6-48c1-89c4-6f21b6ca4335")

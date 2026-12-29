@@ -65,6 +65,6 @@ struct SocialService: Equatable {
         guard let origin = SocialURL.supabase(url ?? ""), let key, SocialURL.publicKey(key) else { return nil }
         self.origin = origin; self.key = key
     }
-    /// The server every copy of Nova uses, so nobody has to set anything up. Empty until it's online.
-    static let builtIn = SocialService(url: "", key: "")
+    /// The server every copy of Nova uses, so nobody has to set anything up.
+    static let builtIn = SocialService(url: "https://wlguqldjjhqtaqmtxxwp.supabase.co", key: "sb_publishable_zdowBNkUjcV-hwVJaMXzug_BJCOf0o_")
 }

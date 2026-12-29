@@ -81,8 +81,8 @@ export async function handle(req,env,fetcher=fetch){
     };
     const rpc=(action,actor,data={})=>call('nova_social',{p_action:action,p_actor:actor,p_data:data});
     const rate=async(key,max,seconds=60)=>rpc('rate',await hash(key),{max,seconds});
-    // The gateway supplies this header. Hash it before storing any rate keys.
-    const ip=(req.headers.get('x-forwarded-for')||'unknown').split(',').at(-1).trim();
+    // Cloudflare sets the first header and refuses requests that fake it. x-forwarded-for ends with a proxy everyone shares.
+    const ip=(req.headers.get('cf-connecting-ip')||(req.headers.get('x-forwarded-for')||'unknown').split(',').at(-1)).trim();
     await rate('ip:'+ip,2400);
     const url=new URL(req.url), match=url.pathname.match(/\/api\/([a-z/]+)$/);
     if(!match)fail(404,'Not found.');

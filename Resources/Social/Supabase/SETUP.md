@@ -18,7 +18,7 @@ npx supabase functions deploy nova-social --use-api
 
 You need Node.js for `npx`.
 
-If your server was online before Nova 3.3, press **Copy setup files** again and repeat these in the
+If your server was online before Nova 3.4, press **Copy setup files** again and repeat these in the
 new folder. Invites and Sign in with Roblox are gone. Members and messages stay.
 
 ## 2. Connect Nova
@@ -29,7 +29,7 @@ new folder. Invites and Sign in with Roblox are gone. Members and messages stay.
    and that key, then save. Friends enter the same two things.
 3. Type your Roblox username or ID.
 
-Anyone with the URL and publishable key can join. To give every copy of Nova your server, put both
+Anyone with the URL and publishable key can join. Nova already comes with its own server. To build a Nova that uses yours, put both
 in `SocialService.builtIn` in `Sources/SocialURL.swift` and build Nova.
 
 ## Looking after it

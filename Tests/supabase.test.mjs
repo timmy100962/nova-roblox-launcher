@@ -162,7 +162,28 @@ test('the public key alone reaches nothing, and guessing is limited',{skip},asyn
   assert.equal((await req('/api/me',undefined,'x'.repeat(43))).status,401);
   const pre=await handle(new Request('https://project.test/nova-social/api/sync',{method:'OPTIONS'}));
   assert.equal(pre.status,204);assert.match(pre.headers.get('Access-Control-Allow-Headers'),/x-nova-session/);
-  let last;for(let i=0;i<21;i++)last=(await req('/api/auth/join',{name:'nobody'},null,{'x-forwarded-for':'10.9.9.9'})).status;
+  // Supabase ends x-forwarded-for with its own proxy, which is the same for everyone.
+  const from=address=>({'cf-connecting-ip':address,'x-forwarded-for':address+','+address+',10.9.9.9'});
+  let last;for(let i=0;i<21;i++)last=(await req('/api/auth/join',{name:'nobody'},null,from('10.1.1.1'))).status;
   assert.equal(last,429);
+  assert.equal((await req('/api/auth/join',{name:'nobody'},null,from('10.1.1.2'))).status,404,'one person cannot use up the limit for everyone');
+  await db.close();
+});
+
+test('a chat is deleted once it has nobody to show it to',{skip},async()=>{
+  const {ok,join,sql,db}=await setup();
+  const amy=await join('Amy'),ben=await join('Ben'),cat=await join('Cat');
+  const left=async()=>(await sql('select (select count(*)::int from nova_private.rooms) rooms,(select count(*)::int from nova_private.messages) messages'))[0];
+  const dm=(await ok('/api/room/create',{kind:'dm',ids:[ben.id]},amy.token)).id;
+  await ok('/api/message',{room:dm,text:'Hello'},amy.token);
+  const group=(await ok('/api/room/create',{kind:'group',name:'Obby',ids:[cat.id]},amy.token)).id;
+  await ok('/api/room/respond',{room:group,accept:true},cat.token);
+  await ok('/api/message',{room:group,text:'Hello both'},cat.token);
+  await ok('/api/block',{id:amy.id},ben.token);
+  assert.deepEqual(await left(),{rooms:1,messages:1},'blocking deletes the private chat and leaves the group');
+  await ok('/api/logout',{},amy.token);
+  assert.deepEqual(await left(),{rooms:1,messages:1},'the group stays while someone is in it');
+  await ok('/api/logout',{},cat.token);
+  assert.deepEqual(await left(),{rooms:0,messages:0});
   await db.close();
 });

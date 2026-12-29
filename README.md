@@ -1,4 +1,4 @@
-# Nova Launcher 3.3
+# Nova Launcher 3.4
 
 Nova is a native macOS Roblox launcher and workspace. This build targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -181,9 +181,11 @@ name, so someone who types your username can't read them. It also means your
 chats don't follow you to another Mac. Signing out deletes your chat profile
 and messages.
 
-Chat needs a server. To run one, open Social > Chat server > Setup guide, or see
-Resources/Social/Supabase/SETUP.md. The person who runs it can read messages and
-handles reports. The basic text filter permits mild profanity and blocks some
+Everyone shares Nova's own free server, so there is nothing to set up. It has a
+monthly limit. If that runs out, chat stops until the next month. To run your
+own instead, open Social > Chat server > Setup guide, or see
+Resources/Social/Supabase/SETUP.md. The person who runs a server can read its
+messages and handles reports. The basic text filter permits mild profanity and blocks some
 harmful content and contact details. A busy public server needs people watching
 the reports, and its own safety and privacy review.
 
