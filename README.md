@@ -9,7 +9,7 @@ Nova is an independent project. Roblox Corporation does not make, approve or sup
 Paste this into Terminal. Run it again to update. Your Nova settings are kept.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/azanedits6-cyber/nova-roblox-launcher/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/install.sh | sh
 ```
 
 You need a Mac with Apple silicon (M1 or newer) and macOS 14 or later. You can read [install.sh](install.sh) first. It downloads the latest release, checks it and puts Nova in Applications.

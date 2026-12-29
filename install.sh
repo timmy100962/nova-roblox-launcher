@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs or updates Nova Launcher from its latest GitHub release. Your Nova settings are kept.
 set -eu
-repo="azanedits6-cyber/nova-roblox-launcher"
+repo="timmy100962/nova-roblox-launcher"
 url="https://github.com/$repo/releases/latest/download"
 name="Nova Launcher.app"
 fail() { echo "Nova was not installed: $1" >&2; exit 1; }
