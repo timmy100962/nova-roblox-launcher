@@ -12,9 +12,9 @@ struct NovaHomeView: View {
                 HomeBackgroundEditor().environmentObject(store).frame(width: 470).padding(24)
                     .background(store.surface).foregroundStyle(.white)
             }
-            .task(id: store.socialOrigin.absoluteString + (store.socialKey ?? "")) {
+            .task(id: store.socialService?.origin) {
                 while !Task.isCancelled {
-                    await store.socialClient.refresh(origin: store.socialOrigin, key: store.socialKey)
+                    await store.socialClient.refresh(store.socialService)
                     try? await Task.sleep(for: .seconds(NSApp.isActive ? 20 : 60))
                 }
             }
@@ -59,7 +59,7 @@ private struct HomeFeed: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(alignment: .top, spacing: 15) {
                                     ForEach(client.friends) { person in
-                                        Button { store.openSocialProfile(person.username) } label: {
+                                        Button { store.openSocialChat(person.id) } label: {
                                             VStack(spacing: 5) {
                                                 SocialAvatar(person: person, size: 58)
                                                 Text(person.display).font(store.font(12,.semibold)).lineLimit(1)
@@ -68,11 +68,11 @@ private struct HomeFeed: View {
                                     }
                                 }
                             }
-                            if client.friends.isEmpty { Text("No accepted Nova friends yet. Find someone in Social.").font(store.font(12)).foregroundStyle(.white.opacity(0.7)) }
-                            Text("Linked as @\(me.username)").font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                            if client.friends.isEmpty { Text("No friends yet. Click someone in Social and press Add friend.").font(store.font(12)).foregroundStyle(.white.opacity(0.7)) }
+                            Text("Chatting as @\(me.username)").font(store.font(11)).foregroundStyle(.white.opacity(0.65))
                         } else {
                             Text(client.message).font(store.font(13)).foregroundStyle(.white.opacity(0.7))
-                            NovaButton(title: "Link account in Social", icon: "person.crop.circle.badge.plus") { store.navigate(.social) }
+                            NovaButton(title: "Start chatting", icon: "person.crop.circle.badge.plus") { store.navigate(.social) }
                         }
                     }
                     Divider().opacity(0.4)

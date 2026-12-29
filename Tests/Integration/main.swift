@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Metal
 
 let fm = FileManager.default
 let root = fm.temporaryDirectory.appendingPathComponent("NovaTests-\(UUID().uuidString)", isDirectory: true)
@@ -44,6 +45,54 @@ try RobloxPacks.apply([pack.id], directory: dataDir, resources: resources)
 let replaced = try Data(contentsOf: destination)
 require(replaced == Data("OggS-test".utf8), "Apply pack")
 print("Passed flag backup, restore, conflict and mod-pack integration checks.")
+
+let builds = root.appendingPathComponent("builds"), kept = UUID(), inUse = UUID(), old = [UUID(), UUID()]
+for id in [kept, inUse] + old {
+    let app = RobloxModBuilder.appURL(builds, id)
+    try fm.createDirectory(at: app, withIntermediateDirectories: true)
+    try Data("x".utf8).write(to: app.appendingPathComponent("file"))
+}
+let outside = root.appendingPathComponent("outside"), link = RobloxModBuilder.root(builds).appendingPathComponent(UUID().uuidString)
+try fm.createDirectory(at: outside, withIntermediateDirectories: true)
+try fm.createSymbolicLink(at: link, withDestinationURL: outside)
+try fm.createDirectory(at: RobloxModBuilder.root(builds).appendingPathComponent("My notes"), withIntermediateDirectories: true)
+try Data("{}".utf8).write(to: RobloxModBuilder.recordURL(builds))
+RobloxModBuilder.removeOldBuilds(builds, keeping: kept, running: [RobloxModBuilder.appURL(builds, inUse)])
+let left = Set(try fm.contentsOfDirectory(atPath: RobloxModBuilder.root(builds).path))
+require(left == [kept.uuidString, inUse.uuidString, "My notes", "current.json"], "Only old, closed builds are deleted: \(left)")
+require(fm.fileExists(atPath: RobloxModBuilder.appURL(builds, kept).appendingPathComponent("file").path), "The new build is untouched")
+require(fm.fileExists(atPath: outside.path), "Nothing outside the builds folder is deleted")
+RobloxModBuilder.removeOldBuilds(builds, keeping: kept, running: [])
+require(!fm.fileExists(atPath: RobloxModBuilder.appURL(builds, inUse).path), "A build that was open goes next time")
+print("Passed old-build cleanup checks.")
+
+if MTLCreateSystemDefaultDevice() != nil {
+    guard let gpu = GameShaderGPU.shared else { fatalError("Game shaders do not compile") }
+    func pixels(_ image: CGImage?) -> [Int] {
+        guard let image else { fatalError("Shader made no picture") }
+        var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        CGContext(data: &bytes, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return bytes.map(Int.init)
+    }
+    let scene = GameShaderScene.image(width: 320, height: 180)!, plain = pixels(scene)
+    func change(_ look: GameShaderPreferences) -> (average: Double, brighter: Double) {
+        let after = pixels(gpu.image(scene, look: look)), n = Double(plain.count)
+        return (zip(plain, after).reduce(0) { $0 + Double(abs($1.0 - $1.1)) } / n, zip(plain, after).reduce(0) { $0 + Double($1.1 - $1.0) } / n)
+    }
+    require(change(.init(shader: .off)).average < 1, "Off leaves the game alone")
+    for shader in GameShader.allCases where shader != .off {
+        require(change(.init(shader: shader)).average > 4, "\(shader) is visible: \(change(.init(shader: shader)))")
+        require(change(.init(shader: shader, strength: 0)).average < 1, "\(shader) fades to nothing")
+    }
+    require(change(.init(shader: .shadows)).brighter < -4, "Deep Shadows darkens")
+    let clear = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    clear.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)); clear.fill(CGRect(x: 32, y: 0, width: 32, height: 64))
+    for shader in GameShader.allCases {
+        require(pixels(gpu.image(clear.makeImage()!, look: .init(shader: shader))).prefix(4).allSatisfy { $0 == 0 }, "\(shader) keeps the window's rounded corners clear")
+    }
+    print("Passed game shader checks.")
+}
 
 if CommandLine.arguments.count > 1 {
     let assets = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)

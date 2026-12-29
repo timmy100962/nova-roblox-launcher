@@ -1,4 +1,4 @@
-# Nova Launcher 3.2
+# Nova Launcher 3.3
 
 Nova is a native macOS Roblox launcher and workspace. This build targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -24,8 +24,8 @@ To uninstall, delete Nova Launcher from Applications. Its settings are in ~/Libr
 2. Open Nova and add a game in Library with the + button.
 3. Open Appearance to preview sidebar or top navigation, cards or lists, compact spacing, and a color, gradient, image or looping muted video. Apply saves the layout to Nova.
 4. Theme Studio and Cursor Lab style Nova's colors, fonts, shaders and pointer effects.
-5. In Roblox Mods, select a preset or choose a TTF/OTF font, PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova.
-6. Servers lists public servers by place ID. Quick join remembers games launched through Nova and the last public server selected in Nova. Servers may fill or close.
+5. In Roblox Mods, select a preset or choose a TTF/OTF font, PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. Game shaders on the same page need no build.
+6. Servers lists public servers by place ID. Quick join remembers games launched through Nova and the last public server selected in Nova. If Roblox is already open, Join sends it to the new server, so you leave the game you're in. Servers may fill or close.
 
 ## Region lookup
 
@@ -33,7 +33,7 @@ Roblox's public server list does not include locations. Optional region searches
 
 ## Roblox assets and limitations
 
-Nova builds a separate, locally signed Roblox copy under Application Support. It leaves the original Roblox installation intact. It only builds from a verified ad-hoc-signed Roblox installation and refuses developer-signed builds. Roblox updates can change asset paths or prevent a copy from working. Nova does not modify game code. Games may supply their own fonts, cursors and sounds, so some changes will not appear in every game. Launcher shaders and backgrounds apply to Nova's window.
+Nova builds a separate, locally signed Roblox copy under Application Support. It leaves the original Roblox installation intact. It only builds from a verified ad-hoc-signed Roblox installation and refuses developer-signed builds. Roblox updates can change asset paths or prevent a copy from working. Nova does not modify game code. Games may supply their own fonts, cursors and sounds, so some changes will not appear in every game. Theme Studio shaders and backgrounds apply to Nova's window. Game shaders are drawn on top of Roblox.
 
 Optional graphics flags affect all Roblox launches on this Mac. Nova asks before applying them and backs up the previous settings. Restore refuses to overwrite changes made by another app. Roblox may ignore unsupported flags.
 
@@ -109,12 +109,22 @@ icon rail with dot-matrix labels inspired by retro sidebars. Select a font
 in the gallery for Nova or for the Roblox mod profile. The fonts cover basic
 Latin characters and are available in the preset gallery too.
 
-Nova shaders affect the launcher window. For an experience you own, Game HUD
+Those looks change the launcher window. To change how Roblox looks, open Roblox
+Mods > Game shaders and pick Deep Shadows, Everything Glass, Cinematic, Golden
+Hour, Moonlight or Vivid. Nova records only the Roblox window and draws the look
+on top of it while Roblox is in front. It needs macOS Screen Recording
+permission. Nothing is saved or sent, and Roblox itself is not changed.
+
+Because these work on the finished picture, they can't add real light, real
+shadows or real reflections, and they also change menus and text. They use more
+battery, add a small delay and run at up to 60 frames a second.
+
+For an experience you own, Game HUD
 can export an optional Roblox Studio lighting script with eight looks. These
 use Roblox ColorCorrection, Bloom and SunRays effects. Install the script in
 ServerScriptService as described in the Studio kit. Existing lighting scripts
-may override or conflict with the preset. Arbitrary shaders cannot be installed
-into the Roblox client by Nova.
+may override or conflict with the preset. Nova does not install shaders into
+the Roblox client.
 
 To regenerate the additional fonts, run Tools/generate-font-gallery.py with
 Python 3 and fonttools. The generated TTF files are included.
@@ -159,30 +169,26 @@ friends. Use Background to choose a color, gradient, image or looping muted
 video behind the feed. These settings do not change Roblox's official app or
 website.
 
-Social is a private chat for people you invite, embedded in Nova and available
-from the HUD's Social tab. One person runs the service on their own Supabase
-project and invites friends by Roblox username. Each friend pastes a one-time
-invite into Nova. Members can request friendships, open DMs, invite friends to
-groups, send game invites and make opt-in voice calls with accepted friends
-when a TURN relay is configured. A game invite can be sent without a
-friendship, and the recipient chooses whether to open it. Roblox controls
-access to private servers.
+Social is Nova Chat, also available from the HUD's Social tab. Type your Roblox
+username or ID and Nova finds your avatar and makes your profile. There is no
+password, sign-in or invite. Click anyone in the list to start a private chat.
+You can also add friends, make groups and send game invites. Voice calls need a
+TURN relay and are off unless the person running the server turns them on.
 
-The owner can also turn on Sign in with Roblox, so Roblox confirms who each
-invited person is. They log in on Roblox's own page, and Nova never sees a
-password or cookie. The owner has to register an app with Roblox first. Without
-it, Nova does not check that a person owns the account. The owner vouches for it
-by choosing who gets each invite.
+Names are not checked, so a name is not proof of who someone is. Your chats
+belong to a private key that Nova keeps in your Mac's Keychain, not to your
+name, so someone who types your username can't read them. It also means your
+chats don't follow you to another Mac. Signing out deletes your chat profile
+and messages.
 
-Open Social > Service settings > Setup guide to run the service, or see
-Resources/Social/Supabase/SETUP.md. The service owner can read messages and
+Chat needs a server. To run one, open Social > Chat server > Setup guide, or see
+Resources/Social/Supabase/SETUP.md. The person who runs it can read messages and
 handles reports. The basic text filter permits mild profanity and blocks some
-harmful content and contact details. Public use needs independent safety,
-privacy and security review and staffed moderation.
+harmful content and contact details. A busy public server needs people watching
+the reports, and its own safety and privacy review.
 
-The older local service, which uses a registered Roblox OAuth application and
-Node.js 22.13+, is still available under Local / existing service. See
-Resources/Social/SETUP.md.
+The older local service (core.mjs, server.mjs and manage.mjs) is no longer part
+of the app.
 
 test.sh includes the Social tests. The Supabase tests run the real database
 migration and service code in an in-process Postgres. To include them, install

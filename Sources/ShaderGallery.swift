@@ -104,7 +104,7 @@ struct ShaderPresetGallery: View {
                             .background(.black.opacity(0.14),in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
-                Text("These shaders change Nova’s window. Roblox Studio lighting presets are available in Game HUD → Export Studio scripts.")
+                Text("These shaders change Nova’s window. To change how Roblox looks, use Game shaders in Roblox Mods. Roblox Studio lighting presets are available in Game HUD → Export Studio scripts.")
                     .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
             }
         }
@@ -124,6 +124,57 @@ private struct ShaderLookPreview: View {
             }
         }.frame(height: 76).clipped().clipShape(RoundedRectangle(cornerRadius: 9))
             .onAppear { image = ShaderSnapshot.image(look) }
+    }
+}
+
+struct GameShaderPanel: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameShaderController
+    var body: some View {
+        Panel {
+            VStack(alignment: .leading,spacing: 14) {
+                Label("Game shaders",systemImage: "camera.filters").font(store.font(20,.bold))
+                Text("Pick a look for Roblox. It works in every game, and you don't need to build a copy.")
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 165,maximum: 260),spacing: 12,alignment: .top)],spacing: 12) {
+                    ForEach(GameShader.allCases) { shader in
+                        let on = store.gameShader.shader == shader
+                        Button { store.setGameShader { $0.shader = shader } } label: {
+                            VStack(alignment: .leading,spacing: 6) {
+                                GameShaderPreview(shader: shader)
+                                Text(shader.rawValue).font(store.font(14,.bold))
+                                Text(shader.detail).font(store.font(11)).foregroundStyle(.white.opacity(0.6))
+                            }.padding(10).frame(maxWidth: .infinity,alignment: .leading)
+                                .background(.black.opacity(0.14),in: RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? store.accent : .white.opacity(0.08),lineWidth: on ? 2 : 1))
+                        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+                if store.gameShader.shader != .off {
+                    SettingSlider(label: "Strength",value: Binding(get: { store.gameShader.strength },set: { value in store.setGameShader { $0.strength = value } }),
+                                  range: 0.2...1,format: { "\(Int($0 * 100))%" })
+                }
+                if !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(store.accent) }
+                Text("Nova records only the Roblox window and draws the look on top, so Roblox itself isn't changed. Nothing is saved or sent. Your Mac shows a recording icon while a shader is on. Menus and text in the game change too. Shaders use more battery and add a tiny delay.")
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+            }
+        }
+    }
+}
+
+private struct GameShaderPreview: View {
+    let shader: GameShader
+    @State private var image: CGImage?
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.3)
+            if let image { Image(decorative: image,scale: 1).resizable().scaledToFill() }
+        }.frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 9))
+            .onAppear {
+                if image == nil, let scene = GameShaderScene.image() {
+                    image = GameShaderGPU.shared?.image(scene,look: GameShaderPreferences(shader: shader)) ?? scene
+                }
+            }
     }
 }
 

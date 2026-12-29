@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 enum SocialURL {
     static func origin(_ value: String) -> URL? {
@@ -59,51 +58,13 @@ enum SocialURL {
     }
 }
 
-/// Roblox's official sign-in. Nova gets a one-use code back, never a password or cookie.
-struct RobloxSignIn {
-    static let scheme = "novalauncher"
-    private static let callback = scheme + "://oauth/callback"
-    let url: URL, verifier: String
-    private let state: String
-    init?(clientID: String) {
-        guard clientID.range(of: #"^[0-9]{1,30}$"#, options: .regularExpression) != nil else { return nil }
-        verifier = Self.random(); state = Self.random()
-        var c = URLComponents(string: "https://apis.roblox.com/oauth/v1/authorize")!
-        c.queryItems = [URLQueryItem(name: "client_id", value: clientID), URLQueryItem(name: "redirect_uri", value: Self.callback),
-                        URLQueryItem(name: "scope", value: "openid profile"), URLQueryItem(name: "response_type", value: "code"),
-                        URLQueryItem(name: "state", value: state), URLQueryItem(name: "code_challenge", value: Self.challenge(verifier)),
-                        URLQueryItem(name: "code_challenge_method", value: "S256")]
-        url = c.url!
+/// The chat server. Its publishable key is meant to be public: on its own it can't read anything.
+struct SocialService: Equatable {
+    let origin: URL, key: String
+    init?(url: String?, key: String?) {
+        guard let origin = SocialURL.supabase(url ?? ""), let key, SocialURL.publicKey(key) else { return nil }
+        self.origin = origin; self.key = key
     }
-    func code(from answer: URL) -> String? {
-        guard answer.absoluteString.hasPrefix(Self.callback + "?"),
-              let items = URLComponents(url: answer, resolvingAgainstBaseURL: false)?.queryItems,
-              items.first(where: { $0.name == "state" })?.value == state,
-              let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else { return nil }
-        return code
-    }
-    static func challenge(_ verifier: String) -> String { base64URL(Data(SHA256.hash(data: Data(verifier.utf8)))) }
-    private static func random() -> String { SymmetricKey(size: .bits256).withUnsafeBytes { base64URL(Data($0)) } }
-    private static func base64URL(_ data: Data) -> String {
-        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-    }
-}
-
-/// The one line an owner sends a friend: where the service is, its public key, and their one-time code.
-struct SocialInvite: Codable, Equatable {
-    let url: String, key: String, username: String, code: String
-    private static let prefix = "nova1."
-    init?(url: String, key: String, username: String, code: String) {
-        guard let origin = SocialURL.supabase(url), SocialURL.publicKey(key),
-              username.range(of: #"^[A-Za-z0-9_]{1,20}$"#, options: .regularExpression) != nil,
-              code.range(of: #"^NOVA(-[0-9A-F]{4}){3}$"#, options: .regularExpression) != nil else { return nil }
-        self.url = origin.absoluteString; self.key = key; self.username = username; self.code = code
-    }
-    init?(text: String) {
-        let text = text.filter { !$0.isWhitespace }
-        guard text.hasPrefix(Self.prefix), text.count < 4000, let data = Data(base64Encoded: String(text.dropFirst(Self.prefix.count))),
-              let raw = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
-        self.init(url: raw.url, key: raw.key, username: raw.username, code: raw.code)
-    }
-    var text: String { Self.prefix + ((try? JSONEncoder().encode(self))?.base64EncodedString() ?? "") }
+    /// The server every copy of Nova uses, so nobody has to set anything up. Empty until it's online.
+    static let builtIn = SocialService(url: "", key: "")
 }

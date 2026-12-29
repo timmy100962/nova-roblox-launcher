@@ -117,22 +117,10 @@ extension LauncherStore {
         state.savedServers = saved
     }
     func joinServer(place: String, server: String, name: String) {
-        guard let id = RobloxLinks.validID(place), ServerLookup.validServerID(server) else {
+        guard let id = RobloxLinks.validID(place), let link = RobloxLinks.serverURL(place: id, server: server) else {
             notify("Invalid server information."); return
         }
-        let deep = URL(string: "roblox://experiences/start?placeId=\(id)&gameInstanceId=\(server)")!
-        var c = URLComponents(string: "https://www.roblox.com/games/start")!
-        c.queryItems = [URLQueryItem(name: "placeId",value: id), URLQueryItem(name: "gameInstanceId",value: server)]
-        let target = NSWorkspace.shared.urlForApplication(toOpen: deep) == nil ? c.url! : deep
-        if mods.hasEnabledMods {
-            guard let record = managedRecord, record.profile == mods else {
-                navigate(.mods); notify("Build the current Roblox mods first."); return
-            }
-            openManaged(target, record: record)
-        } else if !NSWorkspace.shared.open(target) {
-            notify("Could not open Roblox."); return
-        }
-        gameOverlay.arm()
+        guard openRoblox(link) else { return }
         let bookmark = ServerBookmark(placeID: id, serverID: server, name: name, date: Date())
         state.lastServer = bookmark
         var history = state.serverHistory ?? []

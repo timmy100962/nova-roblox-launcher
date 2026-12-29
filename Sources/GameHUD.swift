@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import CoreGraphics
+import ScreenCaptureKit
 import UniformTypeIdentifiers
 
 private final class HUDPanel: NSPanel {
@@ -77,7 +78,7 @@ final class GameOverlayController: ObservableObject {
         }
         guard apps.contains(where: { $0.processIdentifier == foreground?.processIdentifier }) ||
                 (foreground?.processIdentifier == ProcessInfo.processInfo.processIdentifier && panel?.isKeyWindow == true),
-              let bounds = windowBounds(for: Set(apps.map(\.processIdentifier))) else {
+              let bounds = RobloxWindow.largest(of: Set(apps.map(\.processIdentifier)))?.bounds else {
             hidePanel(); return
         }
         if panel == nil {
@@ -93,19 +94,6 @@ final class GameOverlayController: ObservableObject {
         reposition()
         if panel?.isVisible != true { panel?.orderFrontRegardless() }
         if !visible { visible = true }
-    }
-    private func windowBounds(for pids: Set<pid_t>) -> CGRect? {
-        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String: Any]],
-              let primary = NSScreen.screens.first else { return nil }
-        let candidates: [CGRect] = windows.compactMap { w in
-            guard let pid = w[kCGWindowOwnerPID as String] as? NSNumber, pids.contains(pid.int32Value),
-                  (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  let dict = w[kCGWindowBounds as String] as? [String: Any],
-                  let rect = CGRect(dictionaryRepresentation: dict as CFDictionary),
-                  rect.width >= 400, rect.height >= 300 else { return nil }
-            return CGRect(x: rect.minX,y: primary.frame.maxY - rect.maxY,width: rect.width,height: rect.height)
-        }
-        return candidates.max { $0.width * $0.height < $1.width * $1.height }
     }
     private func reposition() {
         guard let bounds = lastBounds, let store, let panel else { return }
@@ -149,6 +137,106 @@ final class GameOverlayController: ObservableObject {
         now = Date()
         guard stopwatchStarted != nil else { return }
         laps.insert(stopwatchElapsed, at: 0); laps = Array(laps.prefix(5))
+    }
+}
+
+/// Shows the chosen game shader in a click-through window on top of Roblox while Roblox is in front.
+@MainActor
+final class GameShaderController: ObservableObject {
+    @Published private(set) var message = ""
+    private weak var store: LauncherStore?
+    private var timer: Timer?
+    private var panel: NSPanel?
+    private var stream: SCStream?
+    private var output: GameShaderStream?
+    private var target: RobloxWindow?
+    private var run = 0
+    private var retryAfter = Date.distantPast
+    init(store: LauncherStore) { self.store = store }
+
+    func refresh(askForPermission: Bool = false) {
+        guard let look = store?.gameShader, look.shader != .off else { stop(); say(""); return }
+        guard GameShaderGPU.shared != nil else { say("This Mac can't run game shaders."); return }
+        guard CGPreflightScreenCaptureAccess() || (askForPermission && CGRequestScreenCaptureAccess()) else {
+            say("Turn on Nova in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Nova.")
+            return
+        }
+        output?.use(look)
+        if timer == nil {
+            let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
+            timer = t; RunLoop.main.add(t, forMode: .common)
+        }
+        if stream != nil { say("\(look.shader.rawValue) is on.") }
+        tick()
+    }
+    func stop() { timer?.invalidate(); timer = nil; end() }
+    private func say(_ text: String) { if message != text { message = text } }
+    private func end() {
+        run += 1
+        if let stream { Task { try? await stream.stopCapture() } }
+        stream = nil; output = nil; target = nil
+        panel?.orderOut(nil); panel = nil
+    }
+    private func tick() {
+        guard timer != nil else { return }
+        guard let app = NSWorkspace.shared.frontmostApplication, app.bundleIdentifier == "com.roblox.RobloxPlayer",
+              let window = RobloxWindow.largest(of: [app.processIdentifier]) else {
+            if target != nil { end() }
+            if Date() >= retryAfter { say("Ready. It shows when Roblox is in front.") }
+            return
+        }
+        if let target, target.id == window.id, target.bounds.size == window.bounds.size {
+            if target.bounds != window.bounds { panel?.setFrame(window.bounds, display: true); self.target = window }
+            return
+        }
+        guard Date() >= retryAfter else { return }
+        end(); target = window
+        let run = run
+        Task { await begin(window, run) }
+    }
+    private func begin(_ window: RobloxWindow, _ run: Int) async {
+        guard let gpu = GameShaderGPU.shared, let look = store?.gameShader else { return }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            guard run == self.run else { return }
+            guard let source = content.windows.first(where: { $0.windowID == window.id }) else { throw CocoaError(.fileNoSuchFile) }
+            let scale = (NSScreen.screens.first { $0.frame.intersects(window.bounds) } ?? NSScreen.main)?.backingScaleFactor ?? 2
+            let config = SCStreamConfiguration()
+            config.width = Int(window.bounds.width * scale); config.height = Int(window.bounds.height * scale)
+            config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
+            config.pixelFormat = kCVPixelFormatType_32BGRA; config.colorSpaceName = CGColorSpace.sRGB
+            config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
+            let output = GameShaderStream(gpu: gpu, look: look, scale: scale) { [weak self] error in
+                Task { @MainActor in self?.failed(error, run) }
+            }
+            // Only the Roblox window is captured, so Nova never films its own filter.
+            let stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: source), configuration: config, delegate: output)
+            try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.work)
+            try await stream.startCapture()
+            guard run == self.run, let bounds = target?.bounds else { try? await stream.stopCapture(); return }
+            self.stream = stream; self.output = output
+            show(output.layer, at: bounds)
+            refresh() // The look may have changed while this was starting.
+        } catch { failed(error, run) }
+    }
+    private func failed(_ error: Error, _ run: Int) {
+        guard run == self.run else { return }
+        if (error as? SCStreamError)?.code == .userStopped {
+            store?.setGameShader { $0.shader = .off } // Stopped from the menu bar.
+            return
+        }
+        end(); retryAfter = Date().addingTimeInterval(3)
+        say("The shader stopped: \(error.localizedDescription)")
+    }
+    private func show(_ layer: CAMetalLayer, at bounds: CGRect) {
+        let p = NSPanel(contentRect: bounds, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.ignoresMouseEvents = true
+        p.hidesOnDeactivate = false; p.isReleasedWhenClosed = false
+        p.level = NSWindow.Level(NSWindow.Level.floating.rawValue - 1) // Above Roblox, below the HUD.
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        let view = NSView(frame: CGRect(origin: .zero, size: bounds.size))
+        view.layer = layer; view.wantsLayer = true; p.contentView = view
+        p.orderFrontRegardless(); panel = p
     }
 }
 

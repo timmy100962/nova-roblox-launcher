@@ -122,7 +122,9 @@ extension LauncherStore {
         Task {
             do {
                 let result = try await Task.detached(priority: .userInitiated) {
-                    try RobloxModBuilder.build(profile: profile, directory: folder)
+                    let built = try RobloxModBuilder.build(profile: profile, directory: folder)
+                    RobloxModBuilder.removeOldBuilds(folder, keeping: built.versionID, running: RobloxModBuilder.running)
+                    return built
                 }.value
                 managedRecord = result
                 modBuildMessage = "Copy built successfully. Quit Roblox, then choose Launch Roblox."
@@ -135,26 +137,36 @@ extension LauncherStore {
             modBusy = false
         }
     }
-    func openManaged(_ url: URL? = nil, record: ManagedRobloxRecord? = nil) {
-        guard let record = record ?? managedRecord, record.profile == mods else {
-            notify("Build the current mod profile first."); return
+    private var moddedApp: URL? { managedReady ? managedRecord.map { RobloxModBuilder.appURL(directory, $0.versionID) } : nil }
+    /// False when nothing was opened, so callers don't cover the reason with a success message.
+    func openRoblox(_ link: URL) -> Bool {
+        let running = RobloxModBuilder.running.first
+        if mods.hasEnabledMods, running == nil, moddedApp == nil {
+            navigate(.mods); notify("Build the current Roblox mods first."); return false
         }
-        let app = RobloxModBuilder.appURL(directory, record.versionID)
-        guard FileManager.default.fileExists(atPath: app.path) else { notify("Managed copy is missing. Build it again."); return }
-        if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").isEmpty {
-            notify("Quit Roblox before launching the managed copy."); return
+        switch RobloxLinks.receiver(link: link, running: running, modded: mods.hasEnabledMods ? moddedApp ?? running : nil) {
+        case .running(let app): open(link, with: app, newCopy: false)
+        case .modded(let app): open(link, with: app, newCopy: true)
+        case .busy: notify("Quit Roblox first, then open this link."); return false
+        case .system: guard NSWorkspace.shared.open(link) else { notify("Could not open Roblox."); return false }
         }
+        gameOverlay.arm()
+        return true
+    }
+    func openManaged() {
+        guard let app = moddedApp else { notify("Build the current mod profile first."); return }
+        guard RobloxModBuilder.running.isEmpty else { notify("Quit Roblox before launching the managed copy."); return }
+        open(nil, with: app, newCopy: true)
+        gameOverlay.arm()
+    }
+    private func open(_ link: URL?, with app: URL, newCopy: Bool) {
         let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
+        config.createsNewApplicationInstance = newCopy
         let completion: @Sendable (NSRunningApplication?, Error?) -> Void = { [weak self] _, error in
             if let error { Task { @MainActor in self?.notify("Could not launch: \(error.localizedDescription)") } }
         }
-        gameOverlay.arm()
-        if let url {
-            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: config, completionHandler: completion)
-        } else {
-            NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: completion)
-        }
+        if let link { NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config, completionHandler: completion) }
+        else { NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: completion) }
     }
     func revealManaged() {
         let folder = RobloxModBuilder.root(directory)
@@ -206,6 +218,7 @@ struct RobloxModsView: View {
                             .font(store.font(12)).foregroundStyle(store.managedReady ? Color(hex: "#52E3AE") : .white.opacity(0.55))
                     }
                 }
+                GameShaderPanel(controller: store.gameShaders)
                 PresetGallery()
                 LoadingScreenStudio()
                 LazyVGrid(columns: [GridItem(.flexible(),alignment: .top),GridItem(.flexible(),alignment: .top)],spacing: 15) {
@@ -260,7 +273,7 @@ struct RobloxModsView: View {
                     Panel {
                         VStack(alignment: .leading, spacing: 13) {
                             Label("Managed copies",systemImage: "folder").font(store.font(17,.bold))
-                            Text("Your original Roblox installation is left alone. Older copies stay in this folder until you remove them.")
+                            Text("Your original Roblox installation is left alone. Building a new copy deletes the older ones. A copy that's open goes the next time you build.")
                                 .font(store.font(12)).foregroundStyle(.white.opacity(0.58))
                             NovaButton(title: "Open copies folder",icon: "folder") { store.revealManaged() }
                         }

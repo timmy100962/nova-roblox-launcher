@@ -65,8 +65,7 @@ final class LauncherStore: ObservableObject {
         didSet { scheduleSave() }
     }
     @Published var section: Section = .home
-    @Published var socialFocusUsername: String?
-    @Published var socialJoin: SocialInvite?
+    @Published var socialFocusID: String?
     @Published var modBusy = false
     @Published var modBuildMessage: String?
     @Published var modBuildFailed = false
@@ -104,6 +103,12 @@ final class LauncherStore: ObservableObject {
     }
 
     lazy var gameOverlay = GameOverlayController(store: self)
+    lazy var gameShaders = GameShaderController(store: self)
+    var gameShader: GameShaderPreferences { state.gameShader ?? GameShaderPreferences() }
+    func setGameShader(_ change: (inout GameShaderPreferences) -> Void) {
+        var look = gameShader; change(&look); state.gameShader = look
+        gameShaders.refresh(askForPermission: true)
+    }
     lazy var circleWalk = CircleWalkController()
     lazy var socialClient = SocialHomeClient()
     var circlePreferences: CircleWalkPreferences { state.circleWalk ?? CircleWalkPreferences() }
@@ -200,15 +205,7 @@ final class LauncherStore: ObservableObject {
             let deep = game.launchURL
             target = workspace.urlForApplication(toOpen: deep) == nil ? game.webLaunchURL : deep
         }
-        if mods.hasEnabledMods {
-            guard let record = managedRecord, record.profile == mods else {
-                navigate(.mods); notify("Build the current Roblox mods first."); return
-            }
-            openManaged(target, record: record)
-        } else {
-            guard workspace.open(target) else { notify("Could not open Roblox."); return }
-        }
-        gameOverlay.arm()
+        guard openRoblox(target) else { return }
         if let i = state.games.firstIndex(where: { $0.id == game.id }) { state.games[i].lastLaunched = Date() }
         sound(); notify("Opening \(game.name)…")
     }

@@ -5,6 +5,8 @@ const tokenOK = x => typeof x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(x);
 const bytes = n => crypto.getRandomValues(new Uint8Array(n));
 const hex = b => Array.from(b, x => x.toString(16).padStart(2,'0')).join('');
 const token = () => btoa(String.fromCharCode(...bytes(32))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+// A random account id, in the same form as the Roblox ids that older accounts use.
+const newID = () => String(1000000000000000000n+new DataView(bytes(8).buffer).getBigUint64(0)%9000000000000000000n);
 const hash = async s => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
 class Problem extends Error { constructor(status,message){super(message);this.status=status;} }
 const fail = (s,m) => {throw new Problem(s,m);};
@@ -44,6 +46,19 @@ export function validInvite(value){
   }catch{}
   return null;
 }
+async function findRoblox(text,fetcher){
+  const ask=async(url,init)=>{
+    const r=await fetcher(url,{...init,redirect:'error',signal:AbortSignal.timeout(12000)});
+    if(r.status===400||r.status===404)return null;
+    if(!r.ok)fail(503,'Roblox lookup is unavailable. Try again later.');
+    return r.json();
+  };
+  let p=idOK(text)?await ask('https://users.roblox.com/v1/users/'+text):null;
+  if(!p||p.isBanned)p=nameOK(text)?(await ask('https://users.roblox.com/v1/usernames/users',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({usernames:[text],excludeBannedUsers:true})}))?.data?.[0]:null;
+  if(!p||!idOK(String(p.id))||!nameOK(p.name))fail(404,'No Roblox account has that username or ID.');
+  return {roblox:String(p.id),username:p.name,display:String(p.displayName||p.name).slice(0,50)};
+}
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'x-nova-session, apikey, content-type',
   'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8',
   'X-Content-Type-Options':'nosniff'};
@@ -60,7 +75,7 @@ export async function handle(req,env,fetcher=fetch){
         headers:{...keyHeaders,'Content-Type':'application/json'},
         body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});
       const j=await r.json();
-      if(!r.ok){const status=Number(j.details);if(status>=400&&status<=499)fail(status,j.message||'Request rejected.');
+      if(!r.ok){const status=Number(j.details);if(status>=400&&status<=499)fail(status,j.message==='Choose accepted friends.'?"You can't message this person.":j.message||'Request rejected.');
         if(j.code==='22P02')fail(400,'Invalid identifier.');throw Error('Database request failed');}
       return j;
     };
@@ -72,7 +87,7 @@ export async function handle(req,env,fetcher=fetch){
     const url=new URL(req.url), match=url.pathname.match(/\/api\/([a-z/]+)$/);
     if(!match)fail(404,'Not found.');
     const action=match[1];
-    const gets=['me','home','sync','auth/options'];
+    const gets=['me','home','sync'];
     if(req.method!==(gets.includes(action)?'GET':'POST'))fail(405,'Method not allowed.');
     let d={};
     if(req.method==='POST'){
@@ -84,32 +99,12 @@ export async function handle(req,env,fetcher=fetch){
       try{d=JSON.parse(new TextDecoder().decode(all));}catch{fail(400,'Invalid JSON.');}
       if(!d||typeof d!=='object'||Array.isArray(d))fail(400,'Invalid JSON.');
     }
-    if(action==='auth/link'){
-      const username=String(d.username||'').trim(), code=String(d.code||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-      if(!nameOK(username)||!/^NOVA[0-9A-F]{12}$/.test(code))fail(400,'Enter your Roblox username and the full invite code.');
-      await rate('link:'+ip,20,600);
+    if(action==='auth/join'){
+      const name=typeof d.name==='string'?d.name.trim().replace(/^@/,''):'';
+      if(!nameOK(name)&&!idOK(name))fail(400,'Enter your Roblox username or ID.');
+      await rate('join:'+ip,20,600);
       const session=token();
-      await rpc('link',null,{username,codeHash:await hash(code),tokenHash:await hash(session)});
-      return response(200,{token:session});
-    }
-    const robloxReady=!!(env.ROBLOX_CLIENT_ID&&env.ROBLOX_CLIENT_SECRET);
-    if(action==='auth/options')return response(200,{roblox:robloxReady?env.ROBLOX_CLIENT_ID:''});
-    if(action==='auth/roblox'){
-      if(!robloxReady)fail(503,'Roblox sign-in is not set up on this service. Use an invite code.');
-      if(typeof d.code!=='string'||!d.code||d.code.length>2000||!tokenOK(d.verifier))fail(400,'Roblox sign-in failed. Try again.');
-      await rate('roblox:'+ip,20,600);
-      const t=await fetcher('https://apis.roblox.com/oauth/v1/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',
-        code:d.code,code_verifier:d.verifier,client_id:env.ROBLOX_CLIENT_ID,client_secret:env.ROBLOX_CLIENT_SECRET}),
-        redirect:'error',signal:AbortSignal.timeout(12000)});
-      if(t.status===400)fail(400,'Roblox sign-in failed or took too long. Try again.');
-      if(!t.ok)fail(503,'Roblox sign-in is unavailable. Try again later.');
-      const u=await fetcher('https://apis.roblox.com/oauth/v1/userinfo',{headers:{Authorization:'Bearer '+(await t.json()).access_token},
-        redirect:'error',signal:AbortSignal.timeout(12000)});
-      const p=u.ok?await u.json():{};
-      if(!idOK(p.sub)||!nameOK(p.preferred_username))fail(503,'Roblox did not confirm your account. Try again later.');
-      // Roblox's tokens are dropped here. Nova only needed to know who this is.
-      const session=token();
-      await call('nova_signin',{p_data:{id:p.sub,username:p.preferred_username,display:String(p.name||p.preferred_username).slice(0,50),tokenHash:await hash(session)}});
+      await call('nova_signin',{p_data:{...await findRoblox(name,fetcher),id:newID(),tokenHash:await hash(session)}});
       return response(200,{token:session});
     }
     // Not Authorization: Supabase's gateway treats that header as a JWT.
@@ -128,24 +123,17 @@ export async function handle(req,env,fetcher=fetch){
       if(!urls.length)fail(503,'Voice relay is not configured.');
       return response(200,{urls,username,credential:btoa(String.fromCharCode(...new Uint8Array(sig)))});
     }
-    const allowed=['me','home','sync','logout','profile','member/invite','member/remove','friend/request','friend/respond','friend/remove','block','unblock','report',
+    const allowed=['me','home','sync','logout','people','friend/request','friend/respond','friend/remove','block','unblock','report',
       'invite/request','invite/respond','room/create','room/respond','messages','message','call/start','call/respond','call/signal','call/end'];
     if(!allowed.includes(action))fail(404,'Not found.');
     if(action==='logout')d={tokenHash};
     if(action==='sync')d={since:Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(Number(url.searchParams.get('since'))||0)))};
-    if(['profile','member/invite'].includes(action)&&!nameOK(d.username))fail(400,'Enter an exact Roblox username.');
-    if(action==='member/invite'){
-      await rate('member:'+id,30,600);
-      const r=await fetcher('https://users.roblox.com/v1/usernames/users',{method:'POST',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({usernames:[d.username],excludeBannedUsers:true}),
-        redirect:'error',signal:AbortSignal.timeout(12000)});
-      if(!r.ok)fail(503,'Roblox lookup is unavailable. Try again later.');
-      const p=(await r.json()).data?.[0];
-      // Roblox also matches old usernames, so check that this is the current one.
-      if(!idOK(String(p?.id||''))||!nameOK(p.name)||p.name.toLowerCase()!==d.username.toLowerCase())fail(404,'Roblox account not found.');
-      d={id:String(p.id),username:p.name,display:String(p.displayName||p.name).slice(0,50)};
+    if(action==='people'){
+      const name=typeof d.name==='string'?d.name.trim().replace(/^@/,''):'';
+      if(name&&!nameOK(name))fail(400,'Enter a Roblox username.');
+      return response(200,await call('nova_people',{p_actor:id,p_name:name||null}));
     }
-    if(['friend/request','friend/respond','friend/remove','member/remove','block','unblock','report','invite/request','call/start'].includes(action)&&!idOK(d.id))fail(400,'Invalid account.');
+    if(['friend/request','friend/respond','friend/remove','block','unblock','report','invite/request','call/start'].includes(action)&&!idOK(d.id))fail(400,'Invalid account.');
     if(['invite/respond','call/respond','call/signal','call/end'].includes(action)&&!uuidOK(d.id))fail(400,'Invalid identifier.');
     if(['messages','message','room/respond'].includes(action)&&!uuidOK(d.room))fail(400,'Invalid room.');
     if(action==='message'){
@@ -153,7 +141,8 @@ export async function handle(req,env,fetcher=fetch){
       if(d.invite){d.invite=validInvite(d.invite);if(!d.invite)fail(400,'Use a valid Roblox game or server link.');}
     }
     if(action==='room/create'){
-      if(!Array.isArray(d.ids)||d.ids.length>9||!d.ids.every(idOK)||new Set(d.ids).size!==d.ids.length)fail(400,'Choose valid friends.');
+      if(!Array.isArray(d.ids)||d.ids.length>9||!d.ids.every(idOK)||new Set(d.ids).size!==d.ids.length)fail(400,'Choose valid people.');
+      await rate('rooms:'+id,30,600);
       if(d.kind==='group')d.name=cleanText(d.name||'Nova group',40);
     }
     if(action==='invite/request'){

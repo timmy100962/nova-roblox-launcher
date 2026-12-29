@@ -278,8 +278,27 @@ final class ThumbnailService {
         return URLSession(configuration: c)
     }()
     private struct Response: Decodable {
-        struct Item: Decodable { let imageUrl: String?; let state: String }
+        struct Item: Decodable {
+            let targetId: Int, imageUrl: String?, state: String
+            var link: URL? {
+                guard state == "Completed", let url = imageUrl.flatMap(URL.init(string:)), url.scheme == "https",
+                      let host = url.host?.lowercased(), host == "rbxcdn.com" || host.hasSuffix(".rbxcdn.com") else { return nil }
+                return url
+            }
+        }
         let data: [Item]
+    }
+    private var avatars: [String: (link: String, found: Date)] = [:]
+    /// Picture links by Roblox user ID. They're public, and kept for an hour.
+    func avatars(for ids: [String]) async -> [String: String] {
+        let ids = Set(ids.filter { RobloxLinks.validID($0) == $0 })
+        avatars = avatars.filter { $0.value.found.timeIntervalSinceNow > -3600 }
+        let missing = ids.filter { avatars[$0] == nil }.prefix(100).joined(separator: ",")
+        if !missing.isEmpty, let url = URL(string: "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=\(missing)&size=150x150&format=Png&isCircular=false"),
+           let (data, _) = try? await session.data(from: url), let found = try? JSONDecoder().decode(Response.self, from: data).data {
+            for item in found { if let link = item.link { avatars[String(item.targetId)] = (link.absoluteString, Date()) } }
+        }
+        return avatars.filter { ids.contains($0.key) }.mapValues(\.link)
     }
     func image(for id: String) async -> NSImage? {
         guard RobloxLinks.validID(id) != nil else { return nil }
@@ -288,10 +307,7 @@ final class ThumbnailService {
         do {
             let (data, response) = try await session.data(from: url)
             guard (response as? HTTPURLResponse)?.statusCode == 200,
-                  let item = try JSONDecoder().decode(Response.self, from: data).data.first,
-                  item.state == "Completed", let raw = item.imageUrl, let icon = URL(string: raw),
-                  icon.scheme == "https", let host = icon.host?.lowercased(),
-                  host == "rbxcdn.com" || host.hasSuffix(".rbxcdn.com") else { return nil }
+                  let icon = try JSONDecoder().decode(Response.self, from: data).data.first?.link else { return nil }
             let (bytes, res) = try await session.data(from: icon)
             guard (res as? HTTPURLResponse)?.statusCode == 200, bytes.count < 8_000_000, let image = NSImage(data: bytes) else { return nil }
             cache.setObject(image,forKey: id as NSString)

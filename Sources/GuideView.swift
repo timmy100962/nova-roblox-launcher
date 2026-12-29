@@ -23,7 +23,7 @@ struct GuideView: View {
         GuideStep(id: 3,title: "Choose Roblox assets",text: "In Roblox Mods, try a preset or pick your own TTF/OTF font, PNG cursor and OGG sound. Brick Clatter targets the legacy death sound. Some games use their own assets.",section: .mods,icon: "shippingbox"),
         GuideStep(id: 4,title: "Build and launch",text: "Use Build modded copy and review the confirmation. Quit Roblox before launching the copy. Your original installation stays in Applications.",section: .mods,icon: "play.circle"),
         GuideStep(id: 5,title: "Find a server",text: "In Servers, enter a place ID and browse public servers. Rejoin your last selected instance if it is still open. Region lookup is optional and uses a third-party service.",section: .servers,icon: "network"),
-        GuideStep(id: 6,title: "Style Nova",text: "Theme Studio controls colors, fonts and shader effects in Nova. Cursor Lab changes the pointer overlay and click effects inside Nova.",section: .themes,icon: "paintpalette")
+        GuideStep(id: 6,title: "Style Nova",text: "Theme Studio controls colors, fonts and shader effects in Nova. Cursor Lab changes the pointer overlay and click effects inside Nova. To change how Roblox looks, use Game shaders in Roblox Mods.",section: .themes,icon: "paintpalette")
     ]
     private let resources = [
         ResourceLink(title: "Google Fonts",detail: "Fonts · check the font’s license",url: "https://fonts.google.com/"),

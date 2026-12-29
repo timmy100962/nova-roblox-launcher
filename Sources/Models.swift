@@ -107,6 +107,17 @@ enum RobloxLinks {
               let n = UInt64(s), n > 0 else { return nil }
         return String(n)
     }
+    static func serverURL(place: String, server: String) -> URL? {
+        guard let id = validID(place), server.count == 36, UUID(uuidString: server) != nil else { return nil }
+        return URL(string: "roblox://experiences/start?placeId=\(id)&gameInstanceId=\(server)")
+    }
+    enum Receiver: Equatable { case running(URL), modded(URL), system, busy }
+    /// Who gets a game link. An open Roblox takes roblox:// links itself: it leaves its game and joins the new one.
+    static func receiver(link: URL, running: URL?, modded: URL?) -> Receiver {
+        if let running, link.scheme == "roblox" { return .running(running) }
+        guard let modded else { return .system }
+        return running == nil ? .modded(modded) : .busy
+    }
     static func allowedComponents(_ raw: String) -> URLComponents? {
         guard raw.count < 4096, let c = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
               c.scheme?.lowercased() == "https",
@@ -354,7 +365,29 @@ enum CircleWalkPath {
         (old.subtracting(new).sorted(), new.subtracting(old).sorted())
     }
 }
+enum GameShader: String, Codable, CaseIterable, Identifiable {
+    case off = "Off", shadows = "Deep Shadows", glass = "Everything Glass", cinematic = "Cinematic"
+    case golden = "Golden Hour", moonlight = "Moonlight", vivid = "Vivid"
+    var id: String { rawValue }
+    var index: Float { Float(Self.allCases.firstIndex(of: self)!) }
+    var detail: String {
+        switch self {
+        case .off: return "Roblox as it is"
+        case .shadows: return "Dark corners and edges"
+        case .glass: return "Bent, shiny, see-through look"
+        case .cinematic: return "Movie colors and contrast"
+        case .golden: return "Warm sunset glow"
+        case .moonlight: return "Cool, dark night"
+        case .vivid: return "Sharper with stronger colors"
+        }
+    }
+}
+struct GameShaderPreferences: Codable, Equatable {
+    var shader: GameShader = .off
+    var strength: Double = 1
+}
 struct LauncherState: Codable {
+    var gameShader: GameShaderPreferences? = nil
     var aiGuess: AIGuessPreferences? = nil
     var localAIUsage: LocalAIUsage? = nil
     var circleWalk: CircleWalkPreferences? = nil

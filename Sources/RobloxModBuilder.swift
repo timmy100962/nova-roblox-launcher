@@ -22,6 +22,15 @@ enum RobloxModBuilder {
     static func appURL(_ directory: URL, _ id: UUID) -> URL {
         root(directory).appendingPathComponent(id.uuidString, isDirectory: true).appendingPathComponent("Roblox.app", isDirectory: true)
     }
+    static var running: [URL] { NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").compactMap(\.bundleURL) }
+    /// Deletes earlier copies, which Nova names with a UUID. Copies that are open are left for next time.
+    static func removeOldBuilds(_ directory: URL, keeping id: UUID, running: [URL]) {
+        let inUse = Set(running.map { $0.deletingLastPathComponent().lastPathComponent })
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: root(directory).path)) ?? []
+        where UUID(uuidString: name) != nil && name != id.uuidString && !inUse.contains(name) {
+            try? FileManager.default.removeItem(at: root(directory).appendingPathComponent(name))
+        }
+    }
     static func record(_ directory: URL) -> ManagedRobloxRecord? {
         guard let bytes = try? Data(contentsOf: recordURL(directory)) else { return nil }
         return try? JSONDecoder().decode(ManagedRobloxRecord.self, from: bytes)
