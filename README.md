@@ -1,4 +1,4 @@
-# Nova Launcher 3.1.1
+# Nova Launcher 3.2
 
 Nova is a native macOS Roblox launcher and workspace. This build targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -48,7 +48,7 @@ Install Apple's Xcode Command Line Tools, then run:
     ./build.sh
     ./test.sh
 
-The build signs Nova locally. The app is not notarized by Apple. Tests cover saved settings, input validation, bundled assets, mod packs and graphics flag backup and restore.
+The build signs Nova with the release key if it is on this Mac, or ad hoc if not. The app is not notarized by Apple. Tests cover saved settings, input validation, bundled assets, mod packs and graphics flag backup and restore.
 
 Settings, imported files and managed Roblox copies live in ~/Library/Application Support/NovaLauncher. Thumbnails are fetched from Roblox when enabled. Nova never requests your Roblox password. Background images and videos are copied to Nova's settings folder. Videos are limited to 150 MB and images to 20 MB.
 
@@ -126,8 +126,9 @@ Daily Games includes a word scramble, riddle and number pattern. Challenges rota
 ## AFK Circle
 
 Open AFK Circle, request Accessibility permission, and enable Nova in
-System Settings → Privacy & Security → Accessibility. Choose a speed and
-duration, arm the walk, and switch to the Roblox game within 30 seconds.
+System Settings → Privacy & Security → Accessibility. After updating
+from 3.1.1 or earlier, request it once more, even if the switch looks on. Later
+updates keep it. Choose a speed and duration, arm the walk, and switch to the Roblox game within 30 seconds.
 The walk follows an eight-direction WASD loop and stops when Roblox loses
 focus, the timer expires, or you use the menu bar stop control. Control–Option–X
 also stops it when the global shortcut registers successfully.
@@ -167,9 +168,11 @@ when a TURN relay is configured. A game invite can be sent without a
 friendship, and the recipient chooses whether to open it. Roblox controls
 access to private servers.
 
-Nova does not check with Roblox that a person owns the account. The owner
-vouches for it by choosing who gets each invite. Roblox stopped returning
-profile bios to other apps in August 2026, so a code in the bio cannot be used.
+The owner can also turn on Sign in with Roblox, so Roblox confirms who each
+invited person is. They log in on Roblox's own page, and Nova never sees a
+password or cookie. The owner has to register an app with Roblox first. Without
+it, Nova does not check that a person owns the account. The owner vouches for it
+by choosing who gets each invite.
 
 Open Social > Service settings > Setup guide to run the service, or see
 Resources/Social/Supabase/SETUP.md. The service owner can read messages and

@@ -43,8 +43,32 @@ Copy it and send it to them privately. In their Nova they open Social > Service 
 paste it and press **Join**, then **Link account**.
 
 An invite works once and expires after 7 days. A new invite replaces the old one. Someone who
-gets hold of an unused invite can join as that friend, so only send it to them. Nova trusts you
-about who each person is. It doesn't check with Roblox.
+gets hold of an unused invite can join as that friend, so only send it to them. With invite codes
+alone, Nova trusts you about who each person is. It doesn't check with Roblox.
+
+## Sign in with Roblox (optional)
+
+This adds a **Sign in with Roblox** button, so Roblox confirms who each person is. People log in on
+Roblox's own page. Nova never sees a password or cookie. Only accounts you invited can get in, and
+invite codes keep working.
+
+You need a Roblox account verified with a government ID to register an app, and the people who use
+it must be 13 or older. Until Roblox reviews and approves your app, only 10 people can use it.
+
+1. In Roblox's Creator Dashboard, open OAuth 2.0 Apps
+   (https://create.roblox.com/dashboard/credentials?activeTab=OAuthTab) and create an app.
+2. Give it only the `openid` and `profile` permissions, and add this redirect URL exactly:
+   `novalauncher://oauth/callback`
+3. In your Supabase project, open the Edge Function secrets page and add `ROBLOX_CLIENT_ID` and
+   `ROBLOX_CLIENT_SECRET` with the two values Roblox shows you. Never put the secret in Nova or
+   send it to anyone.
+
+If your service was online before Nova had this button, press **Copy setup files** again and
+repeat the commands from step 1 in the new folder. Your members and messages stay.
+
+A friend still pastes your invite and presses **Join**, then presses **Sign in with Roblox** in
+place of **Link account**. macOS asks before it opens the sign-in page, so they press **Continue**.
+If their default browser can't show the page, macOS uses Safari.
 
 ## Looking after it
 

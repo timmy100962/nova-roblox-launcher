@@ -3,6 +3,7 @@ import AppKit
 import WebKit
 import Security
 import Network
+import AuthenticationServices
 
 enum SocialKeychain {
     private static func query(_ origin: URL) -> [String: Any] {
@@ -153,12 +154,14 @@ struct SocialWebView: NSViewRepresentable {
     }
     func updateNSView(_ view: WKWebView, context: Context) {}
     static func dismantleNSView(_ view: WKWebView, coordinator: Coordinator) {
-        view.stopLoading()
+        view.stopLoading(); coordinator.signIn?.cancel()
         view.configuration.userContentController.removeScriptMessageHandler(forName: "nova", contentWorld: .page)
         view.navigationDelegate = nil; view.uiDelegate = nil
     }
     @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandlerWithReply, ASWebAuthenticationPresentationContextProviding {
+        var signIn: ASWebAuthenticationSession?
+        private weak var window: NSWindow?
         weak var store: LauncherStore?
         let origin: URL
         var error: Binding<String?>
@@ -218,6 +221,23 @@ struct SocialWebView: NSViewRepresentable {
                     replyHandler(nil, "Invalid sign-in link."); return
                 }
                 replyHandler(NSWorkspace.shared.open(url), nil)
+            case "robloxSignIn":
+                guard let id = body["clientID"] as? String, let request = RobloxSignIn(clientID: id) else {
+                    replyHandler(nil, "Roblox sign-in is not set up correctly on this service."); return
+                }
+                // The page may only be answered once, whether the window closes, fails to open or finishes.
+                var reply: ((Any?, String?) -> Void)? = replyHandler
+                window = message.webView?.window
+                signIn?.cancel()
+                signIn = ASWebAuthenticationSession(url: request.url, callbackURLScheme: RobloxSignIn.scheme) { answer, _ in
+                    Task { @MainActor in
+                        if let code = answer.flatMap(request.code) { reply?(["code": code, "verifier": request.verifier], nil) }
+                        else { reply?(nil, "Roblox sign-in was not finished. Try again.") }
+                        reply = nil
+                    }
+                }
+                signIn?.presentationContextProvider = self
+                if signIn?.start() != true { reply?(nil, "Could not open Roblox sign-in."); reply = nil }
             case "openInvite":
                 guard let raw = body["url"] as? String, let url = SocialURL.invite(raw) else {
                     replyHandler(nil, "Invalid Roblox invite."); return
@@ -227,6 +247,7 @@ struct SocialWebView: NSViewRepresentable {
             default: replyHandler(nil, "Unknown action.")
             }
         }
+        func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window ?? ASPresentationAnchor() }
         func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
                      initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
             guard SocialURL.sameOrigin(frame.request.url, pageOrigin) else { completionHandler(false); return }

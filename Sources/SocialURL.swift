@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum SocialURL {
     static func origin(_ value: String) -> URL? {
@@ -55,6 +56,36 @@ enum SocialURL {
         if let id = q["gameInstanceId"] { out.queryItems?.append(URLQueryItem(name: "gameInstanceId", value: id)) }
         if let code = q["privateServerLinkCode"] { out.queryItems?.append(URLQueryItem(name: "privateServerLinkCode", value: code)) }
         return out.url
+    }
+}
+
+/// Roblox's official sign-in. Nova gets a one-use code back, never a password or cookie.
+struct RobloxSignIn {
+    static let scheme = "novalauncher"
+    private static let callback = scheme + "://oauth/callback"
+    let url: URL, verifier: String
+    private let state: String
+    init?(clientID: String) {
+        guard clientID.range(of: #"^[0-9]{1,30}$"#, options: .regularExpression) != nil else { return nil }
+        verifier = Self.random(); state = Self.random()
+        var c = URLComponents(string: "https://apis.roblox.com/oauth/v1/authorize")!
+        c.queryItems = [URLQueryItem(name: "client_id", value: clientID), URLQueryItem(name: "redirect_uri", value: Self.callback),
+                        URLQueryItem(name: "scope", value: "openid profile"), URLQueryItem(name: "response_type", value: "code"),
+                        URLQueryItem(name: "state", value: state), URLQueryItem(name: "code_challenge", value: Self.challenge(verifier)),
+                        URLQueryItem(name: "code_challenge_method", value: "S256")]
+        url = c.url!
+    }
+    func code(from answer: URL) -> String? {
+        guard answer.absoluteString.hasPrefix(Self.callback + "?"),
+              let items = URLComponents(url: answer, resolvingAgainstBaseURL: false)?.queryItems,
+              items.first(where: { $0.name == "state" })?.value == state,
+              let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else { return nil }
+        return code
+    }
+    static func challenge(_ verifier: String) -> String { base64URL(Data(SHA256.hash(data: Data(verifier.utf8)))) }
+    private static func random() -> String { SymmetricKey(size: .bits256).withUnsafeBytes { base64URL(Data($0)) } }
+    private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 }
 

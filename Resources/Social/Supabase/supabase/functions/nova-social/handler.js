@@ -55,15 +55,16 @@ export async function handle(req,env,fetcher=fetch){
     if(!env.SUPABASE_URL||!key)fail(503,'Service is not configured.');
     // New secret keys are only accepted as apikey. The older service_role key is a JWT and also needs Authorization.
     const keyHeaders={apikey:key,...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})};
-    const rpc=async(action,actor,data={})=>{
-      const r=await fetcher(env.SUPABASE_URL+'/rest/v1/rpc/nova_social',{method:'POST',
+    const call=async(name,args)=>{
+      const r=await fetcher(env.SUPABASE_URL+'/rest/v1/rpc/'+name,{method:'POST',
         headers:{...keyHeaders,'Content-Type':'application/json'},
-        body:JSON.stringify({p_action:action,p_actor:actor,p_data:data}),signal:AbortSignal.timeout(12000)});
+        body:JSON.stringify(args),signal:AbortSignal.timeout(12000)});
       const j=await r.json();
       if(!r.ok){const status=Number(j.details);if(status>=400&&status<=499)fail(status,j.message||'Request rejected.');
         if(j.code==='22P02')fail(400,'Invalid identifier.');throw Error('Database request failed');}
       return j;
     };
+    const rpc=(action,actor,data={})=>call('nova_social',{p_action:action,p_actor:actor,p_data:data});
     const rate=async(key,max,seconds=60)=>rpc('rate',await hash(key),{max,seconds});
     // The gateway supplies this header. Hash it before storing any rate keys.
     const ip=(req.headers.get('x-forwarded-for')||'unknown').split(',').at(-1).trim();
@@ -71,7 +72,7 @@ export async function handle(req,env,fetcher=fetch){
     const url=new URL(req.url), match=url.pathname.match(/\/api\/([a-z/]+)$/);
     if(!match)fail(404,'Not found.');
     const action=match[1];
-    const gets=['me','home','sync'];
+    const gets=['me','home','sync','auth/options'];
     if(req.method!==(gets.includes(action)?'GET':'POST'))fail(405,'Method not allowed.');
     let d={};
     if(req.method==='POST'){
@@ -89,6 +90,26 @@ export async function handle(req,env,fetcher=fetch){
       await rate('link:'+ip,20,600);
       const session=token();
       await rpc('link',null,{username,codeHash:await hash(code),tokenHash:await hash(session)});
+      return response(200,{token:session});
+    }
+    const robloxReady=!!(env.ROBLOX_CLIENT_ID&&env.ROBLOX_CLIENT_SECRET);
+    if(action==='auth/options')return response(200,{roblox:robloxReady?env.ROBLOX_CLIENT_ID:''});
+    if(action==='auth/roblox'){
+      if(!robloxReady)fail(503,'Roblox sign-in is not set up on this service. Use an invite code.');
+      if(typeof d.code!=='string'||!d.code||d.code.length>2000||!tokenOK(d.verifier))fail(400,'Roblox sign-in failed. Try again.');
+      await rate('roblox:'+ip,20,600);
+      const t=await fetcher('https://apis.roblox.com/oauth/v1/token',{method:'POST',body:new URLSearchParams({grant_type:'authorization_code',
+        code:d.code,code_verifier:d.verifier,client_id:env.ROBLOX_CLIENT_ID,client_secret:env.ROBLOX_CLIENT_SECRET}),
+        redirect:'error',signal:AbortSignal.timeout(12000)});
+      if(t.status===400)fail(400,'Roblox sign-in failed or took too long. Try again.');
+      if(!t.ok)fail(503,'Roblox sign-in is unavailable. Try again later.');
+      const u=await fetcher('https://apis.roblox.com/oauth/v1/userinfo',{headers:{Authorization:'Bearer '+(await t.json()).access_token},
+        redirect:'error',signal:AbortSignal.timeout(12000)});
+      const p=u.ok?await u.json():{};
+      if(!idOK(p.sub)||!nameOK(p.preferred_username))fail(503,'Roblox did not confirm your account. Try again later.');
+      // Roblox's tokens are dropped here. Nova only needed to know who this is.
+      const session=token();
+      await call('nova_signin',{p_data:{id:p.sub,username:p.preferred_username,display:String(p.name||p.preferred_username).slice(0,50),tokenHash:await hash(session)}});
       return response(200,{token:session});
     }
     // Not Authorization: Supabase's gateway treats that header as a JWT.

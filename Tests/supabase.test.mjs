@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFake, loadPGlite } from './supabase-fixture.mjs';
+import { createFake, loadPGlite, s256 } from './supabase-fixture.mjs';
 
 const pglite=await loadPGlite();
 const skip=pglite?false:'Set NOVA_PGLITE to a folder where @electric-sql/pglite is installed.';
 const people={amy:{id:101,name:'Amy',displayName:'Amy A'},ben:{id:102,name:'Ben',displayName:'Ben B'},cat:{id:103,name:'Cat',displayName:'Cat C'},
-  oldben:{id:102,name:'Ben',displayName:'Ben B'}};
+  oldben:{id:102,name:'Ben',displayName:'Ben B'},renamedben:{id:102,name:'BenNew',displayName:'Ben B'}};
 async function setup(){
   const fake=await createFake(pglite,people);let ip=0;
   const req=async(path,body,token,headers={})=>{
@@ -38,6 +38,49 @@ test('invite codes: single use, matched to a username, replaceable and expiring'
   await sql("update nova_private.link_codes set expires=now()-interval '1 second'");
   assert.equal(await attempt('Cat',newer),400,'expired');
   assert.equal((await sql('select count(*)::int as n from nova_private.link_codes where hash like $1',['NOVA%']))[0].n,0,'codes are stored hashed');
+  await db.close();
+});
+
+test('Roblox sign-in: off until set up, then only for invited accounts',{skip},async()=>{
+  const {req,sql,env,oauth,owner,invite,db}=await setup();
+  const verifier='v'.repeat(43);
+  const signIn=(user,data={})=>req('/api/auth/roblox',{code:oauth.grant(user,s256(verifier)),verifier,...data});
+  assert.deepEqual((await req('/api/auth/options')).data,{roblox:''});
+  assert.equal((await signIn('ben')).status,503);
+  Object.assign(env,{ROBLOX_CLIENT_ID:'8409742002113',ROBLOX_CLIENT_SECRET:'RBX-secret'});
+  assert.deepEqual((await req('/api/auth/options')).data,{roblox:'8409742002113'},'the secret stays on the service');
+
+  const stranger=await signIn('ben');
+  assert.equal(stranger.status,403);assert.match(stranger.data.error,/invite/);
+  assert.equal((await sql('select count(*)::int as n from nova_private.users'))[0].n,1,'a stranger is not added');
+  const code=await invite('Ben');
+  const {status,data}=await signIn('ben');
+  assert.equal(status,200);
+  assert.deepEqual((await req('/api/me',undefined,data.token)).data,{id:'102',username:'Ben',display:'Ben B',picture:null,voice:false});
+  assert.equal((await req('/api/auth/link',{username:'Ben',code})).status,400,'signing in cancels the unused invite code');
+  assert.equal((await signIn('amy')).status,200);
+  assert.ok((await req('/api/sync',undefined,owner)).data.members,'the owner stays the owner');
+
+  await signIn('renamedben');
+  assert.equal((await req('/api/me',undefined,data.token)).data.username,'BenNew','a new Roblox username is picked up');
+  await req('/api/member/remove',{id:'102'},owner);
+  assert.equal((await signIn('ben')).status,403,'a removed member cannot sign back in');
+  await db.close();
+});
+
+test('Roblox sign-in: rejects reused, stolen and malformed codes',{skip},async()=>{
+  const {req,env,oauth,db}=await setup();
+  Object.assign(env,{ROBLOX_CLIENT_ID:'8409742002113',ROBLOX_CLIENT_SECRET:'RBX-secret'});
+  const verifier='v'.repeat(43), send=async(code,v=verifier,headers)=>(await req('/api/auth/roblox',{code,verifier:v},null,headers)).status;
+  const code=oauth.grant('amy',s256(verifier));
+  assert.equal(await send(code),200);
+  assert.equal(await send(code),400,'a code works once');
+  assert.equal(await send(oauth.grant('amy',s256(verifier)),'x'.repeat(43)),400,'a code is useless without its verifier');
+  for(const bad of [undefined,'','x'.repeat(2001),7])assert.equal(await send(bad),400);
+  assert.equal(await send(oauth.grant('amy',s256(verifier)),'short'),400);
+  oauth.down=true;assert.equal(await send(oauth.grant('amy',s256(verifier))),503);
+  let last;for(let i=0;i<21;i++)last=await send('nope',verifier,{'x-forwarded-for':'10.9.9.9'});
+  assert.equal(last,429);
   await db.close();
 });
 
@@ -117,7 +160,7 @@ test('friends, messages, groups, server invites, calls and blocking',{skip},asyn
 test('the public key alone reaches nothing, and guessing is limited',{skip},async()=>{
   const {req,handle,db}=await setup();
   for(const role of ['anon','authenticated']){
-    for(const q of ["select public.nova_social('me','101','{}')","select * from nova_private.messages","select nova_private.make_owner('9','X')"])
+    for(const q of ["select public.nova_social('me','101','{}')","select public.nova_signin('{\"id\":\"101\"}')","select * from nova_private.messages","select nova_private.make_owner('9','X')"])
       await assert.rejects(db.transaction(async tx=>{await tx.exec('set local role '+role);await tx.query(q);}),/permission denied/,role+': '+q);
   }
   assert.equal((await req('/api/sync')).status,401);

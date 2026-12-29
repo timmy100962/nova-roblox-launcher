@@ -24,5 +24,13 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$BUILD/Nova.iconset" -o "$APP/Contents/Resources/Nova.icns"
 plutil -lint "$APP/Contents/Info.plist"
-codesign --force --sign - "$APP"
+# Releases are signed with Nova's own key, so macOS keeps Accessibility permission across updates. Other builds are ad-hoc signed.
+KEY="$HOME/.nova-signing"
+if [ -f "$KEY/nova.keychain-db" ]; then
+  security unlock-keychain -p "$(<"$KEY/password")" "$KEY/nova.keychain-db"
+  # This HOME only lists the signing keychain, so your own keychain list is left alone.
+  HOME="$KEY/home" codesign --force --keychain "$KEY/nova.keychain-db" --sign "Nova Launcher Signing" "$APP"
+else
+  codesign --force --sign - "$APP"
+fi
 echo "Built $APP"

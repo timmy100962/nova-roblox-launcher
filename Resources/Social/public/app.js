@@ -29,15 +29,26 @@ function avatar(p){const fallback=el('div',String(p?.display||p?.username||'?').
   try{const u=new URL(p.picture);if(u.protocol!=='https:'||u.hostname!=='tr.rbxcdn.com')return fallback;
     const img=el('img',null,'avatar');img.alt='';img.src=u.href;img.onerror=()=>img.replaceWith(fallback);return img;}catch{return fallback;}}
 function person(p,fn){const b=button('',fn,'person');b.append(avatar(p),stack(el('strong',p.display||p.username),el('small','@'+p.username)));return b;}
+async function linked(token){await saveSession(token);backend.username=backend.code='';notice('Account linked.');await refresh();}
+async function robloxLogin(slot){
+  // Only the Nova app can open the secure sign-in window.
+  if(!native())return;
+  backend.roblox||=(await api('/api/auth/options',undefined,false).catch(()=>({}))).roblox;
+  if(!backend.roblox)return;
+  const start=button('Sign in with Roblox',async()=>{
+    start.disabled=true;notice('Press Continue, then sign in on the Roblox page.');
+    try{await linked((await api('/api/auth/roblox',await bridge('robloxSignIn',{clientID:backend.roblox}),false)).token);}
+    finally{start.disabled=false;}
+  },'primary');
+  slot.append(start,el('p','Or use your one-time invite code.','muted'));
+}
 function login(){
   if(backend.mode==='supabase'){
     const username=el('input');username.placeholder='Your Roblox username';username.maxLength=20;username.autocomplete='off';username.value=backend.username||'';
     const code=el('input');code.placeholder='Invite code: NOVA-XXXX-XXXX-XXXX';code.maxLength=40;code.autocomplete='off';code.value=backend.code||'';
-    return panel(el('h1','Connect Nova Social'),el('p','Enter your Roblox username and the one-time code from the person who runs this Nova Social.','muted'),
-      username,code,button('Link account',async()=>{
-        const r=await api('/api/auth/link',{username:username.value.trim(),code:code.value},false);
-        await saveSession(r.token);backend.username=backend.code='';notice('Account linked.');await refresh();
-      },'primary'),
+    const slot=stack();robloxLogin(slot);
+    return panel(el('h1','Connect Nova Social'),el('p','You need an invite from the person who runs this Nova Social.','muted'),slot,
+      username,code,button('Link account',async()=>linked((await api('/api/auth/link',{username:username.value.trim(),code:code.value},false)).token),'primary'),
       el('small','Nova never needs your Roblox password or cookies. The person who runs this service can read messages and reports.'));
   }
   const box=panel(el('h1','Connect Nova Social'),el('p','Sign in with Roblox to link your identity to this private Nova service.','muted'),

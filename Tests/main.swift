@@ -78,6 +78,21 @@ check(CircleWalkPath.keys(elapsed: 1, stepDuration: 0).isEmpty, "invalid timing 
 let keyChanges = CircleWalkPath.changes(from: [13, 2], to: [2, 1])
 check(keyChanges.up == [13] && keyChanges.down == [1], "only changed keys sent")
 check(CircleWalkPreferences(minutes: 999).duration == 180, "invalid walk duration defaults safely")
+check(RobloxSignIn.challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", "sign-in challenge matches the RFC 7636 example")
+let signIn = RobloxSignIn(clientID: "8409742002113")!, otherSignIn = RobloxSignIn(clientID: "8409742002113")!
+let signInQuery = Dictionary(uniqueKeysWithValues: URLComponents(url: signIn.url, resolvingAgainstBaseURL: false)!.queryItems!.map { ($0.name, $0.value!) })
+check(signIn.url.absoluteString.hasPrefix("https://apis.roblox.com/oauth/v1/authorize?"), "sign-in opens Roblox's own page")
+check(signInQuery["client_id"] == "8409742002113" && signInQuery["scope"] == "openid profile" && signInQuery["response_type"] == "code"
+      && signInQuery["redirect_uri"] == "novalauncher://oauth/callback" && signInQuery["code_challenge_method"] == "S256", "sign-in asks only for identity")
+check(signInQuery["code_challenge"] == RobloxSignIn.challenge(signIn.verifier) && signIn.verifier.count == 43, "sign-in sends the challenge, not the verifier")
+check(signIn.verifier != otherSignIn.verifier && !signIn.url.absoluteString.contains(signIn.verifier), "each sign-in has its own secret")
+check(RobloxSignIn(clientID: "1&redirect_uri=https://evil.example") == nil && RobloxSignIn(clientID: "") == nil, "bad client ID rejected")
+func callback(_ query: String, _ base: String = "novalauncher://oauth/callback") -> URL { URL(string: base + "?" + query)! }
+let signInState = signInQuery["state"]!
+check(signIn.code(from: callback("code=abc.D-1_2&state=\(signInState)")) == "abc.D-1_2", "sign-in returns Roblox's code")
+check(otherSignIn.code(from: callback("code=abc&state=\(signInState)")) == nil, "a different sign-in's answer is rejected")
+check(signIn.code(from: callback("error=access_denied&state=\(signInState)")) == nil, "a declined sign-in has no code")
+check(signIn.code(from: callback("code=abc&state=\(signInState)", "https://evil.example/callback")) == nil, "a foreign callback is rejected")
 print("Passed \(count) checks including circle paths.")
 
 var hud = GameHUDPreferences()

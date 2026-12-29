@@ -50,14 +50,20 @@ final class CircleWalkController: NSObject, ObservableObject {
         })
     }
     func requestPermission() {
+        if !permissionGranted, let id = Bundle.main.bundleIdentifier {
+            // A permission given to an older or differently signed Nova looks on but does nothing, so clear it before asking.
+            let reset = Process(); reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            reset.arguments = ["reset", "Accessibility", id]
+            if (try? reset.run()) != nil { reset.waitUntilExit() }
+        }
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
-        message = permissionGranted ? "Accessibility is ready." : "Allow Nova in System Settings → Privacy & Security → Accessibility."
+        message = permissionGranted ? "Accessibility is ready." : "Turn Nova on in System Settings → Privacy & Security → Accessibility."
     }
     func arm(_ prefs: CircleWalkPreferences) {
         guard !active else { return }
         guard permissionGranted else {
-            message = "Enable Accessibility for Nova before starting."
+            message = "Press Request Accessibility permission, then turn Nova on."
             return
         }
         guard let source = CGEventSource(stateID: .privateState) else {
