@@ -201,10 +201,11 @@ Daily Games includes a word scramble, riddle and number pattern. Challenges rota
 Open AFK Circle, request Accessibility permission, and enable Nova in
 System Settings → Privacy & Security → Accessibility. After updating
 from 3.1.1 or earlier, request it once more, even if the switch looks on. Later
-updates keep it. Choose a speed and duration, arm the walk, and switch to the Roblox game within 30 seconds.
+updates keep it. Choose a speed and how long to walk, or Until turned off. Arm the walk, and switch to the Roblox game within 30 seconds.
 The walk follows an eight-direction WASD loop and stops when Roblox loses
 focus, the timer expires, or you use the menu bar stop control. Control–Option–X
-also stops it when the global shortcut registers successfully.
+also stops it when the global shortcut registers successfully. Your Mac stays
+awake while the walk runs.
 
 Keep chat and menus closed and the camera steady. Movement depends on the
 experience's controls and obstacles. Roblox may ignore synthetic input or

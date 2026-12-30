@@ -374,8 +374,13 @@ enum CircleWalkSpeed: String, Codable, CaseIterable, Identifiable {
 }
 struct CircleWalkPreferences: Codable {
     var speed: CircleWalkSpeed = .normal
-    var minutes: Int = 3
-    var duration: TimeInterval { Double([1, 3, 5, 10, 15].contains(minutes) ? minutes : 3) * 60 }
+    var minutes: Int = 3 // 0 walks until it's turned off.
+    var duration: TimeInterval { minutes == 0 ? .infinity : Double([1, 3, 5, 10, 15].contains(minutes) ? minutes : 3) * 60 }
+    /// The time left, or the time walked so far when there is no end.
+    func clock(at elapsed: TimeInterval) -> String {
+        let seconds = Int(minutes == 0 ? elapsed : max(0, (duration - elapsed).rounded(.up)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
 }
 enum CircleWalkPath {
     // Standard macOS ANSI key codes for W, A, S and D.

@@ -78,6 +78,9 @@ check(CircleWalkPath.keys(elapsed: 1, stepDuration: 0).isEmpty, "invalid timing 
 let keyChanges = CircleWalkPath.changes(from: [13, 2], to: [2, 1])
 check(keyChanges.up == [13] && keyChanges.down == [1], "only changed keys sent")
 check(CircleWalkPreferences(minutes: 999).duration == 180, "invalid walk duration defaults safely")
+check(CircleWalkPreferences(minutes: 0).duration == .infinity, "a walk can go on until it is turned off")
+check(CircleWalkPreferences(minutes: 0).clock(at: 65.4) == "1:05" && CircleWalkPreferences(minutes: 0).clock(at: 7200) == "120:00", "a walk without an end counts up")
+check(CircleWalkPreferences(minutes: 3).clock(at: 0.5) == "3:00" && CircleWalkPreferences(minutes: 3).clock(at: 200) == "0:00", "a timed walk counts down")
 print("Passed \(count) checks including circle paths.")
 
 var hud = GameHUDPreferences()

@@ -46,7 +46,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .library: return "Your personal collection"
         case .ai: return "Get help with your screen, or guess from clues"
         case .daily: return "Three offline challenges that refresh each day"
-        case .circle: return "Timed circle walking for the focused Roblox window"
+        case .circle: return "Circle walking for the focused Roblox window"
         case .hud: return "Customize the panel shown over Roblox"
         case .servers: return "Browse public servers and rejoin a saved instance"
         case .appearance: return "Arrange your workspace and preview backgrounds"

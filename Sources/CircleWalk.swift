@@ -21,7 +21,7 @@ final class CircleWalkController: NSObject, ObservableObject {
     enum Phase { case idle, armed, walking }
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var message = "Ready to arm."
-    @Published private(set) var secondsLeft = 0
+    @Published private(set) var clock = ""
     @Published private(set) var shortcutAvailable = false
     var permissionGranted: Bool { AXIsProcessTrusted() && CGPreflightPostEventAccess() }
     var active: Bool { phase != .idle }
@@ -31,6 +31,7 @@ final class CircleWalkController: NSObject, ObservableObject {
     private var startedAt: TimeInterval = 0
     private var preferences = CircleWalkPreferences()
     private var targetPID: pid_t?
+    private var awake: NSObjectProtocol?
     private var held = Set<UInt16>()
     private var source: CGEventSource?
     private var statusItem: NSStatusItem?
@@ -72,8 +73,10 @@ final class CircleWalkController: NSObject, ObservableObject {
         self.source = source
         preferences = prefs
         armedAt = ProcessInfo.processInfo.systemUptime
-        phase = .armed; secondsLeft = 30
+        phase = .armed; clock = "0:30"
         message = "Switch to the Roblox game window within 30 seconds."
+        // Keeps the Mac and its screen awake, or a long walk would end when they go to sleep.
+        awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Circle walk")
         installControls()
         let tick = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -100,8 +103,9 @@ final class CircleWalkController: NSObject, ObservableObject {
                 targetPID = pid; startedAt = now; phase = .walking
                 message = "Circle walk is running."
             } else {
-                secondsLeft = max(0, Int(ceil(30 - (now - armedAt))))
-                if secondsLeft == 0 { stop("Start window expired.") }
+                let left = max(0, Int(ceil(30 - (now - armedAt))))
+                show(String(format: "0:%02d", left))
+                if left == 0 { stop("Start window expired.") }
                 updateStatus()
                 return
             }
@@ -121,9 +125,10 @@ final class CircleWalkController: NSObject, ObservableObject {
             guard post(key, down: true, pid: pid) else { stop("Could not send a key."); return }
             held.insert(key)
         }
-        secondsLeft = max(0, Int(ceil(preferences.duration - elapsed)))
+        show(preferences.clock(at: elapsed))
         updateStatus()
     }
+    private func show(_ time: String) { if clock != time { clock = time } }
     private func post(_ key: UInt16, down: Bool, pid: pid_t) -> Bool {
         guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(key), keyDown: down) else { return false }
         event.postToPid(pid)
@@ -136,7 +141,8 @@ final class CircleWalkController: NSObject, ObservableObject {
             for key in held { _ = post(key, down: false, pid: pid) }
         }
         held.removeAll(); targetPID = nil; source = nil
-        phase = .idle; secondsLeft = 0; message = reason
+        phase = .idle; clock = ""; message = reason
+        if let awake { ProcessInfo.processInfo.endActivity(awake) }; awake = nil
         removeControls()
     }
     private func installControls() {
@@ -160,8 +166,7 @@ final class CircleWalkController: NSObject, ObservableObject {
     }
     private func updateStatus() {
         let label = phase == .armed ? "Waiting for Roblox" : "Walking"
-        let time = String(format: "%d:%02d", secondsLeft / 60, secondsLeft % 60)
-        let title = "\(label) · \(time)"
+        let title = "\(label) · \(clock)"
         if statusLabel?.title != title { statusLabel?.title = title }
     }
     @objc private func stopFromMenu() { stop() }
@@ -193,6 +198,7 @@ private struct CircleWalkControls: View {
                         }.pickerStyle(.segmented).disabled(controller.active)
                         Picker("Stop after", selection: store.circleBinding(\.minutes)) {
                             ForEach([1, 3, 5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
+                            Text("Until turned off").tag(0)
                         }.disabled(controller.active)
                         HStack {
                             if controller.active {
@@ -201,11 +207,11 @@ private struct CircleWalkControls: View {
                                 NovaButton(title: "Arm circle walk", icon: "play.fill", primary: true) { controller.arm(store.circlePreferences) }
                             }
                             if controller.active {
-                                Text("\(controller.secondsLeft)s").font(store.font(13, .medium)).foregroundStyle(store.accent)
+                                Text(controller.clock).font(store.font(13, .medium)).foregroundStyle(store.accent)
                             }
                         }
                         Text(controller.message).font(store.font(13)).foregroundStyle(store.accent)
-                        Text("After arming, switch to the Roblox game within 30 seconds. Stop from the menu bar or use Control–Option–X when the shortcut is available. Switching away from Roblox stops the walk.")
+                        Text("After arming, switch to the Roblox game within 30 seconds. Stop from the menu bar or use Control–Option–X when the shortcut is available. Switching away from Roblox stops the walk. Your Mac stays awake while it runs.")
                             .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         if controller.active && !controller.shortcutAvailable {
                             Text("The global shortcut is unavailable. Use the menu bar stop control.")
