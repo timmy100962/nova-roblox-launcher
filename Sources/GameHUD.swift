@@ -318,7 +318,7 @@ final class GameShaderController: ObservableObject {
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
             config.pixelFormat = kCVPixelFormatType_32BGRA; config.colorSpaceName = CGColorSpace.sRGB
             config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
-            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale) { [weak self] error in
+            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale, bar: RobloxWindow.bar(window.bounds, screens: NSScreen.screens.map(\.frame))) { [weak self] error in
                 Task { @MainActor in self?.failed(error, run) }
             }
             // Only the Roblox window is captured, so Nova never films its own filter.

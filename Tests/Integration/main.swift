@@ -1,3 +1,4 @@
+import simd
 import AppKit
 import Metal
 
@@ -496,6 +497,48 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
     }
     let wall = game(wall: true)
     require(zip(color(gpu.image(wall, look: .init(), sky: SkyPainter(faces: red)), 450, 90), color(wall, 450, 90)).allSatisfy { abs($0 - $1) < 4 }, "A flat blue wall is not a sky")
+
+    // A game that downloads its own sky: Nova finds the six pictures between others, lines them up, and swaps the clouds too, but not a gray floor.
+    func cloudy(_ d: SIMD3<Double>) -> SIMD3<Double> {
+        let n = simd_normalize(d), v = sin(n.x * 5 + 1.3 * sin(n.z * 4 + 1)) + sin(n.y * 6 - 1.7 * cos(n.x * 3)) + sin(n.z * 5.5 + 2 * n.y), t = min(1, max(0, v * 1.6))
+        return SIMD3(0.22, 0.45, 0.75) * (1 - t) + SIMD3(0.88, 0.8, 0.82) * t
+    }
+    func picture(_ w: Int, _ h: Int, _ color: (Int, Int) -> SIMD3<Double>) -> CGImage {
+        var bytes = [UInt8](repeating: 255, count: w * h * 4)
+        for y in 0..<h { for x in 0..<w { let c = color(x, y); for k in 0..<3 { bytes[(y * w + x) * 4 + k] = UInt8(min(1, max(0, c[k])) * 255) } } }
+        return CGContext(data: &bytes, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!.makeImage()!
+    }
+    let sides = (0..<6).map { face in picture(256, 256) { x, y in cloudy(SIMD3<Double>(GameSky.direction(face, SIMD2(Float(x) + 0.5, Float(y) + 0.5) / 128 - 1))) } }
+    let decoys = (0..<3).map { n in picture(256, 256) { x, y in SIMD3(Double((x / 16 + n) % 5), Double(y / 9 % 7), Double((x + y) / 20 % 4)) / 6 } }
+    let mixed = [decoys[0], sides[4], sides[1], sides[5], decoys[1], sides[0], sides[3], decoys[2], sides[2]]
+    require(GameSky.box(mixed.compactMap(GameSky.rim))?.order == [5, 2, 8, 6, 1, 3], "The six pictures of a sky are found and put in order")
+    require(GameSky.box((decoys + decoys).compactMap(GameSky.rim)) == nil, "Other pictures are not a sky")
+    let bottomless = GameSky.box([decoys[0], sides[4], sides[1], sides[0], decoys[1], sides[3], sides[2]].compactMap(GameSky.rim))
+    require(bottomless?.order == [3, 2, 6, 5, 1, -1], "A sky without a picture below still counts: \(String(describing: bottomless))")
+    require(GameSky.rim(NSImage(size: NSSize(width: 256, height: 256), flipped: false) { _ in NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 128, height: 256).fill(); return true }.cgImage(forProposedRect: nil, context: nil, hints: nil)!) == nil, "A see-through picture is an effect, not a sky")
+    let downloads = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString), start = Date().addingTimeInterval(-60)
+    try fm.createDirectory(at: downloads.appendingPathComponent("aa"), withIntermediateDirectories: true); defer { try? fm.removeItem(at: downloads) }
+    for (n, image) in mixed.enumerated() { try (Data("RBXH some lines first".utf8) + NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!).write(to: downloads.appendingPathComponent("aa/\(n)")) }
+    try Data("not a picture, but long enough to be looked at".utf8 + [UInt8](repeating: 65, count: 9000)).write(to: downloads.appendingPathComponent("aa/text"))
+    let skies = GameSkies(folder: downloads); skies.find(since: start, device: gpu.device)
+    require(skies.all.map(\.names) == [["5", "2", "8", "6", "1", "3"]], "The game's sky is found in the downloads: \(skies.all.map(\.names))")
+    // What the game shows: that sky a bit paler than its pictures, a gray floor and a gray wall.
+    let looking = SkyCamera(yaw: 0.8, pitch: 0.2), slope = SkyCamera.slope
+    let scene = picture(wide, high) { x, y in
+        let px = (Double(x) + 0.5 - Double(wide) / 2) / Double(high / 2) * slope, py = (1 - (Double(y) + 0.5) / Double(high / 2)) * slope, ahead = cos(looking.pitch) - py * sin(looking.pitch)
+        let d = SIMD3(px * cos(looking.yaw) + ahead * sin(looking.yaw), py * cos(looking.pitch) + sin(looking.pitch), px * sin(looking.yaw) - ahead * cos(looking.yaw)), grain = Double((x / 7 * 31 + y / 5 * 17) % 5) * 0.004
+        if x > 520 && y > 60 { return SIMD3(repeating: 0.62 + grain) }
+        return d.y < 0 ? SIMD3(0.55, 0.55, 0.57) + grain : cloudy(d) * 0.92 + 0.05
+    }
+    let knowing = SkyPainter(faces: red); knowing.finder.known = skies.all; knowing.finder.waits = true
+    let swapped = gpu.image(scene, look: .init(), sky: knowing), spot = knowing.finder.camera
+    require(knowing.finder.match != nil && abs(remainder(spot.yaw - 0.8, 2 * .pi)) < 0.02 && abs(spot.pitch - 0.2) < 0.02, "The camera is found from the sky's pictures: \(spot)")
+    var swaps = 0, seen = 0, grays = 0
+    for y in stride(from: 10, to: high, by: 12) { for x in stride(from: 10, to: 640, by: 16) {
+        let a = color(scene, x, y), b = color(swapped, x, y), changed = b[0] > 230 && b[1] < 30, floor = (x > 526 && y > 66) || y > 295
+        if floor { if zip(a, b).contains(where: { abs($0 - $1) > 6 }) { grays += 1 } } else if y < 250 && (x < 512 || y < 50) { seen += 1; if changed { swaps += 1 } }
+    } }
+    require(swaps * 100 > seen * 95, "The whole sky is swapped, clouds too: \(swaps) of \(seen)"); require(grays == 0, "The gray floor and wall stay: \(grays) spots changed")
 }
 print("Passed live sky checks.")
 

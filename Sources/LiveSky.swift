@@ -7,10 +7,15 @@ final class SkyPainter: @unchecked Sendable {
     let faces: MTLTexture
     let finder = SkyFinder()
     fileprivate(set) var near: MTLTexture?, inside: MTLTexture?, painted: MTLTexture?
-    init(faces: MTLTexture) { self.faces = faces }
+    private let skies: GameSkies?
+    /// How much of the picture the window's title takes.
+    var top = 0.0
+    init(faces: MTLTexture, skies: GameSkies? = nil) { self.faces = faces; self.skies = skies }
+    func forget() { finder.forget(); skies?.soon() }
     /// Looks at one picture. False when there's no sky to draw on.
     func look(_ bytes: UnsafeRawPointer, width: Int, height: Int, row: Int, scale: CGFloat, device: MTLDevice) -> Bool {
-        guard width >= 200, height >= 200, finder.look(bytes.assumingMemoryBound(to: UInt8.self), width: width, height: height, row: row, scale: max(1, Int(scale))) else { return false }
+        if let skies, finder.match == nil { skies.search(device: device); finder.known = skies.all }
+        guard width >= 200, height >= 200, finder.look(bytes.assumingMemoryBound(to: UInt8.self), width: width, height: height, row: row, scale: max(1, Int(scale)), top: top) else { return false }
         // New ones each time, because the GPU may still be reading the last ones.
         func texture(_ format: MTLPixelFormat, _ data: UnsafeRawPointer, _ size: Int) -> MTLTexture? {
             let t = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: format, width: finder.wide, height: finder.high, mipmapped: false))

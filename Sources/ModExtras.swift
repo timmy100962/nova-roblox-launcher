@@ -10,7 +10,7 @@ extension LauncherStore {
     }
     func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.") { $0.sky = sky?.rawValue } }
     /// Whether the picked sky is also painted over games that bring their own. The copy replaces only Roblox's built-in one.
-    var liveSky: Bool { state.liveSky ?? false }
+    var liveSky: Bool { state.liveSky ?? true }
     /// Whether a downloaded mod brings the sky.
     var packSky: Bool { mods.sky == nil && RobloxPacks.list(directory).contains { mods.packIDs.contains($0.id) && $0.files.contains { $0.contains("/sky512_") } } }
     func setLiveSky(_ on: Bool) { state.liveSky = on; gameShaders.refresh(askForPermission: on) }
@@ -254,9 +254,9 @@ struct SkyPanel: View {
                 Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold))
                 Text("Pick a sky, then press Build and open Roblox at the top.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 SkyChoices()
-                Toggle("Also paint over games with their own sky", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
+                Toggle("Also cover the sky in games that bring their own", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
                 if store.liveSky, store.mods.sky != nil || store.packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }
-                Text("Your sky replaces Roblox's built-in sky files inside the copy, so nothing is drawn over the game. Build again after you change it. Some games download a sky of their own, and those keep it. The switch above paints yours over blue skies in those games. That costs some frames and can slip a little when you turn fast.")
+                Text("Games with Roblox's built-in sky get yours from the copy, so build again after you change it. Many games, like RIVALS, download a sky of their own, and only the game can really replace that. For those, Nova finds the game's sky pictures on your Mac and paints yours exactly where they show, clouds included. That starts a little after you join, and very quick turns can show the old sky for a moment. It needs Screen Recording permission.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }

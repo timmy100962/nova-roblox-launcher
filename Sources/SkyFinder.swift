@@ -18,7 +18,7 @@ struct SkyCamera: Equatable {
 }
 
 /// Memory that Swift doesn't check on every read, because this runs for every frame of a game.
-private final class Grid<T> {
+final class Grid<T> {
     let at: UnsafeMutablePointer<T>, count: Int
     private let zero: T
     init(_ count: Int, _ zero: T) { self.count = count; self.zero = zero; at = .allocate(capacity: max(1, count)); at.initialize(repeating: zero, count: max(1, count)) }
@@ -26,12 +26,19 @@ private final class Grid<T> {
     deinit { at.deallocate() }
 }
 
-/// Finds the blue sky in pictures of a game, and follows how the camera turns.
+/// Finds the sky in pictures of a game, and follows how the camera turns. A sky it knows is found whole, and otherwise only what's blue.
 final class SkyFinder {
     /// The picture is judged in squares this many points wide.
     static let cell = 6
     private(set) var camera = SkyCamera(), wide = 0, high = 0
     private var mean = Grid(0, SIMD4<Int16>()), range = Grid(0, UInt8(0)), marks = Grid(0, UInt8(0)), around = Grid(0, SIMD4<UInt16>()), across = Grid(0, SIMD4<Int32>()), stack = Grid(0, Int32(0))
+    /// The skies the open game may be using, and the one that is in the picture now.
+    var known: [GameSky] = []
+    private(set) var match: SkyMatch?
+    private let matcher = SkyMatcher(), seeker = SkyMatcher()
+    /// For tests: waits for a search instead of going on with the next picture.
+    var waits = false
+    private var searched = 0, tries = 0, matched = false, lost: SkyMatch?, asked = SkyCamera()
     private var palette: (SIMD4<Int16>, SIMD4<Int16>)?, seen = false, followed = false, turn = (yaw: 0.0, pitch: 0.0)
     // Brightness at half and at an eighth of a point, for the last picture and this one.
     private var fineWide = 0, fineHigh = 0, fine = Grid(0, UInt16(0)), rough = Grid(0, UInt16(0)), lastFine = Grid(0, UInt16(0)), lastRough = Grid(0, UInt16(0))
@@ -39,16 +46,40 @@ final class SkyFinder {
     var inside: UnsafePointer<UInt8> { UnsafePointer(marks.at) }
     var near: UnsafePointer<SIMD4<UInt16>> { UnsafePointer(around.at) }
 
-    func forget() { palette = nil; seen = false; followed = false }
+    func forget() { palette = nil; seen = false; followed = false; match = nil; lost = nil; matched = false; searched = 0 }
 
-    /// True when there is sky to draw on. The bytes are BGRA.
-    func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int) -> Bool {
+    /// True when there is sky to draw on. The bytes are BGRA. `top` is how much of the picture the window's title takes.
+    func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int, top: Double = 0) -> Bool {
         measure(bytes, width, height, row, Self.cell * scale)
+        if !known.isEmpty {
+            shrink(bytes, width, height, row, scale)
+            if followed { follow(nil) }
+            swap(&fine, &lastFine); swap(&rough, &lastRough); followed = true
+            let squares = SkyMatcher.Squares(mean: mean.at, range: range.at, wide: wide, high: high, top: Float(top))
+            if var last = match { last.camera = camera; match = matcher.follow(squares, last, marks: marks.at); lost = last }
+            if match == nil {
+                // Right after a cut or a very quick turn it's the same sky with the same colors, so that is tried first, and every other time after that.
+                // It's rarer when there hasn't been a sky for long, because then the game is probably indoors.
+                if searched < 6 || searched % (searched < 200 ? 4 : 30) == 0, seeker.free { asked = camera; seeker.search(squares, last: tries % 2 == 0 || searched < 6 ? lost : nil, known: known, turn: tries / (lost == nil ? 1 : 2), wait: waits); tries += 1 }
+                searched += 1
+                if var found = seeker.result {
+                    // The camera went on turning during the search.
+                    found.camera.yaw += camera.yaw - asked.yaw; found.camera.pitch += camera.pitch - asked.pitch
+                    match = matcher.take(squares, found, marks: marks.at)
+                }
+            }
+            if let match { camera = match.camera; matched = true; searched = 0; tries = 0; surround(); return true }
+            marks.clear(); around.clear()
+            if matched { return false }
+        }
+        // Until a known sky shows up, blue ones are found the old way.
         let low = find()
-        shrink(bytes, width, height, row, scale)
-        if followed { follow(low) }
-        followed = true
-        swap(&fine, &lastFine); swap(&rough, &lastRough)
+        if known.isEmpty {
+            shrink(bytes, width, height, row, scale)
+            if followed { follow(low) }
+            followed = true
+            swap(&fine, &lastFine); swap(&rough, &lastRough)
+        }
         guard let low else { return false }
         if !seen { seen = true; camera.pitch = low }
         return true
@@ -278,7 +309,7 @@ final class SkyFinder {
         return (best.yaw, best.pitch)
     }
     private func follow(_ low: Double?) {
-        let w = fineWide, h = fineHigh, b = Self.block, rw = w / 4, rh = h / 4, slope = 2 * SkyCamera.slope / Double(h)
+        let w = fineWide, h = fineHigh, b = Self.block, rw = w / 4, rh = h / 4, slope = 2 * (match?.slope ?? self.lost?.slope ?? SkyCamera.slope) / Double(h)
         let fine = fine.at, rough = rough.at, lastFine = lastFine.at, lastRough = lastRough.at
         var moves: [Move] = [], total = 0.0, kept = 0.0
         for s in spots() {
