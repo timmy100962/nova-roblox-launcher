@@ -56,6 +56,10 @@ sealed class Overlay : NativeWindow, IDisposable {
         } catch { Dispose(); throw; } // Nova tries again every few seconds, so nothing may stay behind.
     }
     public void Start() => session.StartCapture();
+    /// Asks Windows to leave out its yellow border. Windows 10 always draws it.
+    public static async Task AskBorderless() {
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
+    }
     /// `art` replaces the home page's background. In a game it is null and the look is used.
     public void Use(string look, double strength, Gpu.Picture? art) {
         lock (gate) {
@@ -105,7 +109,7 @@ sealed class ShaderController(Launcher nova, string folder, string logs) : IDisp
         if (state.Shader.Look == "Off" && state.Home.Style == "Original") { Stop(); Message = ""; return; }
         if (broken) return;
         if (gpu == null) {
-            starting ??= Task.Run(() => new Gpu(Software));
+            starting ??= Task.Run(async () => { await Overlay.AskBorderless(); return new Gpu(Software); });
             if (!starting.IsCompleted) { Message = "Getting ready…"; return; }
             if (starting.IsFaulted) { broken = true; Message = "This PC can't run game shaders: " + starting.Exception!.GetBaseException().Message; return; }
             gpu = starting.Result;

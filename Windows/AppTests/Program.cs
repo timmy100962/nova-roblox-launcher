@@ -39,10 +39,11 @@ static class Program {
         // The pages, in the real web view.
         CoreFrame? chat = null; await Until(() => nova.View.CoreWebView2 != null); var web = nova.View.CoreWebView2!;
         web.FrameCreated += (_, e) => chat = new(e.Frame);
-        // Answers questions such as "Sign out?" by itself. The setting starts with the next page.
-        var asked = 0; web.Settings.AreDefaultScriptDialogsEnabled = false; web.ScriptDialogOpening += (_, e) => { asked++; e.Accept(); }; web.Reload();
         async Task<string> Js(string code) => JsonNode.Parse(await web.ExecuteScriptAsync(code).WaitAsync(TimeSpan.FromSeconds(10)))?.ToString() ?? "";
         async Task<bool> Page(string code, int seconds = 15) { for (var end = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < end; await Task.Delay(100)) if (await Js(code) == "true") return true; return false; }
+        await Page("document.querySelectorAll('.card').length===3");
+        // Answers questions such as "Sign out?" by itself. The setting starts with the next page.
+        var asked = 0; web.Settings.AreDefaultScriptDialogsEnabled = false; web.ScriptDialogOpening += (_, e) => { asked++; e.Accept(); }; web.Reload(); await Task.Delay(1000);
         async Task Picture(string name) { await Task.Delay(500); using var file = File.Create(Path.Combine(shots, name + ".png")); await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, file); }
         Check(await Page("document.querySelectorAll('.card').length===3"), "the home page shows the starter games"); await Picture("page-home");
         // Roblox's picture server may not answer GitHub's PCs, so the page is only checked when it does.
@@ -85,6 +86,7 @@ static class Program {
             await Ask("shader", new { look = "Moonlight" });
             Check(await Until(() => nova.Shaders.Current?.Frames > 60, 40), $"Moonlight is drawn on Roblox: {nova.Shaders.Current?.Frames} pictures, {nova.Shaders.Message}");
             using (var shot = Shot("game-moonlight")) { var now = Average(shot, middle); Check(now.R < before.R * 0.75 && now.B / now.R > before.B / before.R * 1.3, $"it can be seen: {before} became {now}"); }
+            using (var shot = Shot("game-border")) { var edge = Native.Frame(roblox); var side = Average(shot, new(edge.X, edge.Y + 100, 1, 200)); Check(!(side.R > 200 && side.G > 130 && side.B < 80), $"Windows draws no yellow border: {side}"); }
             Check(nova.Hud.Visible && Native.GetForegroundWindow() == roblox, "the game keeps the keyboard");
             SetCursorPos(middle.X + 50, middle.Y + 50); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
             Check(await Until(() => Told(data).Contains("click")), "clicks reach the game through the look");
