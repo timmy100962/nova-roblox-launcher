@@ -120,7 +120,8 @@ extension LauncherStore {
             state.robloxMods = p; notify("Asset imported.")
         } catch { notify("Could not read the file.") }
     }
-    func buildManagedRoblox() {
+    /// With `open`, a Roblox that is running is closed and the new copy opens.
+    func buildManagedRoblox(open: Bool = false) {
         guard !modBusy else { return }
         if let issue = modBuildIssue {
             modBuildMessage = issue; modBuildFailed = true; return
@@ -139,6 +140,10 @@ extension LauncherStore {
                 managedRecord = result
                 modBuildMessage = "Copy built successfully. Now press Launch Roblox. If Roblox is open, quit it first."
                 modBuildFailed = false
+                if open {
+                    if await RobloxModBuilder.quit(all: true) { modBuildMessage = "Your copy is ready and Roblox is opening."; openManaged() }
+                    else { modBuildMessage = "Your copy is ready, but Roblox didn't close. Quit it, then press Launch Roblox." }
+                }
             } catch {
                 let message = "Build failed: \(error.localizedDescription)"
                 modBuildMessage = message; modBuildFailed = true
@@ -180,7 +185,7 @@ extension LauncherStore {
         }
         Task {
             if newCopy {
-                guard await RobloxModBuilder.quitMenuBar() else { notify("Quit Roblox first. It has an icon in the menu bar at the top of the screen."); return }
+                guard await RobloxModBuilder.quit() else { notify("Quit Roblox first. It has an icon in the menu bar at the top of the screen."); return }
             }
             if let link { NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config, completionHandler: completion) }
             else { NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: completion) }
@@ -220,8 +225,13 @@ struct RobloxModsView: View {
                                 } else { dialog = .build }
                             }
                                 .disabled(store.modBusy)
-                            NovaButton(title: "Launch Roblox",icon: "play.fill") { store.openManaged() }
-                                .disabled(!store.managedReady || store.modBusy)
+                            // Someone who already built a copy only has to press one button after changing a mod.
+                            if store.managedReady || store.managedRecord == nil {
+                                NovaButton(title: "Launch Roblox",icon: "play.fill") { store.openManaged() }
+                                    .disabled(!store.managedReady || store.modBusy)
+                            } else {
+                                NovaButton(title: "Build and open Roblox",icon: "play.fill") { store.buildManagedRoblox(open: true) }.disabled(store.modBusy)
+                            }
                         }
                         if !store.mods.hasEnabledMods {
                             NovaButton(title: "Enable colored cursor",icon: "cursorarrow") { store.enableGeneratedCursor() }
@@ -233,8 +243,8 @@ struct RobloxModsView: View {
                                 .foregroundStyle(store.modBuildFailed ? Color(hex: "#FF9999") : Color(hex: "#52E3AE"))
                                 .textSelection(.enabled)
                         }
-                        Text(store.managedReady ? "Current profile is built." : "Build a copy after choosing your mods.")
-                            .font(store.font(12)).foregroundStyle(store.managedReady ? Color(hex: "#52E3AE") : .white.opacity(0.55))
+                        Text(store.managedReady ? "Everything you picked is in your copy." : store.managedRecord == nil ? "Build a copy after choosing your mods." : "What you picked isn't in your copy yet. Press Build and open Roblox. If you're in a game, you leave it.")
+                            .font(store.font(12)).foregroundStyle(Color(hex: store.managedReady ? "#52E3AE" : "#FFD078"))
                     }
                 }
                 GetModsPanel(downloader: store.modDownloader) { dialog = .build }

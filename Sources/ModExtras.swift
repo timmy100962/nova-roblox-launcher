@@ -252,7 +252,7 @@ struct SkyPanel: View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold))
-                Text("Pick a sky, build the copy, then open Roblox from Nova.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
+                Text("Pick a sky, then press Build and open Roblox at the top.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 SkyChoices()
                 Toggle("Also paint over games with their own sky", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
                 if store.liveSky, store.mods.sky != nil || store.packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }

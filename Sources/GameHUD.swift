@@ -573,11 +573,11 @@ private struct HUDBuildCopy: View {
         if store.mods.hasEnabledMods {
             if store.managedReady { Text(done).font(store.font(12)).foregroundStyle(.white.opacity(0.74)) }
             else {
-                NovaButton(title: store.modBusy ? "Building…" : "Build modded copy", icon: "shippingbox", primary: true) {
+                NovaButton(title: store.modBusy ? "Building…" : store.managedRecord == nil ? "Build modded copy" : "Build and open Roblox", icon: "shippingbox", primary: true) {
                     // The first time, the Mods page explains what a copy is.
-                    if store.managedRecord == nil { store.gameOverlay.openSettings(.mods) } else { store.buildManagedRoblox() }
+                    if store.managedRecord == nil { store.gameOverlay.openSettings(.mods) } else { store.buildManagedRoblox(open: true) }
                 }.disabled(store.modBusy)
-                Text("Build the copy, quit Roblox, then press Launch Roblox in Nova.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                Text("This isn't in your copy yet. Roblox closes and opens again, so you leave this game.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
             }
             if store.modBuildFailed, let message = store.modBuildMessage { Text(message).font(store.font(12)).foregroundStyle(Color(hex: "#FFD078")) }
         }

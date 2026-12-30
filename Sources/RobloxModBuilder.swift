@@ -39,10 +39,10 @@ enum RobloxModBuilder {
         guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return false }
         return onlyInMenuBar(NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").map(\.processIdentifier), windows: windows)
     }
-    /// Closes a Roblox that is only in the menu bar. False if one with a window is open, or it doesn't close.
-    @MainActor static func quitMenuBar() async -> Bool {
+    /// Closes a Roblox that is only in the menu bar, or any when `all` is set. False if one with a window is open, or it doesn't close.
+    @MainActor static func quit(all: Bool = false) async -> Bool {
         if running.isEmpty { return true }
-        guard onlyInMenuBar else { return false }
+        guard all || onlyInMenuBar else { return false }
         // The menu bar helper first, or it would start Roblox again.
         for id in ["com.roblox.RobloxPlayer.MenuBar", "com.roblox.RobloxPlayer"] { NSRunningApplication.runningApplications(withBundleIdentifier: id).forEach { $0.terminate() } }
         for _ in 0..<50 where !running.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
