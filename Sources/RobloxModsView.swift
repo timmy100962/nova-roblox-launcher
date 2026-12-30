@@ -57,14 +57,8 @@ extension LauncherStore {
         }
         return nil
     }
-    /// What goes into a copy. A sky that Nova draws isn't in it, so you can change it without building again.
-    var copyProfile: RobloxModProfile {
-        var p = mods
-        if liveSky, CGPreflightScreenCaptureAccess(), LiveSky(p, directory: directory) != nil { p.sky = nil; p.plainSky = true }
-        return p
-    }
     var managedReady: Bool {
-        guard let record = managedRecord, record.profile == copyProfile, mods.hasEnabledMods else { return false }
+        guard let record = managedRecord, record.profile == mods, mods.hasEnabledMods else { return false }
         return RobloxModBuilder.isCurrent(RobloxModBuilder.appURL(directory, record.versionID))
     }
     func enableGeneratedCursor() {
@@ -131,7 +125,7 @@ extension LauncherStore {
         if let issue = modBuildIssue {
             modBuildMessage = issue; modBuildFailed = true; return
         }
-        let profile = copyProfile, folder = directory
+        let profile = mods, folder = directory
         modBusy = true
         modBuildMessage = "Copying and verifying Roblox. This can take a minute."
         modBuildFailed = false

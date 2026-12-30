@@ -8,9 +8,9 @@ extension LauncherStore {
         modBuildMessage = p.hasEnabledMods ? "\(text) \(next)" : text; modBuildFailed = false
         gameShaders.refresh(askForPermission: liveSky && LiveSky(p, directory: directory) != nil) // It draws the sky.
     }
-    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.", next: sky != nil && liveSky && managedRecord?.profile.plainSky == true ? "It shows when you're in a game." : "Build the copy to use it.") { $0.sky = sky?.rawValue } }
-    /// Whether the picked sky is also drawn over games that bring their own.
-    var liveSky: Bool { state.liveSky ?? true }
+    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.") { $0.sky = sky?.rawValue } }
+    /// Whether the picked sky is also painted over games that bring their own. The copy replaces only Roblox's built-in one.
+    var liveSky: Bool { state.liveSky ?? false }
     /// Whether a downloaded mod brings the sky.
     var packSky: Bool { mods.sky == nil && RobloxPacks.list(directory).contains { mods.packIDs.contains($0.id) && $0.files.contains { $0.contains("/sky512_") } } }
     func setLiveSky(_ on: Bool) { state.liveSky = on; gameShaders.refresh(askForPermission: on) }
@@ -252,11 +252,11 @@ struct SkyPanel: View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold))
-                Text("Pick a sky, build the copy once, then join a game.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
+                Text("Pick a sky, build the copy, then open Roblox from Nova.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 SkyChoices()
-                Toggle("Draw it over the game", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
+                Toggle("Also paint over games with their own sky", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
                 if store.liveSky, store.mods.sky != nil || store.packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }
-                Text("The copy switches off the sky each game brings, and Nova draws yours in its place. After that you can change skies without building again. It costs some frames, it can slip a little when you turn fast, and the sky is plain gray while Nova is closed. Without a new copy, Nova can only draw over blue skies. With this off, only games with Roblox's built-in sky show yours.")
+                Text("Your sky replaces Roblox's built-in sky files inside the copy, so nothing is drawn over the game. Build again after you change it. Some games download a sky of their own, and those keep it. The switch above paints yours over blue skies in those games. That costs some frames and can slip a little when you turn fast.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }

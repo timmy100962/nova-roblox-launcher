@@ -26,25 +26,25 @@ private final class Grid<T> {
     deinit { at.deallocate() }
 }
 
-/// Finds the blue sky in pictures of a game, or the plain gray one of a copy without skies, and follows how the camera turns.
+/// Finds the blue sky in pictures of a game, and follows how the camera turns.
 final class SkyFinder {
     /// The picture is judged in squares this many points wide.
     static let cell = 6
     private(set) var camera = SkyCamera(), wide = 0, high = 0
     private var mean = Grid(0, SIMD4<Int16>()), range = Grid(0, UInt8(0)), marks = Grid(0, UInt8(0)), around = Grid(0, SIMD4<UInt16>()), across = Grid(0, SIMD4<Int32>()), stack = Grid(0, Int32(0))
-    private var palette: (SIMD4<Int16>, SIMD4<Int16>)?, plain: SIMD4<Int16>?, seen = false, followed = false, turn = (yaw: 0.0, pitch: 0.0)
+    private var palette: (SIMD4<Int16>, SIMD4<Int16>)?, seen = false, followed = false, turn = (yaw: 0.0, pitch: 0.0)
     // Brightness at half and at an eighth of a point, for the last picture and this one.
     private var fineWide = 0, fineHigh = 0, fine = Grid(0, UInt16(0)), rough = Grid(0, UInt16(0)), lastFine = Grid(0, UInt16(0)), lastRough = Grid(0, UInt16(0))
     /// Which squares are sky (255), and the sky's color around each square with how much of it is sky, as red, green, blue and share.
     var inside: UnsafePointer<UInt8> { UnsafePointer(marks.at) }
     var near: UnsafePointer<SIMD4<UInt16>> { UnsafePointer(around.at) }
 
-    func forget() { palette = nil; plain = nil; seen = false; followed = false }
+    func forget() { palette = nil; seen = false; followed = false }
 
-    /// True when there is sky to draw on. The bytes are BGRA. `gray` is for a copy that switches the games' own skies off.
-    func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int, gray: Bool = false) -> Bool {
+    /// True when there is sky to draw on. The bytes are BGRA.
+    func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int) -> Bool {
         measure(bytes, width, height, row, Self.cell * scale)
-        let low = (gray ? find(gray: true) : nil) ?? find()
+        let low = find()
         shrink(bytes, width, height, row, scale)
         if followed { follow(low) }
         followed = true
@@ -85,9 +85,8 @@ final class SkyFinder {
     }
     @inline(__always) private func apart(_ a: SIMD4<Int16>, _ b: SIMD4<Int16>) -> Int16 { let d = simd_abs(a &- b); return max(d.x, d.y, d.z) }
     @inline(__always) private func blue(_ c: SIMD4<Int16>) -> Bool { c.x >= c.z + 12 && c.x >= c.y - 4 && c.x > 110 }
-    @inline(__always) private func gray(_ c: SIMD4<Int16>) -> Bool { let top = max(c.x, c.y, c.z); return top - min(c.x, c.y, c.z) <= 16 && top > 70 && top < 245 }
     /// Marks the sky, and returns how far up the camera must look for the lowest of it to be the horizon.
-    private func find(gray plainly: Bool = false) -> Double? {
+    private func find() -> Double? {
         let w = wide, h = high, mean = mean.at, range = range.at, inside = marks.at, stack = stack.at
         marks.clear()
         var waiting = 0, start: Int?
@@ -95,7 +94,7 @@ final class SkyFinder {
         for y in 0..<h * 6 / 10 {
             if let start, y >= start + h / 5 { break }
             var calm = 0
-            for i in y * w..<(y + 1) * w where plainly ? range[i] < 6 && gray(mean[i]) : range[i] < 16 && blue(mean[i]) { stack[waiting + calm] = Int32(i); calm += 1 }
+            for i in y * w..<(y + 1) * w where range[i] < 16 && blue(mean[i]) { stack[waiting + calm] = Int32(i); calm += 1 }
             guard calm * 100 > w * 6 else { continue }
             start = start ?? y
             var usual = SIMD4<Int16>(0, 0, 0, 255)
@@ -109,7 +108,7 @@ final class SkyFinder {
                 }
             }
             var kept = waiting
-            for n in 0..<calm { let i = Int(stack[waiting + n]); if apart(mean[i], usual) < (plainly ? 8 : 34) { inside[i] = 255; stack[kept] = Int32(i); kept += 1 } }
+            for n in 0..<calm { let i = Int(stack[waiting + n]); if apart(mean[i], usual) < 34 { inside[i] = 255; stack[kept] = Int32(i); kept += 1 } }
             waiting = kept
         }
         // It goes on as long as the color changes slowly, which clouds do and buildings don't.
@@ -117,9 +116,9 @@ final class SkyFinder {
             waiting -= 1
             let i = Int(stack[waiting]), x = i % w, c = mean[i]
             @inline(__always) func reach(_ n: Int) {
-                guard inside[n] == 0, range[n] < (plainly ? 10 : 26) else { return }
+                guard inside[n] == 0, range[n] < 26 else { return }
                 let m = mean[n]
-                if plainly ? apart(m, c) < 4 : apart(m, c) < 10 && m.x >= m.z - 6 && m.x >= m.y - 12 && m.x > 90 { inside[n] = 255; stack[waiting] = Int32(n); waiting += 1 }
+                if apart(m, c) < 10 && m.x >= m.z - 6 && m.x >= m.y - 12 && m.x > 90 { inside[n] = 255; stack[waiting] = Int32(n); waiting += 1 }
             }
             if x > 0 { reach(i - 1) }; if x < w - 1 { reach(i + 1) }; if i >= w { reach(i - w) }; if i < w * (h - 1) { reach(i + w) }
         }
@@ -137,12 +136,7 @@ final class SkyFinder {
         }
         guard total * 200 > w * h, let last = rows.last(where: { Int($0.count) * 50 > w }) else { marks.clear(); return nil }
         let top = color(rows.prefix(max(1, rows.count / 4))), bottom = color(rows.suffix(max(1, rows.count / 4)))
-        if plainly {
-            // It is the same everywhere, so a big piece teaches Nova its gray and small ones have to match it.
-            // shortcut: a big flat gray wall looks the same, compare more pictures if players see the sky on walls.
-            if plain == nil || total * 8 > w * h { guard total * 25 > w * h else { marks.clear(); return nil }; plain = top }
-            guard let plain, apart(top, plain) < 14 else { marks.clear(); return nil }
-        } else if (bottom &- top).wrappedSum() > 24 { palette = (top, bottom) }
+        if (bottom &- top).wrappedSum() > 24 { palette = (top, bottom) }
         else {
             // Looking straight up there is little change, so then it has to be a sky Nova already knows.
             guard let palette, (0...4).contains(where: { t in apart(top, palette.0 &+ (palette.1 &- palette.0) &* Int16(t) / 4) < 26 }) else { marks.clear(); return nil }
@@ -213,7 +207,7 @@ final class SkyFinder {
         }
         return total
     }
-    private struct Spot { var x, y: Int, sky: Bool, weight: Double }
+    struct Spot { var x, y: Int, sky: Bool, weight: Double }
     /// Spots of the last picture with enough detail to find again: clouds first, then what stands far away under the sky, then anything.
     private func spots() -> [Spot] {
         let w = fineWide, h = fineHigh, b = Self.block, tile = 48, edge = 5, last = lastFine.at
@@ -239,10 +233,50 @@ final class SkyFinder {
             if best.0.sky { clouds.append(best) } else if best.0.weight > 1 { far.append(best) } else { rest.append(best) }
         } }
         func top(_ list: [(Spot, Double)], _ count: Int) -> [Spot] { list.sorted { $0.1 > $1.1 }.prefix(max(0, count)).map(\.0) }
-        let good = top(clouds, 14) + top(far, 14)
-        return good + top(rest, 20 - good.count)
+        let good = top(clouds, 14) + top(far, 20)
+        return good + top(rest, max(8, 40 - good.count))
     }
-    private struct Move { var yaw, pitch, x, y: Double, spot: Spot; var size: Double { hypot(yaw, pitch) } }
+    /// Where a spot was and where it went, and the turn that would explain it alone.
+    struct Move { var yaw, pitch, x, y, toX, toY: Double, spot: Spot }
+    /// How the camera turned between two pictures. It also moves, even just by circling the player, and then close things shift more than the sky.
+    /// So the turn and the direction it moved in are worked out together: without the turn, everything has to shift straight away from that direction.
+    func turned(_ moves: [Move]) -> (yaw: Double, pitch: Double)? {
+        typealias V = SIMD3<Double>
+        func world(_ c: SkyCamera, _ x: Double, _ y: Double) -> V {
+            let f = V(sin(c.yaw) * cos(c.pitch), sin(c.pitch), -cos(c.yaw) * cos(c.pitch)), r = V(cos(c.yaw), 0, sin(c.yaw))
+            return simd_normalize(f + r * x + cross(r, f) * y)
+        }
+        let from = moves.map { world(camera, $0.x, $0.y) }, fair = 0.0015, all = moves.reduce(0) { $0 + $1.spot.weight }
+        var best: (cost: Double, yaw: Double, pitch: Double, fits: Double)?
+        func middle(_ v: [Double]) -> Double { v.sorted()[v.count / 2] }
+        let usual = (yaw: middle(moves.map(\.yaw)), pitch: middle(moves.map(\.pitch)))
+        for start in [usual, turn] { for way in 0..<10 {
+            let angle = camera.yaw + Double(way) * .pi / 4
+            var t = way < 8 ? V(sin(angle), 0, -cos(angle)) : V(0, way == 8 ? 1 : -1, 0), yaw = start.yaw, pitch = start.pitch
+            for round in 0...10 {
+                var m = simd_double4x4(diagonal: SIMD4(1e-7, 1e-7, 1e-4, 1e-4)), v = SIMD4<Double>(), cost = 0.0, fits = 0.0
+                let now = SkyCamera(yaw: camera.yaw + yaw, pitch: camera.pitch + pitch), right = V(cos(now.yaw), 0, sin(now.yaw)), wide = fair * (round < 3 ? 8 : round < 6 ? 3 : 1)
+                let a = simd_normalize(cross(t, abs(t.y) < 0.9 ? V(0, 1, 0) : V(1, 0, 0))), b = cross(t, a)
+                for (i, move) in moves.enumerated() {
+                    let d = from[i], e = world(now, move.toX, move.toY), byYaw = V(-e.z, 0, e.x), byPitch = cross(right, e), across = cross(d, e), flat = t - d * dot(t, d), size = max(0.25, simd_length(flat))
+                    let off = dot(t, across) / size, away = -dot(e - d, flat) / size, bound = move.spot.sky || away < 0
+                    let error = off * off + (bound ? away * away : 0), weight = move.spot.weight / pow(1 + error / (wide * wide), 2)
+                    cost += move.spot.weight * (error / (error + fair * fair) + (bound ? 0 : 0.1 * away / (away + 0.004)))
+                    if error < 4 * fair * fair { fits += move.spot.weight }
+                    func add(_ j: SIMD4<Double>, _ r: Double) { for k in 0..<4 { m[k] += j * (j[k] * weight) }; v += j * (r * weight) }
+                    add(SIMD4(dot(t, cross(d, byYaw)) / size, dot(t, cross(d, byPitch)) / size, dot(a, across) / size, dot(b, across) / size), off)
+                    if bound { add(SIMD4(-dot(byYaw, flat) / size, -dot(byPitch, flat) / size, 0, 0), away) }
+                }
+                // Turning swings the camera around the player, so it hardly ever moves the way it turns.
+                if abs(yaw) > 0.006 { cost += 0.15 * all * max(0, dot(t, right) * (yaw > 0 ? 1 : -1)) }
+                if round == 10 { if best == nil || cost < best!.cost { best = (cost, yaw, pitch, fits) }; break }
+                let step = m.inverse * v
+                yaw -= step.x; pitch -= step.y; t = simd_normalize(t - a * max(-0.5, min(0.5, step.z)) - b * max(-0.5, min(0.5, step.w)))
+            }
+        } }
+        guard let best, best.fits > all * 0.4, abs(best.yaw) < 0.4, abs(best.pitch) < 0.4 else { return nil }
+        return (best.yaw, best.pitch)
+    }
     private func follow(_ low: Double?) {
         let w = fineWide, h = fineHigh, b = Self.block, rw = w / 4, rh = h / 4, slope = 2 * SkyCamera.slope / Double(h)
         let fine = fine.at, rough = rough.at, lastFine = lastFine.at, lastRough = lastRough.at
@@ -270,8 +304,8 @@ final class SkyFinder {
                 func part(_ a: Int, _ c: Int) -> Double { let m = Double(max(a, c) - costs[at]); return m <= 0 ? 0 : Double(a - c) / (2 * m) } // Between two spots, for differences that grow in a straight line.
                 let dx = Double(cx + i - middle - s.x) + part(costs[at - 1], costs[at + 1]), dy = Double(cy + j - middle - s.y) + part(costs[at - side], costs[at + side])
                 let x = (Double(s.x + b / 2) - Double(w) / 2) * slope, y = (Double(h) / 2 - Double(s.y + b / 2)) * slope
-                let next = SkyCamera.showing(camera.direction(x, y), x + dx * slope, y - dy * slope)
-                moves.append(Move(yaw: next.yaw - camera.yaw, pitch: next.pitch - camera.pitch, x: x, y: y, spot: s))
+                let toX = x + dx * slope, toY = y - dy * slope, next = SkyCamera.showing(camera.direction(x, y), toX, toY)
+                moves.append(Move(yaw: next.yaw - camera.yaw, pitch: next.pitch - camera.pitch, x: x, y: y, toX: toX, toY: toY, spot: s))
             }
         }
         // Buttons stay exactly the same while the game moves behind them, so what's left has to be enough to go by.
@@ -280,23 +314,7 @@ final class SkyFinder {
         func lost() { turn = (turn.yaw * 0.9, turn.pitch * 0.9); camera.yaw += turn.yaw; camera.pitch = min(1.5, max(-1.5, camera.pitch + turn.pitch)) }
         if kept > total * 0.7, kept > 0 { turn = (0, 0); return }
         guard moves.count >= 3, left > total * 0.3 else { return lost() }
-        let clouds = moves.filter(\.spot.sky)
-        if clouds.count >= 3 { moves = clouds } else {
-            // Walking makes things grow away from the middle. That isn't a turn, so it's taken out.
-            var grow: [Double] = []
-            for (i, a) in moves.enumerated() { for b in moves[..<i] where abs(a.x - b.x) > 0.3 { grow.append((a.yaw - b.yaw) / (a.x - b.x)) } }
-            grow.sort()
-            if !grow.isEmpty, case let g = grow[grow.count / 2], abs(g) < 0.03 { for i in moves.indices { moves[i].yaw -= g * moves[i].x } }
-        }
-        var best: (weight: Double, group: [Move]) = (0, [])
-        for m in moves {
-            let close = 0.002 + 0.15 * m.size, group = moves.filter { hypot($0.yaw - m.yaw, $0.pitch - m.pitch) < close }, weight = group.reduce(0) { $0 + $1.spot.weight }
-            if weight > best.weight { best = (weight, group) }
-        }
-        guard best.group.count >= 3 else { return lost() }
-        // Close things move less than the sky when the camera circles the player, so without clouds the ones that moved most count.
-        let sorted = best.group.sorted { $0.size < $1.size }, n = sorted.count, part = clouds.count >= 3 ? sorted[n / 4..<max(n / 4 + 1, n * 3 / 4)] : sorted[n / 2..<max(n / 2 + 1, n * 9 / 10)]
-        let yaw = part.reduce(0) { $0 + $1.yaw } / Double(part.count), pitch = part.reduce(0) { $0 + $1.pitch } / Double(part.count)
+        guard let (yaw, pitch) = turned(moves) else { return lost() }
         camera.yaw += yaw; camera.pitch += pitch; turn = (yaw, pitch)
         // The horizon can't be above the lowest sky, so small mistakes don't add up. Buildings can hide it, so it's pulled down only slowly, and only while things move.
         if let low, hypot(yaw, pitch) > 0.0008 { camera.pitch += (low - camera.pitch) * (low > camera.pitch ? 0.05 : 0.004) }

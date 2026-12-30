@@ -185,13 +185,11 @@ struct RobloxModProfile: Codable, Equatable {
     var loadingImage: Data? = nil
     var packIDs: [String] = []
     var sky: String? = nil
-    /// Switches the games' own skies off in the copy, so there is nothing under the one Nova draws.
-    var plainSky: Bool? = nil
     var fpsMode: Bool? = nil
     var shiftLock: Crosshair? = nil
     var hasEnabledMods: Bool {
         fontEnabled || cursorEnabled || soundEnabled || texturePreset != nil || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
-            || sky != nil || plainSky == true || fpsMode == true || shiftLock != nil
+            || sky != nil || fpsMode == true || shiftLock != nil
     }
 }
 

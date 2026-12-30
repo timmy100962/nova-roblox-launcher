@@ -393,14 +393,14 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     let layer = CAMetalLayer()
     let work = DispatchQueue(label: "nova.game-shader", qos: .userInteractive)
     private let gpu: GameShaderGPU
-    private let scale: CGFloat, gray: Bool
+    private let scale: CGFloat
     private var cache: CVMetalTextureCache?
     private var look: GameShaderPreferences, art: MTLTexture?, page: GameShaderGPU.Page?
     private var watch: GameShaderGPU.Watch?, sky: SkyPainter?
     private let stopped: @Sendable (Error) -> Void
-    init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?, gray: Bool, scale: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
-        self.gpu = gpu; self.look = look; self.art = art; self.scale = scale; self.gray = gray; self.stopped = stopped
-        self.sky = sky.map { SkyPainter(faces: $0, gray: gray) }
+    init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?, scale: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
+        self.gpu = gpu; self.look = look; self.art = art; self.scale = scale; self.stopped = stopped
+        self.sky = sky.map { SkyPainter(faces: $0) }
         super.init()
         CVMetalTextureCacheCreate(nil, nil, gpu.device, nil, &cache)
         layer.device = gpu.device; layer.pixelFormat = .bgra8Unorm
@@ -412,7 +412,7 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     func use(_ look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?) {
         work.async {
             if (art == nil) != (self.art == nil) { self.watch?.fresh = true; self.page = nil; self.sky?.finder.forget() }
-            if sky !== self.sky?.faces { self.sky = sky.map { SkyPainter(faces: $0, gray: self.gray) } }
+            if sky !== self.sky?.faces { self.sky = sky.map { SkyPainter(faces: $0) } }
             self.look = look; self.art = art
         }
     }

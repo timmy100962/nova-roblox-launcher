@@ -220,9 +220,8 @@ enum RobloxModBuilder {
             try replaceResource("content/textures/MouseLockedCursor.png", data: image, resources: resources)
         }
         if profile.fpsMode == true { try RobloxFPS.flatten(resources) }
-        let flags = (profile.fpsMode == true ? RobloxFPS.flags : [:]).merging(profile.plainSky == true ? LiveSkyFlag.flags : [:]) { $1 }
-        if !flags.isEmpty {
-            let settings = try RobloxFPS.writeFlags(app, flags)
+        if profile.fpsMode == true {
+            let settings = try RobloxFPS.writeFlags(app)
             _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", settings.path]) // It sits next to the program, so it needs its own signature.
         }
         if profile.soundEnabled, let sound = profile.soundData {

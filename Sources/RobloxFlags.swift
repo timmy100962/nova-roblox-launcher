@@ -65,16 +65,6 @@ enum RobloxFlags {
     }
 }
 
-/// Switches off the sky a game brings, so Roblox shows plain gray there. It is on Roblox's public list of settings players may change.
-enum LiveSkyFlag {
-    static let flags: [String: Any] = ["FFlagDebugSkyGray": true]
-    /// Whether the copy that is running was built with it.
-    static func isOn(_ app: URL) -> Bool {
-        guard let data = try? Data(contentsOf: RobloxFPS.flagFile(app)), let all = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
-        return all["FFlagDebugSkyGray"] as? Bool == true
-    }
-}
-
 /// Lower quality for more frames. It only touches Nova's own copy of Roblox.
 enum RobloxFPS {
     /// All of these are on Roblox's public list of settings players may change. Roblox ignores every other one.
@@ -104,7 +94,7 @@ enum RobloxFPS {
         return result
     }
     static func flagFile(_ app: URL) -> URL { app.appendingPathComponent("Contents/MacOS/ClientSettings/ClientAppSettings.json") }
-    static func writeFlags(_ app: URL, _ flags: [String: Any] = flags) throws -> URL {
+    static func writeFlags(_ app: URL) throws -> URL {
         let file = flagFile(app)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         var all = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]

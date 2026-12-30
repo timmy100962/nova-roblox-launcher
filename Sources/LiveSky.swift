@@ -4,14 +4,13 @@ import Metal
 
 /// Draws a sky over the one in the game, for one stream of pictures.
 final class SkyPainter: @unchecked Sendable {
-    let faces: MTLTexture, gray: Bool
+    let faces: MTLTexture
     let finder = SkyFinder()
     fileprivate(set) var near: MTLTexture?, inside: MTLTexture?, painted: MTLTexture?
-    /// `gray` when Roblox runs from a copy that switches the games' own skies off.
-    init(faces: MTLTexture, gray: Bool = false) { self.faces = faces; self.gray = gray }
+    init(faces: MTLTexture) { self.faces = faces }
     /// Looks at one picture. False when there's no sky to draw on.
     func look(_ bytes: UnsafeRawPointer, width: Int, height: Int, row: Int, scale: CGFloat, device: MTLDevice) -> Bool {
-        guard width >= 200, height >= 200, finder.look(bytes.assumingMemoryBound(to: UInt8.self), width: width, height: height, row: row, scale: max(1, Int(scale)), gray: gray) else { return false }
+        guard width >= 200, height >= 200, finder.look(bytes.assumingMemoryBound(to: UInt8.self), width: width, height: height, row: row, scale: max(1, Int(scale))) else { return false }
         // New ones each time, because the GPU may still be reading the last ones.
         func texture(_ format: MTLPixelFormat, _ data: UnsafeRawPointer, _ size: Int) -> MTLTexture? {
             let t = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: format, width: finder.wide, height: finder.high, mipmapped: false))

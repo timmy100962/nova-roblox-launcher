@@ -318,8 +318,7 @@ final class GameShaderController: ObservableObject {
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
             config.pixelFormat = kCVPixelFormatType_32BGRA; config.colorSpaceName = CGColorSpace.sRGB
             config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
-            let gray = NSWorkspace.shared.frontmostApplication?.bundleURL.map(LiveSkyFlag.isOn) ?? false
-            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, gray: gray, scale: scale) { [weak self] error in
+            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale) { [weak self] error in
                 Task { @MainActor in self?.failed(error, run) }
             }
             // Only the Roblox window is captured, so Nova never films its own filter.
@@ -544,7 +543,7 @@ struct HUDSkies: View {
                 Label("Skies", systemImage: "moon.stars").font(store.font(18,.bold))
                 SkyChoices(small: true)
                 if store.liveSky, store.mods.sky != nil, !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(Color(hex: store.hud.accent)) }
-                HUDBuildCopy(done: "Pick any sky. It changes right away.")
+                HUDBuildCopy(done: "This sky is in your copy.")
             }.padding(13)
         }
     }
