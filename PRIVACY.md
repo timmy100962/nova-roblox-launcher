@@ -27,6 +27,7 @@ Nova asks Roblox for game pictures, profile pictures and server lists. Roblox se
 
 - **Region lookup** in Servers sends the game's ID and the region you picked to [RoValra](https://www.rovalra.com), which also sees your network address.
 - **AI Guess** (Mac only) sends your clues, and any picture you attach, to the AI company you choose, with your own key.
+- **Nova helper** (Mac only, in AI Guess and the HUD) looks at your screen only after you ask it something. With the free Apple model, the picture stays on your Mac. With Claude, each step sends a picture of your whole screen to Anthropic with your own key, so hide private things first. Nova doesn't save the pictures.
 
 ## Installing and updating
 

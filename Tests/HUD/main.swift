@@ -24,4 +24,66 @@ MainActor.assumeIsolated {
     }
     guard dead.isEmpty else { fatalError("The HUD arrow ignores clicks at \(dead)") }
     print("Passed HUD arrow checks.")
+
+    // Dragging the top bar moves the HUD, saves the place, and picking a corner puts it back.
+    let game = CGRect(x: -3000, y: 100, width: 1200, height: 800)
+    hud.show(over: game)
+    let own = NSApp.windows.first { $0 !== panel && $0 is NSPanel }!
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    let start = own.frame.origin
+    for (kind, point) in [(NSEvent.EventType.leftMouseDown, CGPoint(x: 60, y: 21)), (.leftMouseDragged, CGPoint(x: -140, y: -129)), (.leftMouseUp, CGPoint(x: 60, y: 21))] {
+        own.sendEvent(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                         windowNumber: own.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+    }
+    let end = own.frame.origin
+    guard abs(end.x - start.x + 200) < 1, abs(end.y - start.y + 150) < 1, store.hud.spot != nil else { fatalError("Dragging moved the HUD from \(start) to \(end)") }
+    hud.expanded = true
+    guard game.contains(own.frame), own.frame.width == 400 else { fatalError("The opened HUD leaves the game: \(own.frame)") }
+    hud.expanded = false
+    store.hudCorner.wrappedValue = .topRight
+    hud.show(over: game)
+    guard own.frame.origin == start, store.hud.spot == nil else { fatalError("Picking a corner didn't put the HUD back") }
+    hud.stop()
+    print("Passed HUD drag checks.")
+
+    // The helper's talk with Claude, with Claude played by canned replies.
+    func use(_ id: String, _ name: String, _ input: [String: Any] = [:]) -> [String: Any] {
+        ["type": "tool_use", "id": id, "name": name, "toolset_name": "computer", "input": input]
+    }
+    func talk(_ replies: [[String: Any]], yes: Bool = true, failing: HelperStep? = nil) -> (did: [HelperStep], asked: [[HelperStep]], sent: [[[String: Any]]], said: [String], error: String?) {
+        var did: [HelperStep] = [], asked: [[HelperStep]] = [], sent: [[[String: Any]]] = [], said: [String] = [], error: String?, left = replies, done = false
+        Task { @MainActor in
+            do {
+                try await HelperTalk(send: { sent.append($0["messages"] as! [[String: Any]]); return left.removeFirst() }, look: { "picture" },
+                                     approve: { asked.append($0); return yes }, run: { did.append($0); if $0 == failing { throw AIError.message("That's a password box.") } },
+                                     say: { said.append($0) }).start("search for cats", model: "claude-haiku-5-5")
+            } catch let e { error = e.localizedDescription }
+            done = true
+        }
+        let limit = Date().addingTimeInterval(5)
+        while !done, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        guard done else { fatalError("The helper never finished") }
+        return (did, asked, sent, said, error)
+    }
+    let click = HelperStep.click(CGPoint(x: 5, y: 6), count: 1, right: false, holding: []), typing = HelperStep.type("cats"), second = HelperStep.click(CGPoint(x: 7, y: 8), count: 1, right: false, holding: [])
+    let batch: [String: Any] = ["stop_reason": "tool_use", "content": [["type": "thinking", "thinking": "", "signature": "s"], ["type": "text", "text": "Searching."],
+        use("a", "left_click", ["coordinate": [5, 6]]), use("b", "type", ["text": "cats"]), use("c", "left_click", ["coordinate": [7, 8]]), use("d", "screenshot")]]
+    let finish: [String: Any] = ["stop_reason": "end_turn", "content": [["type": "text", "text": "All done."]]]
+    func results(_ messages: [[String: Any]]) -> [[String: Any]] { messages.last!["content"] as! [[String: Any]] }
+    let good = talk([batch, finish])
+    guard good.did == [click, typing, second], good.asked == [[click, typing], [second]], good.said == ["Searching.", "All done."], good.error == nil else { fatalError("A normal job went wrong: \(good)") }
+    let answers = results(good.sent[1])
+    guard answers.map({ $0["tool_use_id"] as? String }) == ["a", "b", "c", "d"], answers.allSatisfy({ $0["toolset_name"] as? String == "computer" && $0["is_error"] == nil }),
+          (good.sent[1][1]["content"] as! [[String: Any]]).count == 6, good.sent[1].count == 3 else { fatalError("Claude got the wrong answers: \(answers)") }
+    let no = talk([batch], yes: false)
+    guard no.did.isEmpty, no.sent.count == 1 else { fatalError("The helper acted without a yes") }
+    let failed = talk([batch, finish], failing: typing), after = results(failed.sent[1])
+    guard failed.did == [click, typing], after[0]["is_error"] == nil, after[1]["content"] as? String == "That's a password box.",
+          after[2]["content"] as? String == "Not executed: an earlier computer action in this turn failed.", after[3]["is_error"] as? Bool == true else { fatalError("The helper kept going after a failed step") }
+    let odd = talk([["stop_reason": "tool_use", "content": [use("a", "left_mouse_down")]], finish])
+    guard odd.did.isEmpty, odd.asked.isEmpty, results(odd.sent[1])[0]["is_error"] as? Bool == true else { fatalError("An unknown step was not refused") }
+    guard talk([["stop_reason": "refusal", "content": []]]).error != nil, talk([["stop_reason": "max_tokens", "content": [use("a", "type", ["text": "x"])]]]).did.isEmpty else { fatalError("A cut off or refused reply was used") }
+    let forever = talk(Array(repeating: ["stop_reason": "tool_use", "content": [use("a", "screenshot")]], count: 40))
+    guard forever.sent.count == HelperTalk.limit, forever.error != nil else { fatalError("The helper never stops by itself") }
+    print("Passed screen helper checks.")
 }

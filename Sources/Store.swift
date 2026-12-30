@@ -44,7 +44,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .home: return "Your games and Nova friends"
         case .social: return "Connect with linked Nova accounts"
         case .library: return "Your personal collection"
-        case .ai: return "Guess from clues with on-device or connected AI"
+        case .ai: return "Get help with your screen, or guess from clues"
         case .daily: return "Three offline challenges that refresh each day"
         case .circle: return "Timed circle walking for the focused Roblox window"
         case .hud: return "Customize the panel shown over Roblox"
@@ -115,6 +115,7 @@ final class LauncherStore: ObservableObject {
         gameShaders.refresh(askForPermission: true)
     }
     lazy var circleWalk = CircleWalkController()
+    lazy var screenHelper = ScreenHelperController(store: self)
     lazy var socialClient = SocialHomeClient()
     var circlePreferences: CircleWalkPreferences { state.circleWalk ?? CircleWalkPreferences() }
     func circleBinding<T>(_ key: WritableKeyPath<CircleWalkPreferences, T>) -> Binding<T> {
@@ -123,6 +124,14 @@ final class LauncherStore: ObservableObject {
         })
     }
     var hud: GameHUDPreferences { state.gameHUD ?? GameHUDPreferences() }
+    /// The corner the HUD is in, or nil after it was dragged somewhere else.
+    var hudCorner: Binding<HUDPosition?> {
+        Binding(get: { self.hud.spot == nil ? self.hud.position : nil }, set: { corner in
+            guard let corner else { return }
+            var p = self.hud; p.position = corner; p.spot = nil; self.state.gameHUD = p
+            self.gameOverlay.refresh()
+        })
+    }
     func hudBinding<T>(_ key: WritableKeyPath<GameHUDPreferences, T>) -> Binding<T> {
         Binding(get: { self.hud[keyPath: key] }, set: { value in
             var p = self.hud; p[keyPath: key] = value; self.state.gameHUD = p

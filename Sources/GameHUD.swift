@@ -4,7 +4,7 @@ import CoreGraphics
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
-private final class HUDPanel: NSPanel {
+final class HUDPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 }
@@ -27,6 +27,7 @@ final class GameOverlayController: ObservableObject {
     private var timer: Timer?
     private var sessionPID: pid_t?
     private var lastBounds: CGRect?
+    private var dragged: HUDSpot?
     init(store: LauncherStore) { self.store = store }
 
     func arm() {
@@ -81,6 +82,10 @@ final class GameOverlayController: ObservableObject {
               let bounds = RobloxWindow.largest(of: Set(apps.map(\.processIdentifier)))?.bounds else {
             hidePanel(); return
         }
+        show(over: bounds)
+    }
+    func show(over bounds: CGRect) {
+        guard let store else { return }
         if panel == nil {
             let p = HUDPanel(contentRect: .zero,styleMask: [.borderless,.nonactivatingPanel],backing: .buffered,defer: false)
             p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
@@ -101,12 +106,19 @@ final class GameOverlayController: ObservableObject {
         let width = min(bounds.width - 24, expanded ? (prefs.compact ? 320 : 400) : 156)
         let height = min(bounds.height - 48, expanded ? (prefs.compact ? 370 : 480) : 42)
         guard width > 0, height > 0 else { return }
-        let right = prefs.position == .topRight || prefs.position == .bottomRight
-        let top = prefs.position == .topRight || prefs.position == .topLeft
-        let frame = CGRect(x: right ? bounds.maxX - width - 12 : bounds.minX + 12,
-                           y: top ? bounds.maxY - height - 36 : bounds.minY + 12,
-                           width: width,height: height)
+        let size = CGSize(width: width,height: height)
+        let frame = CGRect(origin: (dragged ?? prefs.place).origin(in: bounds,size),size: size)
         if panel.frame != frame { panel.setFrame(frame,display: true) }
+    }
+    func drag(to origin: CGPoint) {
+        guard let bounds = lastBounds, let panel else { return }
+        dragged = HUDSpot(origin: origin,in: bounds,panel.frame.size)
+        reposition()
+    }
+    func endDrag() {
+        guard let spot = dragged, let store else { return }
+        var p = store.hud; p.spot = spot; store.state.gameHUD = p
+        dragged = nil
     }
     func openSettings(_ section: Section = .hud) {
         store?.navigate(section)
@@ -138,6 +150,26 @@ final class GameOverlayController: ObservableObject {
         guard stopwatchStarted != nil else { return }
         laps.insert(stopwatchElapsed, at: 0); laps = Array(laps.prefix(5))
     }
+}
+
+/// The empty part of a floating panel's top bar. Dragging it moves the panel.
+struct PanelDragArea: NSViewRepresentable {
+    let drag: (CGPoint) -> Void, end: () -> Void
+    final class Grip: NSView {
+        var drag: (CGPoint) -> Void = { _ in }, end: () -> Void = {}
+        private var grab: CGPoint?
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+        override func mouseDown(with event: NSEvent) { grab = event.locationInWindow }
+        override func mouseDragged(with event: NSEvent) {
+            // The place on screen, because the place in the window changes as the window moves.
+            guard let grab, let point = event.cgEvent?.location, let top = NSScreen.screens.first?.frame.maxY else { return }
+            drag(CGPoint(x: point.x - grab.x, y: top - point.y - grab.y))
+        }
+        override func mouseUp(with event: NSEvent) { grab = nil; end() }
+    }
+    func makeNSView(context: Context) -> Grip { Grip() }
+    func updateNSView(_ view: Grip, context: Context) { view.drag = drag; view.end = end }
 }
 
 /// Draws the chosen shader over a game, or the chosen background over the Roblox home page, in a click-through window while Roblox is in front.
@@ -268,9 +300,11 @@ struct GameHUDPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Image(systemName: "sparkle").foregroundStyle(Color(hex: store.hud.accent))
-                Text("Nova HUD").font(store.font(13,.bold))
-                Spacer(minLength: 4)
+                Group {
+                    Image(systemName: "sparkle").foregroundStyle(Color(hex: store.hud.accent))
+                    Text("Nova HUD").font(store.font(13,.bold))
+                    Spacer(minLength: 4)
+                }.allowsHitTesting(false)
                 if controller.expanded {
                     Button { controller.openSettings() } label: {
                         Image(systemName: "slider.horizontal.3").frame(width: 28, height: 42).contentShape(Rectangle())
@@ -280,6 +314,7 @@ struct GameHUDPanel: View {
                     Image(systemName: controller.expanded ? "chevron.up" : "chevron.down").frame(width: 28, height: 42).contentShape(Rectangle())
                 }.help(controller.expanded ? "Collapse HUD" : "Expand HUD")
             }.buttonStyle(.plain).padding(.leading,13).padding(.trailing,5).frame(height: 42)
+                .background(PanelDragArea(drag: controller.drag, end: controller.endDrag).help("Drag to move the HUD"))
             if controller.expanded {
                 Divider().opacity(0.4)
                 if store.hud.layout == .sidebar {
@@ -326,7 +361,10 @@ struct GameHUDPanel: View {
         case .ai:
             ScrollView {
                 VStack(alignment: .leading,spacing: 10) {
-                    NovaButton(title: "AI settings",icon: "key") { controller.openSettings(.ai) }
+                    HStack {
+                        NovaButton(title: "Help with my screen",icon: "sparkles",primary: true) { store.screenHelper.open() }
+                        NovaButton(title: "AI settings",icon: "key") { controller.openSettings(.ai) }
+                    }
                     AIGuessClueView(compact: true)
                 }.padding(8)
             }
@@ -350,6 +388,15 @@ struct GameHUDPanel: View {
     }
 }
 
+struct HUDCornerPicker: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        Picker("Position", selection: store.hudCorner) {
+            if store.hud.spot != nil { Text("Where you dragged it").tag(HUDPosition?.none) }
+            ForEach(HUDPosition.allCases) { Text($0.rawValue).tag(Optional($0)) }
+        }
+    }
+}
 struct HUDQuickJoin: View {
     @EnvironmentObject var store: LauncherStore
     @State private var filter = "Favorites"
@@ -465,9 +512,7 @@ struct HUDSessionTools: View {
                 }
                 Divider()
                 Text("HUD appearance").font(store.font(14,.bold))
-                Picker("Position", selection: store.hudBinding(\.position)) {
-                    ForEach(HUDPosition.allCases) { Text($0.rawValue).tag($0) }
-                }
+                HUDCornerPicker()
                 Toggle("Compact panel", isOn: store.hudBinding(\.compact)).tint(store.accent)
                 NovaButton(title: "All HUD settings", icon: "slider.horizontal.3") { controller.openSettings() }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(13)
@@ -716,9 +761,9 @@ struct GameHUDStudio: View {
                 Panel {
                     VStack(alignment: .leading,spacing: 13) {
                         Label("HUD layout",systemImage: "slider.horizontal.3").font(store.font(18,.bold))
-                        Picker("Position",selection: store.hudBinding(\.position)) {
-                            ForEach(HUDPosition.allCases) { Text($0.rawValue).tag($0) }
-                        }
+                        HUDCornerPicker()
+                        Text("You can also drag the HUD by its top bar. Pick a corner to put it back.")
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         Picker("Navigation",selection: Binding(
                             get: { store.hud.layout ?? .tabs },
                             set: { store.hudBinding(\.layout).wrappedValue = $0 }
@@ -802,9 +847,9 @@ struct HUDLayoutPreview: View {
                     Rectangle().fill(Color(hex: "#619A62")).frame(height: 28)
                 }
                 VStack {
-                    if store.hud.position == .bottomLeft || store.hud.position == .bottomRight { Spacer() }
+                    if store.hud.place.y < 0.5 { Spacer() }
                     HStack {
-                        if store.hud.position == .topRight || store.hud.position == .bottomRight { Spacer() }
+                        if store.hud.place.x >= 0.5 { Spacer() }
                         VStack(alignment: .leading,spacing: 6) {
                             Label("Nova HUD",systemImage: "sparkle").font(.system(size: 11,weight: .bold))
                                 .foregroundStyle(Color(hex: store.hud.accent))
@@ -826,9 +871,9 @@ struct HUDLayoutPreview: View {
                         }.padding(10).background(Color(hex: store.hud.background).opacity(store.hud.opacity),
                                                  in: RoundedRectangle(cornerRadius: 9))
                             .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.white.opacity(0.3)))
-                        if store.hud.position == .topLeft || store.hud.position == .bottomLeft { Spacer() }
+                        if store.hud.place.x < 0.5 { Spacer() }
                     }
-                    if store.hud.position == .topLeft || store.hud.position == .topRight { Spacer() }
+                    if store.hud.place.y >= 0.5 { Spacer() }
                 }.padding(12)
             }.frame(width: g.size.width,height: g.size.height).clipped()
                 .clipShape(RoundedRectangle(cornerRadius: 14))

@@ -11,7 +11,7 @@ struct NovaLauncherApp: App {
                 .frame(minWidth: 940, minHeight: 630)
                 .preferredColorScheme(.dark)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    store.circleWalk.stop(); store.gameOverlay.stop(); store.gameShaders.stop(); store.saveNow()
+                    store.circleWalk.stop(); store.gameOverlay.stop(); store.gameShaders.stop(); store.screenHelper.close(); store.saveNow()
                 }
         }
         .windowStyle(.hiddenTitleBar)

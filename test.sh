@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 mkdir -p .build
 # The four groups are independent, so they run at the same time.
 models() {
-  swiftc -swift-version 5 Sources/Models.swift Sources/SocialURL.swift Tests/main.swift -o .build/model-tests && .build/model-tests
+  swiftc -swift-version 5 Sources/Models.swift Sources/SocialURL.swift Sources/HelperStep.swift Tests/main.swift -o .build/model-tests && .build/model-tests
 }
 integration() {
   swiftc -swift-version 5 Sources/Models.swift Sources/RobloxModBuilder.swift Sources/RobloxLoadingArt.swift Sources/RobloxPacks.swift Sources/RobloxFlags.swift Sources/BuiltInAssets.swift Sources/GameShaders.swift Tests/Integration/main.swift -framework AppKit -framework ImageIO -framework UniformTypeIdentifiers -o .build/integration-tests &&

@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 enum ShaderMode: String, Codable, CaseIterable, Identifiable {
     case off = "Off", aurora = "Aurora", retro = "Retro scanlines", prism = "Prism", grid = "Signal grid"
@@ -221,6 +222,26 @@ struct ServerBookmark: Codable, Equatable, Identifiable {
 enum HUDPosition: String, Codable, CaseIterable, Identifiable {
     case topRight = "Top right", topLeft = "Top left", bottomRight = "Bottom right", bottomLeft = "Bottom left"
     var id: String { rawValue }
+    var spot: HUDSpot {
+        HUDSpot(x: self == .topRight || self == .bottomRight ? 1 : 0, y: self == .topRight || self == .topLeft ? 1 : 0)
+    }
+}
+/// Where the HUD sits in the free space of the Roblox window: 0,0 is the bottom left and 1,1 the top right.
+struct HUDSpot: Codable, Equatable {
+    var x: Double, y: Double
+    init(x: Double, y: Double) { self.x = x; self.y = y }
+    init(origin: CGPoint, in bounds: CGRect, _ size: CGSize) {
+        let room = Self.room(bounds, size)
+        x = room.width > 0 ? min(1, max(0, (origin.x - room.minX) / room.width)) : 0
+        y = room.height > 0 ? min(1, max(0, (origin.y - room.minY) / room.height)) : 0
+    }
+    func origin(in bounds: CGRect, _ size: CGSize) -> CGPoint {
+        let room = Self.room(bounds, size)
+        return CGPoint(x: room.minX + x * room.width, y: room.minY + y * room.height)
+    }
+    private static func room(_ bounds: CGRect, _ size: CGSize) -> CGRect {
+        CGRect(x: bounds.minX + 12, y: bounds.minY + 12, width: max(0, bounds.width - size.width - 24), height: max(0, bounds.height - size.height - 48))
+    }
 }
 enum StudioLightingPreset: String, Codable, CaseIterable, Identifiable {
     case original = "Original", aurora = "Aurora", neon = "Neon", retro = "Retro",
@@ -255,6 +276,8 @@ struct HUDNote: Codable, Identifiable, Equatable {
 struct GameHUDPreferences: Codable, Equatable {
     var enabled = true
     var position: HUDPosition = .topRight
+    var spot: HUDSpot? = nil
+    var place: HUDSpot { spot ?? position.spot }
     var layout: HUDLayout? = nil
     var compact = false
     var initiallyExpanded = false

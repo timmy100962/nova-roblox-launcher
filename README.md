@@ -89,6 +89,8 @@ Command–1 through Command–9 switch sections. Command–F searches the librar
 
 ## Game HUD and Studio kit
 
+Drag the HUD by its top bar to move it. Pick a corner in its settings to put it back.
+
 Game HUD provides a separate macOS panel over the Roblox window when launched
 from Nova. Choose its position, top tabs or side menu, size and colors. The
 panel includes quick join and public server search. Nova must remain open.
@@ -111,6 +113,23 @@ Roblox's built-in menus and other creators' game HUDs cannot be rearranged by
 Nova. The loading background can be replaced in the separate managed copy.
 Roblox warns that modified clients may lead to account action. See
 https://en.help.roblox.com/hc/en-us/articles/24275616578708-Anti-cheat-Messages
+
+## Nova helper
+
+Open the helper from AI Guess or the HUD's AI tab. Ask about your screen, or
+tell it what to do. It circles the place it wants to click, shows exactly what it
+wants to type, and waits until you press Do it. It won't type into password
+boxes. It is told not to buy, send or delete things, or play Roblox for you, but
+AI makes mistakes, so read each step first.
+
+- **Free:** the Apple On-Device model answers questions and does one step at a
+  time. It needs macOS 26 and Apple Intelligence. Your screen stays on your Mac.
+- **Claude:** pick Claude and save your own API key in AI Guess for jobs with
+  several steps. Each step sends a picture of your screen to Anthropic and costs
+  money on your key.
+
+It needs Screen Recording permission to see and Accessibility permission to click
+and type.
 
 ## AI Guess
 
