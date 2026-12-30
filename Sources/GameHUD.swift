@@ -241,7 +241,7 @@ final class GameShaderController: ObservableObject {
     /// Whether there is something to draw on what Roblox shows now.
     private var wanted: Bool { inGame ? look.shader != .off || faces != nil : art != nil }
     private var status: String {
-        if inGame { return look.shader != .off ? "\(look.shader.rawValue) is on." : sky != nil ? "Your sky is on." : "Ready. It shows on the Roblox home page." }
+        if inGame { return look.shader != .off ? "\(look.shader.rawValue) is on." : sky != nil ? output?.skyFound == true ? "Your sky is on." : "Looking for this game's sky. Look up at it for a moment." : "Ready. It shows on the Roblox home page." }
         return art == nil ? "Ready. It starts when you join a game." : "Your Roblox background is on."
     }
 
@@ -316,7 +316,7 @@ final class GameShaderController: ObservableObject {
             let config = SCStreamConfiguration()
             config.width = Int(window.bounds.width * scale); config.height = Int(window.bounds.height * scale)
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
-            config.pixelFormat = kCVPixelFormatType_32BGRA; config.colorSpaceName = CGColorSpace.sRGB
+            config.pixelFormat = kCVPixelFormatType_32BGRA // No color space: on a display that isn't sRGB, macOS would change the colors, and then the game's sky no longer looks like its pictures.
             config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
             let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale, bar: RobloxWindow.bar(window.bounds, screens: NSScreen.screens.map(\.frame))) { [weak self] error in
                 Task { @MainActor in self?.failed(error, run) }

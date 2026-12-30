@@ -38,7 +38,9 @@ final class SkyFinder {
     private let matcher = SkyMatcher(), seeker = SkyMatcher()
     /// For tests: waits for a search instead of going on with the next picture.
     var waits = false
-    private var searched = 0, tries = 0, matched = false, lost: SkyMatch?, asked = SkyCamera()
+    private var searched = 0, tries = 0, lost: SkyMatch?, asked = SkyCamera(), joined = Date()
+    /// Whether a known sky was in the picture since the game was joined.
+    private(set) var matched = false
     private var palette: (SIMD4<Int16>, SIMD4<Int16>)?, seen = false, followed = false, turn = (yaw: 0.0, pitch: 0.0)
     // Brightness at half and at an eighth of a point, for the last picture and this one.
     private var fineWide = 0, fineHigh = 0, fine = Grid(0, UInt16(0)), rough = Grid(0, UInt16(0)), lastFine = Grid(0, UInt16(0)), lastRough = Grid(0, UInt16(0))
@@ -46,7 +48,7 @@ final class SkyFinder {
     var inside: UnsafePointer<UInt8> { UnsafePointer(marks.at) }
     var near: UnsafePointer<SIMD4<UInt16>> { UnsafePointer(around.at) }
 
-    func forget() { palette = nil; seen = false; followed = false; match = nil; lost = nil; matched = false; searched = 0 }
+    func forget() { palette = nil; seen = false; followed = false; match = nil; lost = nil; matched = false; searched = 0; tries = 0; joined = Date() }
 
     /// True when there is sky to draw on. The bytes are BGRA. `top` is how much of the picture the window's title takes.
     func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int, top: Double = 0) -> Bool {
@@ -60,7 +62,12 @@ final class SkyFinder {
             if match == nil {
                 // Right after a cut or a very quick turn it's the same sky with the same colors, so that is tried first, and every other time after that.
                 // It's rarer when there hasn't been a sky for long, because then the game is probably indoors.
-                if searched < 6 || searched % (searched < 200 ? 4 : 30) == 0, seeker.free { asked = camera; seeker.search(squares, last: tries % 2 == 0 || searched < 6 ? lost : nil, known: known, turn: tries / (lost == nil ? 1 : 2), wait: waits); tries += 1 }
+                if searched < 6 || searched % (searched < 200 ? 4 : searched < 3600 ? 10 : 30) == 0, seeker.free {
+                    asked = camera
+                    // A game can have more than one sky, like for day and night, so the others get a turn too.
+                    let mine = lost?.sky, only = tries % 4 == 1 ? mine : nil, joined = joined
+                    seeker.search(squares, last: tries % 2 == 0 || searched < 6 ? lost : nil, known: only.map { [$0] } ?? known, sure: { $0 === mine || $0.saved > joined }, turn: tries / (lost == nil ? 1 : 4), wait: waits); tries += 1
+                }
                 searched += 1
                 if var found = seeker.result {
                     // The camera went on turning during the search.

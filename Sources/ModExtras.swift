@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 
 extension LauncherStore {
     /// Changes the mod choices and says what to do next.
@@ -79,6 +80,15 @@ final class ModDownloader: ObservableObject {
             if page.files.count == 1 { try await self.open(page.files[0]) }
             else { self.offer(page.files.map { Choice(name: $0.name, detail: Self.size($0.size), kind: .file($0)) }, "This mod has more than one download. Pick one.") }
         }
+    }
+    /// A mod or sky that is already on this Mac.
+    func openFile() {
+        let panel = NSOpenPanel()
+        panel.message = "Pick a mod or sky, like a .zip with six .tex files."
+        panel.allowedContentTypes = ModFiles.archives.sorted().compactMap { UTType(filenameExtension: $0) }
+        guard panel.runModal() == .OK, let file = panel.url else { return }
+        reset()
+        work("Opening \(file.lastPathComponent)…") { try await self.unpack(file, title: ModFiles.title(file.lastPathComponent), in: self.newFolder()) }
     }
     func pick(_ choice: Choice) {
         work("Getting \(choice.name)…") {
@@ -195,11 +205,12 @@ struct GetModsPanel: View {
                     Spacer()
                     NovaButton(title: "Find mods on GameBanana", icon: "safari") { NSWorkspace.shared.open(GameBanana.site) }
                 }
-                Text("Find a Roblox mod on GameBanana, copy its link and paste it here. Nova downloads it, unpacks it and puts the files in the right place.")
+                Text("Find a Roblox mod on GameBanana, copy its link and paste it here. Nova downloads it, unpacks it and puts the files in the right place. Do you already have a mod or a sky as a .zip? Press Open a file.")
                     .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 HStack {
                     TextField("gamebanana.com/mods/566572", text: $link).textFieldStyle(.nova).onSubmit { downloader.get(link) }.accessibilityLabel("Mod link")
                     NovaButton(title: "Install", icon: "arrow.down", primary: true) { downloader.get(link) }.disabled(downloader.busy || link.isEmpty)
+                    NovaButton(title: "Open a file", icon: "doc.zipper") { downloader.openFile() }.disabled(downloader.busy)
                 }
                 if downloader.busy {
                     HStack(spacing: 10) {

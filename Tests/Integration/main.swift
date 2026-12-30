@@ -292,9 +292,10 @@ for (path, target) in [
     ("PlatformContent/pc/textures/sky/sky512_ft.tex", sky + "sky512_ft.tex"), ("My Sky/Modifications/platformcontent/PC/Textures/Sky/SKY512_UP.tex", sky + "sky512_up.tex"),
     ("sky512_bk.tex", sky + "sky512_bk.tex"), ("sky/indoor512_dn.tex", sky + "indoor512_dn.tex"), ("x/sky512_lf.png", sky + "sky512_lf.tex"),
     ("content/textures/MouseLockedCursor.png", "content/textures/MouseLockedCursor.png"), ("a/b/content/sounds/ouch.ogg", "content/sounds/ouch.ogg"),
+    ("my sky/bk.tex", sky + "sky512_bk.tex"), ("mysky_up.TEX", sky + "sky512_up.tex"), ("My-Sky-lf.dds", sky + "sky512_lf.tex"), ("dn.png", sky + "sky512_dn.tex"),
     ("textures/Cursors/KeyboardMouse/ArrowCursor.png", mouse + "ArrowCursor.png"), ("mine/MouseLockedCursor (3).png", "content/textures/MouseLockedCursor.png")
 ] { require(ModFiles.place(path)?.paths == [target], "\(path) goes to \(target), not \(String(describing: ModFiles.place(path)))") }
-for path in ["read me.txt", "run.exe", "content/../../MacOS/RobloxPlayer", "content/textures/x.dylib", "__MACOSX/content/textures/a.png", "preview.png", "PlatformContent/pc/shaders/a.tex"] {
+for path in ["read me.txt", "run.exe", "content/../../MacOS/RobloxPlayer", "content/textures/x.dylib", "__MACOSX/content/textures/a.png", "preview.png", "arrow_up.png", "backup.tex", "PlatformContent/pc/shaders/a.tex"] {
     require(ModFiles.place(path) == nil, "Leaves out \(path)")
 }
 require(ModFiles.place("a/sky512_bk2.tex")?.paths == [sky + "sky512_bk.tex"] && ModFiles.place("a/sky512_bk2.tex")?.look != ModFiles.place("a/sky512_bk.tex")?.look, "A numbered set is a sky of its own")
@@ -332,6 +333,11 @@ require(looks.map(\.name) == ["Old cursor", "Red sky"], "Each archive is one loo
 require(looks[0].files.map(\.path).sorted() == [mouse + "ArrowCursor.png", "content/textures/ArrowCursor.png", "content/textures/MouseLockedCursor.png"].sorted(), "Old cursors reach the newer folder: \(looks[0].files.map(\.path))")
 let mixed = mod.appendingPathComponent("mixed")
 for face in RobloxSky.faces { try put(face == "dn" ? png(paint(16, 8) { $0.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); $0.fill(CGRect(x: 0, y: 0, width: 16, height: 8)) }) : red, "sky512_\(face)2.tex", in: mixed) }
+// A sky as six loose files is one look, and with a side missing it's nothing.
+for face in RobloxSky.faces { try put(red, "My sky/night_\(face).tex", in: mod.appendingPathComponent("loose")); if face != "up" { try put(red, "\(face).tex", in: mod.appendingPathComponent("short")) } }
+let loose = try ModFiles.looks(in: mod.appendingPathComponent("loose"), title: "Night")
+require(loose.map(\.name) == ["Night"] && loose[0].files.map(\.path).sorted() == RobloxSky.faces.map(RobloxSky.path).sorted(), "Six loose files are a sky: \(loose)")
+require(try! ModFiles.looks(in: mod.appendingPathComponent("short"), title: "Short").isEmpty, "Five sides are no sky")
 fails("Damaged archives are refused") { try ModFiles.unpack(mod.appendingPathComponent("two/setup.exe"), to: mod.appendingPathComponent("bad")) }
 
 // A stand-in Roblox gets everything at once.
@@ -516,11 +522,13 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
     let bottomless = GameSky.box([decoys[0], sides[4], sides[1], sides[0], decoys[1], sides[3], sides[2]].compactMap(GameSky.rim))
     require(bottomless?.order == [3, 2, 6, 5, 1, -1], "A sky without a picture below still counts: \(String(describing: bottomless))")
     require(GameSky.rim(NSImage(size: NSSize(width: 256, height: 256), flipped: false) { _ in NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 128, height: 256).fill(); return true }.cgImage(forProposedRect: nil, context: nil, hints: nil)!) == nil, "A see-through picture is an effect, not a sky")
-    let downloads = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString), start = Date().addingTimeInterval(-60)
+    let downloads = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try fm.createDirectory(at: downloads.appendingPathComponent("aa"), withIntermediateDirectories: true); defer { try? fm.removeItem(at: downloads) }
     for (n, image) in mixed.enumerated() { try (Data("RBXH some lines first".utf8) + NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!).write(to: downloads.appendingPathComponent("aa/\(n)")) }
     try Data("not a picture, but long enough to be looked at".utf8 + [UInt8](repeating: 65, count: 9000)).write(to: downloads.appendingPathComponent("aa/text"))
-    let skies = GameSkies(folder: downloads); skies.find(since: start, device: gpu.device)
+    // Opened and saved long ago, like in a game that was played before.
+    for n in mixed.indices { try (downloads.appendingPathComponent("aa/\(n)") as NSURL).setResourceValues([.contentAccessDateKey: Date(timeIntervalSinceNow: -80_000), .contentModificationDateKey: Date(timeIntervalSinceNow: -90_000)]) }
+    let skies = GameSkies(folder: downloads); skies.find(device: gpu.device)
     require(skies.all.map(\.names) == [["5", "2", "8", "6", "1", "3"]], "The game's sky is found in the downloads: \(skies.all.map(\.names))")
     // What the game shows: that sky a bit paler than its pictures, a gray floor and a gray wall.
     let looking = SkyCamera(yaw: 0.8, pitch: 0.2), slope = SkyCamera.slope

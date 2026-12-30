@@ -401,6 +401,9 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private var cache: CVMetalTextureCache?
     private var look: GameShaderPreferences, art: MTLTexture?, page: GameShaderGPU.Page?
     private var watch: GameShaderGPU.Watch?, sky: SkyPainter?
+    private let lock = NSLock(); private var drawn = false
+    /// Whether the game's sky was found.
+    var skyFound: Bool { lock.withLock { drawn } }
     private let stopped: @Sendable (Error) -> Void
     init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?, scale: CGFloat, bar: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
         self.gpu = gpu; self.look = look; self.art = art; self.scale = scale; self.bar = bar; self.stopped = stopped
@@ -410,7 +413,7 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         layer.device = gpu.device; layer.pixelFormat = .bgra8Unorm
         // Not opaque, or macOS treats Roblox as covered and it can stop drawing.
         layer.isOpaque = false
-        layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB); layer.contentsScale = scale
+        layer.contentsScale = scale // No color space here either, so what isn't changed looks exactly like Roblox.
     }
     /// `art` replaces the home page's background. In a game it is nil, and the look and the sky's six sides are used.
     func use(_ look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?) {
@@ -442,6 +445,7 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
                 CVPixelBufferLockBaseAddress(buffer, .readOnly)
                 if let bytes = CVPixelBufferGetBaseAddress(buffer) { found = sky.look(bytes, width: w, height: h, row: CVPixelBufferGetBytesPerRow(buffer), scale: scale, device: gpu.device) }
                 CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+                lock.withLock { drawn = found || sky.finder.matched }
             }
             gpu.encode(game, to: drawable.texture, look: look, scale: scale, watch: watch, sky: found ? sky : nil, in: commands)
         }

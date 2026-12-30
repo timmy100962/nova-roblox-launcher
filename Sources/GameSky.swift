@@ -1,36 +1,48 @@
 import AppKit
 import ImageIO
 import Metal
+import os
 import simd
 
 /// One sky a game brought along, as six pictures in Nova's order: front, left, back, right, up, down.
 final class GameSky: @unchecked Sendable {
     static let side = 128, turns = 128, rises = 64
-    let names: [String], faces: MTLTexture
+    let names: [String]
+    /// Big, so only a sky that was found in the picture gets it. The search asks first, away from the drawing.
+    private(set) lazy var faces: MTLTexture? = big()
+    /// When Roblox downloaded it.
+    let saved: Date
+    private let pictures: () -> [CGImage], device: MTLDevice
     /// The same six pictures, small, and all of it on one map with every direction. Red, green and blue from 0 to 255.
     fileprivate let small = Grid(6 * 128 * 128, SIMD4<Float>()), soft = Grid(6 * 32 * 32, SIMD4<Float>()), map = Grid(128 * 64, SIMD4<Float>())
     /// Brightness at a third, and the tint. Games change how light their sky is more than how blue it is.
     @inline(__always) fileprivate static func tint(_ c: SIMD4<Float>) -> SIMD4<Float> { let y = c.x * 0.3 + c.y * 0.59 + c.z * 0.11; return SIMD4(y / 3, c.x - y, c.z - y, 0) }
 
-    init?(_ pictures: [CGImage], names: [String], device: MTLDevice) {
-        guard pictures.count == 6, let first = pictures.first, let queue = device.makeCommandQueue() else { return nil }
-        let size = min(1024, first.width), d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: size, height: size, mipmapped: true)
-        d.textureType = .type2DArray; d.arrayLength = 6
-        guard let faces = device.makeTexture(descriptor: d), let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
-        for (slice, picture) in pictures.enumerated() {
-            guard let big = Self.pixels(picture, size) else { return nil }
-            faces.replace(region: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0, slice: slice, withBytes: big, bytesPerRow: size * 4, bytesPerImage: size * size * 4)
-            for (grid, side) in [(small, 128), (soft, 32)] {
-                guard let p = Self.pixels(picture, side) else { return nil }
-                for i in 0..<side * side { grid.at[slice * side * side + i] = SIMD4<Float>(p[i]) * SIMD4(1, 1, 1, 0) }
-            }
-        }
-        blit.generateMipmaps(for: faces); blit.endEncoding(); commands.commit(); commands.waitUntilCompleted()
-        self.faces = faces; self.names = names
+    init?(_ pictures: @autoclosure @escaping () -> [CGImage], names: [String], saved: Date = .distantPast, device: MTLDevice) {
+        self.pictures = pictures; self.names = names; self.saved = saved; self.device = device
+        let six = pictures()
+        guard six.count == 6 else { return nil }
+        for (slice, picture) in six.enumerated() { for (grid, side) in [(small, 128), (soft, 32)] {
+            guard let p = Self.pixels(picture, side) else { return nil }
+            for i in 0..<side * side { grid.at[slice * side * side + i] = SIMD4<Float>(p[i]) * SIMD4(1, 1, 1, 0) }
+        } }
         for y in 0..<Self.rises { for x in 0..<Self.turns {
             let up = (Float(y) + 0.5) / Float(Self.rises) * .pi - .pi / 2, around = (Float(x) + 0.5) / Float(Self.turns) * 2 * .pi
             map.at[y * Self.turns + x] = Self.color(soft, 32, SIMD3(sin(around) * cos(up), sin(up), -cos(around) * cos(up)))
         } }
+    }
+    private func big() -> MTLTexture? {
+        let six = pictures()
+        guard six.count == 6, let first = six.first, let queue = device.makeCommandQueue() else { return nil }
+        let size = min(1024, first.width), d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm, width: size, height: size, mipmapped: true)
+        d.textureType = .type2DArray; d.arrayLength = 6
+        guard let faces = device.makeTexture(descriptor: d), let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder() else { return nil }
+        for (slice, picture) in six.enumerated() {
+            guard let big = Self.pixels(picture, size) else { return nil }
+            faces.replace(region: MTLRegionMake2D(0, 0, size, size), mipmapLevel: 0, slice: slice, withBytes: big, bytesPerRow: size * 4, bytesPerImage: size * size * 4)
+        }
+        blit.generateMipmaps(for: faces); blit.endEncoding(); commands.commit(); commands.waitUntilCompleted()
+        return faces
     }
     /// The picture at another size, as red, green, blue and nothing.
     static func pixels(_ image: CGImage, _ size: Int, clear: Bool = false) -> [SIMD4<UInt8>]? {
@@ -138,12 +150,12 @@ final class GameSky: @unchecked Sendable {
     }
 }
 
-/// Finds the skies of the games that are open, among the pictures Roblox downloaded. Nova only reads them.
+/// Finds the skies of games among the pictures Roblox downloaded. Nova only reads them.
 final class GameSkies: @unchecked Sendable {
     static let shared = GameSkies()
     private let folder: URL, lock = NSLock(), queue = DispatchQueue(label: "nova.game-sky", qos: .utility)
-    private var list: [GameSky] = [], next = Date.distantPast, start = Date.distantPast, pause = 5.0
-    private struct Picture { let url: URL, read, saved: Date, size: Int, rim: GameSky.Rim }
+    private var list: [GameSky] = [], next = Date.distantPast, pause = 5.0
+    private struct Picture { let url: URL, saved: Date, size: Int, rim: GameSky.Rim }
     private var pictures: [String: Picture?] = [:] // Only used on `queue`.
     init(folder: URL = FileManager.default.temporaryDirectory.appendingPathComponent("Roblox/rbx-storage", isDirectory: true)) { self.folder = folder }
     /// The newest first.
@@ -155,9 +167,8 @@ final class GameSkies: @unchecked Sendable {
         let now = Date()
         guard lock.withLock({ if now < next { return false }; next = now.addingTimeInterval(600); return true }) else { return }
         queue.async { [self] in
-            let opened = NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").compactMap(\.launchDate).max() ?? now.addingTimeInterval(-3600)
-            let before = all.count; find(since: opened, device: device)
-            lock.withLock { pause = list.count == before ? min(60, pause * 1.4) : 5; next = Date().addingTimeInterval(pause) }
+            let before = all.count; find(device: device)
+            lock.withLock { pause = list.count == before ? min(15, pause * 1.4) : 5; next = Date().addingTimeInterval(pause) }
         }
     }
     private static func image(_ url: URL) -> CGImage? {
@@ -166,20 +177,22 @@ final class GameSkies: @unchecked Sendable {
     }
     /// Roblox puts a few lines of its own before the picture.
     private static func begin(_ head: Data) -> Int? { [Data([0x89, 0x50, 0x4E, 0x47]), Data([0xFF, 0xD8, 0xFF])].compactMap { head.range(of: $0)?.lowerBound }.min() }
-    func find(since: Date, device: MTLDevice) {
-        // Nova goes by when Roblox last opened a file, so its own reading must not count.
-        let policy = getiopolicy_np(IOPOL_TYPE_VFS_ATIME_UPDATES, IOPOL_SCOPE_THREAD)
-        setiopolicy_np(IOPOL_TYPE_VFS_ATIME_UPDATES, IOPOL_SCOPE_THREAD, IOPOL_ATIME_UPDATES_OFF)
-        defer { setiopolicy_np(IOPOL_TYPE_VFS_ATIME_UPDATES, IOPOL_SCOPE_THREAD, policy) }
-        if since != start { start = since; pictures = [:]; lock.withLock { list = [] } }
-        let keys: Set<URLResourceKey> = [.contentAccessDateKey, .contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
+    /// Looks at everything, however old: macOS doesn't say which pictures a game opened, only when each was opened for the first time.
+    func find(device: MTLDevice) {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
         var fresh = false
         guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) else { return }
+        var new: [(url: URL, saved: Date)] = []
         for case let url as URL in files {
             let name = url.lastPathComponent
-            guard pictures[name] == nil, let v = try? url.resourceValues(forKeys: keys), v.isRegularFile == true, (v.fileSize ?? 0) > 1000, let read = v.contentAccessDate, let saved = v.contentModificationDate, max(read, saved) >= since else { continue }
-            autoreleasepool {
-                pictures[name] = .some(nil)
+            guard pictures[name] == nil, let v = try? url.resourceValues(forKeys: keys), v.isRegularFile == true, (v.fileSize ?? 0) > 1000, let saved = v.contentModificationDate else { continue }
+            new.append((url, saved)); pictures[name] = .some(nil)
+        }
+        // Opening a thousand pictures takes a while, so three threads share it. More would slow the game down.
+        let results = NSLock(), ways = 3
+        DispatchQueue.concurrentPerform(iterations: ways) { way in
+            for i in stride(from: way, to: new.count, by: ways) { autoreleasepool {
+                let (url, saved) = new[i], name = url.lastPathComponent
                 // The size is in the first bytes, so most files don't have to be opened up.
                 guard let handle = try? FileHandle(forReadingFrom: url), let head = try? handle.read(upToCount: 4000), let at = Self.begin(head) else { return }
                 try? handle.close()
@@ -187,27 +200,28 @@ final class GameSkies: @unchecked Sendable {
                     func number(_ i: Int) -> Int { head[(at + i)..<(at + i + 4)].reduce(0) { $0 << 8 | Int($1) } }
                     guard number(16) == number(20), number(16) >= 256 else { return }
                 }
-                guard let image = Self.image(url) else { pictures[name] = nil; return } // Roblox may still be writing it.
+                guard let image = Self.image(url) else { results.withLock { pictures[name] = nil }; return } // Roblox may still be writing it.
                 guard image.width == image.height, image.width >= 256, let rim = GameSky.rim(image) else { return }
-                pictures[name] = Picture(url: url, read: max(read, saved), saved: saved, size: image.width, rim: rim); fresh = true
-            }
+                results.withLock { pictures[name] = Picture(url: url, saved: saved, size: image.width, rim: rim); fresh = true }
+            } }
         }
         guard fresh else { return }
         // Roblox downloads all six at about the same time.
-        var found: [(sky: [Picture?], read: Date)] = []
+        var found: [(sky: [Picture?], saved: Date)] = []
         for (_, same) in Dictionary(grouping: pictures.values.compactMap { $0 }, by: \.size) {
             var rest = same.sorted { $0.saved > $1.saved }
             while let last = rest.first {
                 let group = rest.prefix { last.saved.timeIntervalSince($0.saved) < 5 }
                 if let box = GameSky.box(group.map(\.rim)) {
                     let six = box.order.map { $0 < 0 ? nil : group[$0] }
-                    found.append((six, six[0]!.read)); rest.removeAll { p in six.contains { $0?.url == p.url } }
+                    found.append((six, six[0]!.saved)); rest.removeAll { p in six.contains { $0?.url == p.url } }
                 } else { rest.removeFirst(max(1, group.count / 2)) } // Half, so six on both sides of the cut aren't missed.
             }
         }
-        let old = all, skies = found.sorted { $0.read > $1.read }.prefix(6).compactMap { item -> GameSky? in
+        // shortcut: the newest 24. With more, trying them all in a game takes too long, so remember which sky a game had if players run into this.
+        let old = all, skies = found.sorted { $0.saved > $1.saved }.prefix(24).compactMap { item -> GameSky? in
             let names = item.sky.map { $0?.url.lastPathComponent ?? "plain" }
-            return old.first { $0.names == names } ?? GameSky(item.sky.compactMap { $0.map { Self.image($0.url) } ?? GameSky.plain(under: item.sky.prefix(4).compactMap { $0?.rim }) }, names: names, device: device)
+            return old.first { $0.names == names } ?? GameSky(item.sky.compactMap { $0.map { Self.image($0.url) } ?? GameSky.plain(under: item.sky.prefix(4).compactMap { $0?.rim }) }, names: names, saved: item.saved, device: device)
         }
         lock.withLock { list = skies }
     }
@@ -413,22 +427,33 @@ final class SkyMatcher: @unchecked Sendable {
     }
     /// Measured with a real game's sky over gray buildings: the right spot scores 0.7 to 3.9, and a wrong one far away up to 0.87, but rarely more than 0.6.
     /// Where trees and buildings hide most of the sky, the right one scores 0.38. It still beats every other spot by far, and wrong ones don't.
-    private static let enough: Float = 0.75, least: Float = 0.3
+    /// Those are for a sky that belongs to the game. Among the skies of other games, the best wrong one scored 0.94 and the right one 1.08 or more, so the first time it has to be clear.
+    private static let enough: Float = 0.75, least: Float = 0.3, clear: Float = 1
+    private static let log = Logger(subsystem: "NovaLauncher", category: "sky")
     /// Looks in every direction. That takes a few pictures long, so it runs next to the game, and `result` has the answer.
-    /// `last` is how the sky showed before it was lost. Without it, `turn` says which sky, which colors and which width of view to try now.
-    func search(_ s: Squares, last: SkyMatch?, known: [GameSky], turn: Int, wait: Bool) {
-        let skies = max(1, known.count)
-        guard free, let sky = last?.sky ?? known[safe: turn / 2 % skies] else { return }
+    /// `sure` says whether a sky belongs to the game. `last` is how the sky showed before it was lost. Without it, `turn` says which sky, which colors and which width of view to try now.
+    func search(_ s: Squares, last: SkyMatch?, known: [GameSky], sure: @escaping (GameSky) -> Bool, turn: Int, wait: Bool) {
+        guard free, last != nil || !known.isEmpty else { return }
         gather(s)
-        // Most games see 70 degrees up and down. Some let players change it.
-        let slope = last?.slope ?? tan([70.0, 85, 60, 100][turn / 2 / skies % 4] * .pi / 360), faded = turn % 2 == 1 // Many games make their sky paler than its pictures.
-        let gain = last?.gain ?? (faded ? SIMD4(0.55, 0.55, 0.55, 1) : .one), bias = last?.bias ?? (faded ? SIMD4(83, 83, 83, 0) : .zero)
         lock.withLock { busy = true; answer = nil }
+        // Three at once, so all the skies had a turn within about a second.
+        let ways = last == nil ? 3 : 1
         let work = { [self] in
-            let starts = guesses(sky, [slope], gain: gain, bias: bias).prefix(last == nil ? 48 : 20).map { fit($0, rounds: 7, soft: 7, loose: true, quick: true) }
-            let spots = starts.sorted { $0.score > $1.score }.prefix(6).map { fit($0, rounds: 12, soft: 0, loose: false) }.sorted { $0.score > $1.score }, best = spots[0]
-            let other = spots.first { abs(remainder($0.camera.yaw - best.camera.yaw, 2 * .pi)) > 0.2 || abs($0.camera.pitch - best.camera.pitch) > 0.2 }?.score ?? 0
-            lock.withLock { busy = false; answer = best.score > Self.enough || best.score > max(Self.least, other * 1.8) ? best : nil }
+            let results = NSLock(); var top: SkyMatch?
+            DispatchQueue.concurrentPerform(iterations: ways) { way in
+                let n = turn * ways + way, sky = last?.sky ?? known[n / 2 % known.count]
+                // Most games see 70 degrees up and down. Some let players change it.
+                let slope = last?.slope ?? tan([70.0, 85, 60, 100][n / 2 / known.count % 4] * .pi / 360), faded = n % 2 == 1 // Many games make their sky paler than its pictures.
+                let gain = last?.gain ?? (faded ? SIMD4(0.55, 0.55, 0.55, 1) : .one), bias = last?.bias ?? (faded ? SIMD4(83, 83, 83, 0) : .zero)
+                let starts = guesses(sky, [slope], gain: gain, bias: bias).prefix(last == nil ? 48 : 20).map { fit($0, rounds: 7, soft: 7, loose: true, quick: true) }
+                let spots = starts.sorted { $0.score > $1.score }.prefix(6).map { fit($0, rounds: 12, soft: 0, loose: false) }.sorted { $0.score > $1.score }, best = spots[0]
+                let other = spots.first { abs(remainder($0.camera.yaw - best.camera.yaw, 2 * .pi)) > 0.2 || abs($0.camera.pitch - best.camera.pitch) > 0.2 }?.score ?? 0
+                let good = sure(sky) ? best.score > Self.enough || best.score > max(Self.least, other * 1.8) : best.score > Self.clear
+                if good || turn % 40 == 0 { Self.log.notice("\(good ? "Found" : "No", privacy: .public) sky \(sky.names[0].prefix(4), privacy: .public), score \(best.score), next \(other), view \(atan(slope) * 360 / .pi)") }
+                if good { results.withLock { if best.score > top?.score ?? 0 { top = best } } }
+            }
+            if top?.sky.faces == nil { top = nil }
+            lock.withLock { busy = false; answer = top }
         }
         if wait { work() } else { Self.queue.async(execute: work) }
     }

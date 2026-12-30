@@ -112,6 +112,10 @@ enum ModFiles {
         } else {
             let names = ["arrowcursor.png": "ArrowCursor.png", "arrowfarcursor.png": "ArrowFarCursor.png", "ibeamcursor.png": "IBeamCursor.png", "mouselockedcursor.png": "MouseLockedCursor.png",
                          "ouch.ogg": "ouch.ogg", "oof.ogg": "oof.ogg", "sun.jpg": "sun.jpg", "moon.jpg": "moon.jpg"]
+            // Skies are also passed around as six loose files, like bk.tex or mysky_bk.tex.
+            if let side = stem.range(of: "(^|[_-])(bk|dn|ft|lf|rt|up)$", options: .regularExpression), ["tex", "dds"].contains(ext) || (side.lowerBound == stem.startIndex && ["png", "jpg", "jpeg"].contains(ext)) {
+                return (key(parts.count - 1) + "/" + stem[..<side.lowerBound] + copy, ["PlatformContent/pc/textures/sky/sky512_\(stem.suffix(2)).tex"])
+            }
             guard let name = names["\(stem).\(ext)"] else { return nil }
             found = (key(parts.count - 1) + (copy.isEmpty ? "" : " " + copy), [(ext == "ogg" ? "content/sounds/" : ext == "jpg" ? "content/sky/" : "content/textures/") + name])
         }
@@ -120,15 +124,17 @@ enum ModFiles {
     }
     /// `nested` also opens the archives inside, but not the ones inside those.
     static func looks(in folder: URL, title: String, nested: Bool = true) throws -> [ModLook] {
-        var order: [String] = [], groups: [String: [String: URL]] = [:], inner: [URL] = []
+        var order: [String] = [], groups: [String: [String: URL]] = [:], inner: [URL] = [], loose: Set<String> = []
         guard let all = FileManager.default.enumerator(atPath: folder.path) else { return [] }
         for case let path as String in all where all.fileAttributes?[.type] as? FileAttributeType == .typeRegular { // Links are left out.
             let file = folder.appendingPathComponent(path)
             if isArchive(path) { inner.append(file); continue }
             guard let place = place(path) else { continue }
             if groups[place.look] == nil { order.append(place.look); groups[place.look] = [:] }
+            if place.paths[0].contains("/sky512_"), !path.lowercased().contains("sky512_") { loose.insert(place.look) }
             for target in place.paths where groups[place.look]![target] == nil { groups[place.look]![target] = file }
         }
+        order.removeAll { loose.contains($0) && groups[$0]!.keys.filter { $0.contains("/sky512_") }.count < 6 } // With a side missing, it probably isn't a sky.
         var result = order.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { key -> ModLook in
             var files = groups[key]!
             // Roblox reads the cursors in the newer folder. Older mods only have the old one.
