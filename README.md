@@ -158,9 +158,10 @@ or control Roblox. The built-in games check secret answers locally.
 
 These are in Roblox Mods.
 
-- **Sky changer** has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. Most games bring their own sky, so Nova finds the blue sky in the picture of the Roblox window, draws yours there and turns it with the camera. That needs Screen Recording permission and costs some frames. A sky that isn't blue stays, clouds with hard edges can stay, and the new sky can slip a little when you turn fast. You can turn this off and build a copy instead, which only changes games that use Roblox's built-in sky.
+- **Sky changer** has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. Build a modded copy once after picking the first one. The copy uses a setting on Roblox's public list to switch off the sky each game brings, so it shows plain gray, and Nova finds that gray in the picture of the Roblox window, draws your sky there and turns it with the camera. After that you can change skies without building again. It needs Screen Recording permission and costs some frames. The sky is plain gray while Nova is closed, a big flat gray wall can be mistaken for it, and the new sky can slip a little when you turn fast. In a Roblox without that setting, Nova can only draw over blue skies. You can turn this off and build a copy instead, which only changes games that use Roblox's built-in sky.
 - **FPS mode** makes plastic, studs and water flat, and asks Roblox for the lowest texture quality and graphics level, no grass and less detail far away. It only uses settings on Roblox's public list, and only in the copy. Roblox decides which ones it follows.
-- **Crosshair** draws one of 16 shapes on the middle of the game, in a window that clicks go through. It doesn't aim, click or read the game.
+- **Crosshair** draws one of 16 shapes on the middle of the game, in a window that clicks go through. It doesn't aim, click or read the game. Use as cursor too turns it into Roblox's cursor.
+- **Roblox cursor** has 20 cursors, a colored arrow and your own PNG. The red dot in the preview shows the spot that clicks. Arrows click with their tip, also those from downloaded mods, and you can switch that. Cursors need a built copy.
 - **Get mods** installs a Roblox mod from a [GameBanana](https://gamebanana.com/games/2879) link. Nova checks that the mod is for Roblox and that the site's virus scan marked it clean, unpacks it with macOS's own tools, and keeps only pictures and sounds that Roblox already has a place for. From a big collection it downloads only the look you pick. The mods belong to their makers and aren't part of Nova.
 
 ## Shader and font galleries
@@ -233,8 +234,13 @@ Game HUD settings let you show, hide and reorder tabs, choose the opening tab,
 and apply Minimal, Explorer or All tabs profiles. Quick includes searchable
 favorites and recent games. Servers includes saved and recent server joins.
 Tools includes a session clock, countdown, stopwatch and laps, plus HUD
-appearance controls. Notes stores a local checklist on this Mac. The AFK
+appearance controls. Skies and Cursors have the same choices as Roblox Mods.
+Notes stores a local checklist on this Mac. The AFK
 and AI tabs expose their existing controls. Server bookmarks can expire.
+
+On the Roblox home page, Nova also shows a HUD settings button under Me in the
+side menu. It opens Nova. It is a small Nova window on top of Roblox, not part of
+Roblox's own menu, and it hides when the Roblox window is small.
 
 ## Nova Home and Social
 
@@ -243,7 +249,7 @@ friends. Use Background to choose a color, gradient, image or looping muted
 video behind the feed. These settings do not change Roblox's official app or
 website.
 
-Social is Nova Chat, also available from the HUD's Social tab. Type your Roblox
+Social is Nova Chat. The HUD's Chat button opens it in its own window over the game. Type your Roblox
 username or ID and Nova gives you a code. Put it in your Roblox bio, press Check,
 and Nova makes your profile. You can take the code out again afterwards. There is
 no password or invite.

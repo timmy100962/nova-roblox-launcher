@@ -393,14 +393,14 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     let layer = CAMetalLayer()
     let work = DispatchQueue(label: "nova.game-shader", qos: .userInteractive)
     private let gpu: GameShaderGPU
-    private let scale: CGFloat
+    private let scale: CGFloat, gray: Bool
     private var cache: CVMetalTextureCache?
     private var look: GameShaderPreferences, art: MTLTexture?, page: GameShaderGPU.Page?
     private var watch: GameShaderGPU.Watch?, sky: SkyPainter?
     private let stopped: @Sendable (Error) -> Void
-    init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?, scale: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
-        self.gpu = gpu; self.look = look; self.art = art; self.scale = scale; self.stopped = stopped
-        self.sky = sky.map(SkyPainter.init)
+    init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?, gray: Bool, scale: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
+        self.gpu = gpu; self.look = look; self.art = art; self.scale = scale; self.gray = gray; self.stopped = stopped
+        self.sky = sky.map { SkyPainter(faces: $0, gray: gray) }
         super.init()
         CVMetalTextureCacheCreate(nil, nil, gpu.device, nil, &cache)
         layer.device = gpu.device; layer.pixelFormat = .bgra8Unorm
@@ -412,7 +412,7 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     func use(_ look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?) {
         work.async {
             if (art == nil) != (self.art == nil) { self.watch?.fresh = true; self.page = nil; self.sky?.finder.forget() }
-            if sky !== self.sky?.faces { self.sky = sky.map(SkyPainter.init) }
+            if sky !== self.sky?.faces { self.sky = sky.map { SkyPainter(faces: $0, gray: self.gray) } }
             self.look = look; self.art = art
         }
     }
@@ -448,6 +448,8 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
 
 struct RobloxWindow {
     let id: CGWindowID, bounds: CGRect
+    /// How tall Roblox's title bar is. It has none when it fills the screen.
+    static func bar(_ window: CGRect, screens: [CGRect]) -> CGFloat { screens.contains { abs($0.width - window.width) < 1 && window.height > $0.height - 28 } ? 0 : 28 }
     /// The largest window these apps have on screen, in AppKit coordinates.
     static func largest(of pids: Set<pid_t>) -> RobloxWindow? {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]],

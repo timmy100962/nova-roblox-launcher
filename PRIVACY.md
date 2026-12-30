@@ -28,6 +28,7 @@ Nova asks Roblox for game pictures, profile pictures and server lists. Roblox se
 - **Get mods** (Mac only) downloads a mod from [GameBanana](https://gamebanana.com) when you paste its link or press one in the list. GameBanana and its download servers see your network address and which mod you got.
 - **Region lookup** in Servers sends the game's ID and the region you picked to [RoValra](https://www.rovalra.com), which also sees your network address.
 - **AI Guess** (Mac only) sends your clues, and any picture you attach, to the AI company you choose, with your own key.
+- **Shaders, skies and the Roblox background** look at pictures of the Roblox window while they are on, and only while Roblox is in front. The pictures stay in your computer's memory. Nova doesn't save or send them.
 - **Nova helper** (Mac only, in AI Guess and the HUD) looks at your screen only after you ask it something. With the free Apple model, the picture stays on your Mac. With Claude, each step sends a picture of your whole screen to Anthropic with your own key, so hide private things first. Nova doesn't save the pictures.
 
 ## Installing and updating

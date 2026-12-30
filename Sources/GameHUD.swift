@@ -28,6 +28,8 @@ final class GameOverlayController: ObservableObject {
     private var sessionPID: pid_t?
     private var lastBounds: CGRect?
     private var dragged: HUDSpot?
+    private var homeButton: HUDPanel?, chat: HUDPanel?
+    private var stage = RobloxStage(), lastLook = Date.distantPast
     init(store: LauncherStore) { self.store = store }
 
     func arm() {
@@ -45,6 +47,7 @@ final class GameOverlayController: ObservableObject {
     func stop() {
         timer?.invalidate(); timer = nil
         panel?.orderOut(nil); panel?.close(); panel = nil
+        homeButton?.orderOut(nil); homeButton = nil
         lastBounds = nil; sessionPID = nil; sessionStarted = nil
         visible = false; watching = false
         countdownEnd = nil; countdownFinished = false
@@ -55,7 +58,7 @@ final class GameOverlayController: ObservableObject {
         if timer == nil { arm() } else { tick() }
     }
     private func hidePanel() {
-        panel?.orderOut(nil); lastBounds = nil
+        panel?.orderOut(nil); homeButton?.orderOut(nil); lastBounds = nil
         if visible { visible = false }
     }
     private func tick() {
@@ -83,18 +86,49 @@ final class GameOverlayController: ObservableObject {
             hidePanel(); return
         }
         show(over: bounds)
+        if date.timeIntervalSince(lastLook) > 3 { stage.look(); lastLook = date }
+        showHomeButton(over: stage.read() == "LuaApp" ? bounds : nil)
+    }
+    /// Where Nova's button goes: the free place under Me in Roblox's side menu, or nil when the window is too small to have it.
+    /// shortcut: measured on Roblox 0.751, measure again when Roblox changes its side menu.
+    static func underMe(_ window: CGRect, screens: [CGRect]) -> CGRect? {
+        guard window.width >= 1000, window.height >= 580 else { return nil }
+        return CGRect(x: window.minX + 2, y: window.maxY - RobloxWindow.bar(window, screens: screens) - 432, width: 59, height: 54)
+    }
+    /// Nova's own button, floating over the Roblox home page. Nil hides it.
+    func showHomeButton(over bounds: CGRect?) {
+        guard let store, let bounds, let frame = Self.underMe(bounds, screens: NSScreen.screens.map(\.frame)) else { homeButton?.orderOut(nil); return }
+        if homeButton == nil { homeButton = floating(RobloxSideButton { [weak self] in self?.openSettings() }.environmentObject(store), shadow: false) }
+        if homeButton?.frame != frame { homeButton?.setFrame(frame, display: true) }
+        if homeButton?.isVisible != true { homeButton?.orderFrontRegardless() }
+    }
+    /// Nova Chat in its own window. It stays over the game, and typing in it doesn't leave Roblox.
+    func openChat() {
+        guard let store else { return }
+        if chat == nil {
+            let p = HUDPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 560), styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+            p.title = "Nova Chat"; p.level = .floating; p.isFloatingPanel = true; p.hidesOnDeactivate = false; p.isReleasedWhenClosed = false
+            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.contentMinSize = CGSize(width: 320, height: 360)
+            p.appearance = NSAppearance(named: .darkAqua); p.center(); p.setFrameAutosaveName("NovaChat")
+            chat = p
+        }
+        guard let chat else { return }
+        if !chat.isVisible { chat.contentView = NSHostingView(rootView: ChatWindowView().environmentObject(store)) } // A closed window still has the old page.
+        chat.makeKeyAndOrderFront(nil)
+    }
+    func closeChat() { chat?.close(); chat?.contentView = nil }
+    private func floating(_ view: some View, shadow: Bool) -> HUDPanel {
+        let p = HUDPanel(contentRect: .zero,styleMask: [.borderless,.nonactivatingPanel],backing: .buffered,defer: false)
+        p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = shadow
+        p.level = .floating; p.isFloatingPanel = true; p.hidesOnDeactivate = false
+        p.becomesKeyOnlyIfNeeded = true; p.isReleasedWhenClosed = false
+        p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+        p.contentView = NSHostingView(rootView: view)
+        return p
     }
     func show(over bounds: CGRect) {
         guard let store else { return }
-        if panel == nil {
-            let p = HUDPanel(contentRect: .zero,styleMask: [.borderless,.nonactivatingPanel],backing: .buffered,defer: false)
-            p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true
-            p.level = .floating; p.isFloatingPanel = true; p.hidesOnDeactivate = false
-            p.becomesKeyOnlyIfNeeded = true; p.isReleasedWhenClosed = false
-            p.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
-            p.contentView = NSHostingView(rootView: GameHUDPanel(controller: self).environmentObject(store))
-            panel = p
-        }
+        if panel == nil { panel = floating(GameHUDPanel(controller: self).environmentObject(store), shadow: true) }
         lastBounds = bounds
         reposition()
         if panel?.isVisible != true { panel?.orderFrontRegardless() }
@@ -149,6 +183,21 @@ final class GameOverlayController: ObservableObject {
         now = Date()
         guard stopwatchStarted != nil else { return }
         laps.insert(stopwatchElapsed, at: 0); laps = Array(laps.prefix(5))
+    }
+}
+
+/// Looks like the buttons in Roblox's side menu, with its own background so it can be read on a light one too.
+struct RobloxSideButton: View {
+    let action: () -> Void
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: "slider.horizontal.3").font(.system(size: 17, weight: .semibold))
+                Text("HUD\nsettings").font(.system(size: 9.5, weight: .semibold)).multilineTextAlignment(.center).lineSpacing(-1)
+            }.foregroundStyle(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.black.opacity(hover ? 0.7 : 0.45), in: RoundedRectangle(cornerRadius: 12)).contentShape(Rectangle())
+        }.buttonStyle(.plain).onHover { hover = $0 }.help("Open Nova").accessibilityLabel("HUD settings")
     }
 }
 
@@ -269,7 +318,8 @@ final class GameShaderController: ObservableObject {
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
             config.pixelFormat = kCVPixelFormatType_32BGRA; config.colorSpaceName = CGColorSpace.sRGB
             config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
-            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale) { [weak self] error in
+            let gray = NSWorkspace.shared.frontmostApplication?.bundleURL.map(LiveSkyFlag.isOn) ?? false
+            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, gray: gray, scale: scale) { [weak self] error in
                 Task { @MainActor in self?.failed(error, run) }
             }
             // Only the Roblox window is captured, so Nova never films its own filter.
@@ -381,18 +431,20 @@ struct GameHUDPanel: View {
         case .shaders: HUDShaders(controller: store.gameShaders)
         case .tools: HUDSessionTools(controller: controller)
         case .notes: ScrollView { HUDNotesEditor().padding(13) }
-        case .social: HUDSocialView()
+        case .skies: HUDSkies(controller: store.gameShaders)
+        case .cursors: HUDCursors()
+        case .social: EmptyView() // A button that opens its own window.
         }
     }
     private func tabButton(_ item: HUDTab) -> some View {
-        Button { tab = item } label: {
+        Button { if item == .social { controller.openChat() } else { tab = item } } label: {
             VStack(spacing: 3) {
                 Image(systemName: item.icon).font(.system(size: 12))
-                Text(item.rawValue).font(store.font(11,.semibold))
+                Text(item.title).font(store.font(11,.semibold))
             }.frame(minWidth: 46, maxWidth: store.hud.layout == .sidebar ? .infinity : nil).padding(7)
                 .background(tab == item ? Color(hex: store.hud.accent).opacity(0.45) : .white.opacity(0.07),
                             in: RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).help(item == .social ? "Open Nova Chat in its own window" : item.title)
     }
 }
 
@@ -479,6 +531,56 @@ struct HUDShaders: View {
                 if store.gameShader.shader != .off { GameShaderStrength() }
                 if !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(Color(hex: store.hud.accent)) }
             }.padding(13)
+        }
+    }
+}
+
+struct HUDSkies: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameShaderController
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Skies", systemImage: "moon.stars").font(store.font(18,.bold))
+                SkyChoices(small: true)
+                if store.liveSky, store.mods.sky != nil, !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(Color(hex: store.hud.accent)) }
+                HUDBuildCopy(done: "Pick any sky. It changes right away.")
+            }.padding(13)
+        }
+    }
+}
+
+struct HUDCursors: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(isOn: Binding(get: { store.crosshair.enabled }, set: { on in store.setCrosshair { $0.enabled = on } })) { Label("Crosshair", systemImage: "scope").font(store.font(18,.bold)) }.tint(store.accent)
+                CrosshairShapes()
+                Divider()
+                Toggle(isOn: store.modBinding(\.cursorEnabled)) { Label("Roblox cursor", systemImage: "cursorarrow").font(store.font(18,.bold)) }.tint(store.accent)
+                CursorChoices()
+                HUDBuildCopy(done: "This cursor is in your copy.")
+            }.toggleStyle(.switch).padding(13)
+        }
+    }
+}
+
+/// Builds the copy without leaving the game. The new one starts the next time Roblox opens.
+private struct HUDBuildCopy: View {
+    @EnvironmentObject var store: LauncherStore
+    let done: String
+    var body: some View {
+        if store.mods.hasEnabledMods {
+            if store.managedReady { Text(done).font(store.font(12)).foregroundStyle(.white.opacity(0.74)) }
+            else {
+                NovaButton(title: store.modBusy ? "Building…" : "Build modded copy", icon: "shippingbox", primary: true) {
+                    // The first time, the Mods page explains what a copy is.
+                    if store.managedRecord == nil { store.gameOverlay.openSettings(.mods) } else { store.buildManagedRoblox() }
+                }.disabled(store.modBusy)
+                Text("Build the copy, quit Roblox, then press Launch Roblox in Nova.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+            }
+            if store.modBuildFailed, let message = store.modBuildMessage { Text(message).font(store.font(12)).foregroundStyle(Color(hex: "#FFD078")) }
         }
     }
 }
@@ -615,7 +717,7 @@ private struct HUDTabSettings: View {
             Text("Show or reorder tabs. Quick is always available.").font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             ForEach(HUDTab.allCases) { tab in
                 HStack {
-                    Toggle(tab.rawValue, isOn: Binding(
+                    Toggle(tab.title, isOn: Binding(
                         get: { store.hud.tabs.contains(tab) },
                         set: { enabled in
                             var tabs = store.hud.tabs
@@ -640,7 +742,7 @@ private struct HUDTabSettings: View {
                 get: { store.hud.initialTab },
                 set: { store.hudBinding(\.startTab).wrappedValue = $0 }
             )) {
-                ForEach(store.hud.tabs) { Text($0.rawValue).tag($0) }
+                ForEach(store.hud.tabs.filter { $0 != .social }) { Text($0.rawValue).tag($0) }
             }
         }
     }

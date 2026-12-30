@@ -84,7 +84,9 @@ check(CircleWalkPreferences(minutes: 3).clock(at: 0.5) == "3:00" && CircleWalkPr
 print("Passed \(count) checks including circle paths.")
 
 var hud = GameHUDPreferences()
-check(hud.tabs.count == 8 && hud.initialTab == .quick, "default HUD tabs")
+check(hud.tabs.count == 10 && hud.initialTab == .quick, "default HUD tabs")
+hud.startTab = .social
+check(hud.initialTab == .quick && HUDTab(rawValue: "Social")?.title == "Chat", "chat is a button now, and old settings with it still open")
 hud.enabledTabs = [.tools, .tools, .servers]
 hud.startTab = .servers
 check(hud.tabs == [.quick, .tools, .servers], "HUD tabs deduplicate and retain Quick")

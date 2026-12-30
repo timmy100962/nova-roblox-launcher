@@ -48,8 +48,8 @@ MainActor.assumeIsolated {
 
     // The crosshair sits on the middle of the game's picture, below the title bar, or on the middle of the screen in fullscreen.
     let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
-    guard CrosshairController.middle(of: CGRect(x: 100, y: 50, width: 800, height: 632), screens: [screen], bar: 32) == CGPoint(x: 500, y: 350),
-          CrosshairController.middle(of: screen, screens: [screen], bar: 32) == CGPoint(x: 720, y: 450) else { fatalError("The crosshair isn't on the middle of the game") }
+    guard CrosshairController.middle(of: CGRect(x: 100, y: 50, width: 800, height: 628), screens: [screen]) == CGPoint(x: 500, y: 350),
+          CrosshairController.middle(of: screen, screens: [screen]) == CGPoint(x: 720, y: 450) else { fatalError("The crosshair isn't on the middle of the game") }
     let before = Set(NSApp.windows.map(ObjectIdentifier.init))
     store.setCrosshair { $0.nudge = 5 }
     store.crosshairs.show(over: game)
@@ -57,6 +57,43 @@ MainActor.assumeIsolated {
           abs(cross.frame.midX - game.midX) <= 0.5, abs(cross.frame.midY - 5 - CrosshairController.middle(of: game, screens: []).y) <= 0.5 else { fatalError("The crosshair window is missing or in the wrong place") }
     store.crosshairs.stop()
     guard !cross.isVisible else { fatalError("The crosshair stays after turning it off") }
+
+    // Nova's button sits under Me on the Roblox home page. Me ends 393 points below the top of the window there.
+    let roblox = CGRect(x: 0, y: 50, width: 1440, height: 786)
+    guard let place = GameOverlayController.underMe(roblox, screens: [screen]), roblox.contains(place), place.maxX <= 63, roblox.maxY - place.maxY > 393, roblox.maxY - place.minY < 700,
+          GameOverlayController.underMe(screen, screens: [screen])!.maxY == screen.maxY - (roblox.maxY - place.maxY) + 28,
+          GameOverlayController.underMe(CGRect(x: 0, y: 0, width: 700, height: 786), screens: [screen]) == nil else { fatalError("The button isn't under Me") }
+    let old = Set(NSApp.windows.map(ObjectIdentifier.init))
+    func added() -> [NSWindow] { NSApp.windows.filter { !old.contains(ObjectIdentifier($0)) && $0.isVisible } }
+    hud.showHomeButton(over: roblox.offsetBy(dx: -4000, dy: 0))
+    RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    guard let side = added().first, added().count == 1, side.frame.size == place.size else { fatalError("The button under Me is missing") }
+    var pressed = 0
+    panel.setContentSize(place.size)
+    panel.contentView = NSHostingView(rootView: RobloxSideButton { pressed += 1 })
+    RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+    for y in [6.0, 27, 48] { for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        panel.sendEvent(NSEvent.mouseEvent(with: kind, location: CGPoint(x: 30, y: y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+    } }
+    guard pressed == 3 else { fatalError("The button under Me ignores clicks: \(pressed) of 3") }
+    hud.showHomeButton(over: nil)
+    guard added().isEmpty else { fatalError("The button stays after leaving the home page") }
+    print("Passed home page button checks.")
+
+    // Chat is its own window. It must not be taken for Nova's main window, and it closes with Nova.
+    store.state.socialOrigin = "https://novatestnovatestnova.supabase.co"; store.state.socialPublishableKey = "sb_publishable_" + String(repeating: "a", count: 30) // Not the real server.
+    hud.openChat(); hud.openChat()
+    guard let chat = added().first, added().count == 1, chat.title == "Nova Chat", chat is HUDPanel, chat.canBecomeKey, !chat.canBecomeMain, chat.styleMask.contains([.closable, .resizable]) else { fatalError("The chat doesn't open as one window") }
+    hud.closeChat()
+    guard added().isEmpty else { fatalError("The chat window stays open") }
+    print("Passed chat window checks.")
+
+    // A crosshair used as the cursor clicks with its middle, and picking a normal cursor goes back to the tip.
+    store.setCursor(Crosshair(shape: .dot).png, name: "Dot crosshair", tip: false)
+    guard store.mods.cursorEnabled, store.mods.cursorTip == false, store.mods.cursorPresetName == "Dot crosshair" else { fatalError("The crosshair isn't the cursor") }
+    store.setCursor(nil)
+    guard store.mods.cursorTip == nil, store.mods.cursorData == nil else { fatalError("The old click point stays") }
+    store.state.robloxMods = nil
 
     // FPS mode and shaders don't mix, and a downloaded sky or cursor replaces the built-in one.
     store.state.gameShader = GameShaderPreferences(shader: .shadows); store.setFPSMode(true)

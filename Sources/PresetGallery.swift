@@ -46,7 +46,7 @@ extension LauncherStore {
                 p.fontExtension = "ttf"; p.fontLabel = item.name; p.fontEnabled = true
             case "Cursors":
                 p.cursorData = try BuiltInAssets.data(item.file)
-                p.cursorPresetName = item.name; p.cursorEnabled = true
+                p.cursorPresetName = item.name; p.cursorTip = nil; p.cursorEnabled = true
             case "Sounds":
                 p.soundData = try BuiltInAssets.data(item.file)
                 p.soundLabel = item.name; p.soundEnabled = true

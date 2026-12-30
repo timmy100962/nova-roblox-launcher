@@ -297,7 +297,8 @@ struct SocialHub: View {
     }
 }
 
-struct HUDSocialView: View {
+/// What is in the chat window that the HUD opens.
+struct ChatWindowView: View {
     @EnvironmentObject var store: LauncherStore
     @State private var error: String?
     @State private var reload = UUID()
@@ -306,12 +307,12 @@ struct HUDSocialView: View {
             HStack {
                 NovaButton(title: "Full Social", icon: "arrow.up.right.square") { store.gameOverlay.openSettings(.social) }
                 NovaButton(title: "Reload") { error = nil; reload = UUID() }
-            }.padding(.horizontal, 8)
+            }.padding(8)
             if let service = store.socialService, error == nil {
                 SocialWebView(service: service, compact: true, error: $error).id(service.origin.absoluteString + service.key + reload.uuidString)
             } else {
-                Text(error ?? "Nova Chat isn't online yet.").font(store.font(11)).padding(10)
+                Text(error ?? "Nova Chat isn't online yet.").font(store.font(13)).padding(10).frame(maxHeight: .infinity)
             }
-        }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(store.background).foregroundStyle(.white).preferredColorScheme(.dark)
     }
 }

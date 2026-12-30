@@ -355,6 +355,15 @@ let cursors = try ModFiles.install(looks[0], credit: nil, directory: modded, rob
 require(!cursors.files.contains("content/textures/MouseLockedCursor.png") && cursors.files.count == 2, "A file that isn't really a picture is left out")
 fails("Mods for files Roblox doesn't have are refused") { _ = try ModFiles.install(ModLook(name: "x", files: [("content/textures/none.png", mod.appendingPathComponent("two/ArrowCursor.png"))]), credit: nil, directory: modded, roblox: inside) }
 
+func pixelsOf(_ image: CGImage) -> [UInt8] {
+    var b = [UInt8](repeating: 0, count: 64 * 64 * 4)
+    CGContext(data: &b, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64)); return b
+}
+func cursorDots(_ data: Data) -> (first: (x: Int, y: Int), all: Int) {
+    let bytes = pixelsOf(NSBitmapImageRep(data: data)!.cgImage!)
+    let on = (0..<4096).filter { bytes[$0 * 4 + 3] > 100 }
+    return ((on[0] % 64, on[0] / 64), on.count)
+}
 func built(_ change: (inout RobloxModProfile) -> Void) throws -> URL {
     var p = RobloxModProfile(); change(&p)
     return RobloxModBuilder.appURL(modded, try RobloxModBuilder.build(profile: p, directory: modded, source: roblox).versionID)
@@ -370,6 +379,15 @@ if hasGPU {
     let even = try ModFiles.install(ModFiles.looks(in: mixed, title: "Mixed")[0], credit: nil, directory: modded, roblox: inside)
     let sizes = try even.files.map { try Data(contentsOf: RobloxPacks.folder(modded, even.id).appendingPathComponent("files/" + $0)).count }
     require(even.files.count == 6 && Set(sizes) == [face.count], "All six sides get the same size: \(sizes)")
+    // Many cursor mods have the tip in the corner. Roblox clicks with the middle of the picture.
+    let corner = png(paint(64, 64) { c in c.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); c.addLines(between: [CGPoint(x: 2, y: 62), CGPoint(x: 2, y: 22), CGPoint(x: 30, y: 34)]); c.fillPath() })
+    try put(corner, "corner.png", in: mod)
+    let cornered = try ModFiles.install(ModLook(name: "Corner", files: [("content/textures/ArrowCursor.png", mod.appendingPathComponent("corner.png")), (mouse + "ArrowFarCursor.png", mod.appendingPathComponent("corner.png"))]), credit: nil, directory: modded, roblox: inside)
+    let pointed = try built { $0.packIDs = [cornered.id] }
+    for file in ["content/textures/ArrowCursor.png", mouse + "ArrowFarCursor.png"] { let tip = cursorDots(read(pointed, file)).first; require(abs(tip.x - 32) <= 3 && abs(tip.y - 32) <= 2, "A mod's cursor clicks with its tip: \(tip)") }
+    let grayCopy = try built { $0.plainSky = true }
+    require(LiveSkyFlag.isOn(grayCopy) && !LiveSkyFlag.isOn(pointed), "The games' own skies are off in the copy")
+    require(read(grayCopy, RobloxSky.path("ft")) == Data("sky".utf8), "The sky files stay as they are")
     let app = try built { $0.sky = "planet"; $0.packIDs = [redSky.id]; $0.fpsMode = true; $0.shiftLock = Crosshair() }
     for face in RobloxSky.faces { require(read(app, RobloxSky.path(face)).count == 2_796_344, "\(face) is a full sky picture: \(read(app, RobloxSky.path(face)).count)") }
     require(RobloxModBuilder.pngIsValid(read(app, "content/textures/MouseLockedCursor.png")), "Shift Lock crosshair")
@@ -377,7 +395,7 @@ if hasGPU {
     require(read(app, "PlatformContent/pc/textures/plastic/normal.dds").count == 128 + 80, "Sizes stay the same")
     require(read(app, "PlatformContent/pc/textures/plastic/diffuse.dds") == Data("not a texture".utf8), "Unknown files are left alone")
     let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: app.appendingPathComponent("Contents/MacOS/ClientSettings/ClientAppSettings.json"))) as! [String: Any]
-    require(settings["DFIntDebugFRMQualityLevelOverride"] as? Int == 1 && settings["DFFlagTextureQualityOverrideEnabled"] as? Bool == true, "FPS settings are in the copy")
+    require(settings["FFlagDebugSkyGray"] == nil && settings["DFIntDebugFRMQualityLevelOverride"] as? Int == 1 && settings["DFFlagTextureQualityOverrideEnabled"] as? Bool == true, "FPS settings are in the copy")
     require(read(roblox, RobloxSky.path("ft")) == Data("sky".utf8) && !fm.fileExists(atPath: roblox.appendingPathComponent("Contents/MacOS/ClientSettings").path), "The installed Roblox isn't changed")
     fails("An app signed by someone else is refused") { _ = try RobloxModBuilder.build(profile: { var p = RobloxModProfile(); p.sky = "planet"; return p }(), directory: modded, source: URL(fileURLWithPath: "/System/Applications/Calculator.app")) }
     require(RobloxModBuilder.isCurrent(app, source: roblox), "A new copy can be opened")
@@ -425,10 +443,10 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
     return RobloxSkyGPU.shared!.texture(NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!)!
 }, device: gpu.device) {
     let wide = 640, high = 360
-    func game(turned: Int = 0, wall: Bool = false) -> CGImage {
+    func game(turned: Int = 0, wall: Bool = false, gray: Double? = nil, haze: Double = 0) -> CGImage {
         let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         func fill(_ r: Double, _ g: Double, _ b: Double, _ x: Int, _ y: Int, _ w: Int, _ h: Int) { c.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1)); c.fill(CGRect(x: x, y: y, width: w, height: h)) }
-        for y in 160..<high { let t = wall ? 0 : Double(high - y) / 200; fill(0.2 + 0.5 * t, 0.42 + 0.4 * t, 0.84 + 0.1 * t, 0, y, wide, 1) }
+        for y in 160..<high { let t = wall ? 0 : Double(high - y) / 200; if let gray { let g = gray + haze * Double(high - y) / 200; fill(g, g, g, 0, y, wide, 1) } else { fill(0.2 + 0.5 * t, 0.42 + 0.4 * t, 0.84 + 0.1 * t, 0, y, wide, 1) } }
         for x in 0..<80 { for y in 0..<8 { let s = Double((x * 37 + y * 91) % 10) / 10; fill(0.3 + 0.4 * s, 0.6 - 0.3 * s, 0.1, x * 20 - 400 - turned, y * 20, 20, 20) } }
         for n in 0..<14 { let h = 20 + n * 29 % 50; for k in 0..<h / 10 { fill(0.5 + Double(n % 5) * 0.09, 0.3, k % 2 == 0 ? 0.2 : 0.05, n * 71 - 100 - turned, 160 + k * 10, 26, 10) } } // Towers
         fill(0.1, 0.3, 0.95, 260, 300, 120, 30); fill(1, 1, 1, 300, 310, 40, 10) // A blue button
@@ -443,21 +461,21 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
     require(abs(turn - wanted) < wanted * 0.25, "The sky turns with the game: \(turn) for \(wanted)")
     let shaded = color(gpu.image(before, look: .init(shader: .shadows), sky: SkyPainter(faces: red)), 450, 90)
     require(shaded[0] > 120 && shaded[2] < 40, "A shader goes over the new sky: \(shaded)")
+    // A copy that switches the games' own skies off shows plain gray, and all of it becomes the new sky.
+    for (gray, haze) in [(0.5, 0.0), (0.64, 0), (0.8, 0), (0.5, 0.2)] {
+        let plain = game(gray: gray, haze: haze), done = gpu.image(plain, look: .init(), sky: SkyPainter(faces: red, gray: true))
+        for spot in [(40, 30), (600, 20), (450, 90), (330, 120)] { let c = color(done, spot.0, spot.1); require(c[0] > 240 && c[1] < 15 && c[2] < 15, "Gray \(gray) becomes the new sky at \(spot): \(c)") }
+        for spot in [(320, 45), (270, 45), (100, 300), (500, 250), (55, 190)] { require(zip(color(done, spot.0, spot.1), color(plain, spot.0, spot.1)).allSatisfy { abs($0 - $1) < 4 }, "Buttons, towers and the ground stay under a gray \(gray) sky at \(spot)") }
+        require(zip(color(gpu.image(plain, look: .init(), sky: SkyPainter(faces: red)), 450, 90), color(plain, 450, 90)).allSatisfy { abs($0 - $1) < 4 }, "Other copies leave gray alone")
+    }
+    let stillBlue = color(gpu.image(before, look: .init(), sky: SkyPainter(faces: red, gray: true)), 450, 90)
+    require(stillBlue[0] > 240 && stillBlue[2] < 15, "If Roblox ignores the setting, the blue sky is swapped as before: \(stillBlue)")
     let wall = game(wall: true)
     require(zip(color(gpu.image(wall, look: .init(), sky: SkyPainter(faces: red)), 450, 90), color(wall, 450, 90)).allSatisfy { abs($0 - $1) < 4 }, "A flat blue wall is not a sky")
 }
 print("Passed live sky checks.")
 
 // Roblox points with the middle of a cursor picture, so arrow tips have to be there.
-func pixelsOf(_ image: CGImage) -> [UInt8] {
-    var b = [UInt8](repeating: 0, count: 64 * 64 * 4)
-    CGContext(data: &b, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64)); return b
-}
-func cursorDots(_ data: Data) -> (first: (x: Int, y: Int), all: Int) {
-    let bytes = pixelsOf(NSBitmapImageRep(data: data)!.cgImage!)
-    let on = (0..<4096).filter { bytes[$0 * 4 + 3] > 100 }
-    return ((on[0] % 64, on[0] / 64), on.count)
-}
 if CommandLine.arguments.count > 1 {
     for cursor in BuiltInAssets.cursors {
         let raw = try BuiltInAssets.data(cursor.file, root: URL(fileURLWithPath: CommandLine.arguments[1])), tip = cursorDots(try RobloxModBuilder.cursorAt64(raw)).first
@@ -468,6 +486,12 @@ if CommandLine.arguments.count > 1 {
 let drawn = cursorDots(try RobloxModBuilder.cursorAt64(RobloxModBuilder.cursorPNG("#FF0000"))).first
 require(abs(drawn.x - 32) <= 3 && abs(drawn.y - 32) <= 2, "The colored arrow points with its tip: \(drawn)")
 let ready = png(paint(64, 64) { $0.fill(CGRect(x: 32, y: 10, width: 14, height: 22)) })
+let corner64 = png(paint(64, 64) { $0.addLines(between: [CGPoint(x: 2, y: 62), CGPoint(x: 2, y: 22), CGPoint(x: 30, y: 34)]); $0.fillPath() })
+let up = png(paint(64, 64) { c in c.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)); c.addLines(between: [CGPoint(x: 32, y: 62), CGPoint(x: 12, y: 22), CGPoint(x: 52, y: 22)]); c.fillPath() })
+let upTip = cursorDots(try RobloxModBuilder.cursorAt64(up, tip: true)).first, upAsIs = cursorDots(try RobloxModBuilder.cursorAt64(up)).first
+require(abs(upTip.x - 32) <= 3 && abs(upTip.y - 32) <= 2 && upAsIs.y < 10 && !RobloxModBuilder.hasTip(up), "An arrow that points straight up can be told to click with its tip: \(upTip), \(upAsIs)")
+let middle64 = cursorDots(try RobloxModBuilder.cursorAt64(corner64, tip: false)).first
+require(middle64.y < 10, "An arrow can be told to click with its middle")
 let unmoved = cursorDots(try RobloxModBuilder.cursorAt64(ready)).first
 require(unmoved == (32, 32), "A cursor made for Roblox isn't moved")
 for shape in CrosshairShape.allCases {

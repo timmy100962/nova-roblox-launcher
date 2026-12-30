@@ -57,13 +57,19 @@ extension LauncherStore {
         }
         return nil
     }
+    /// What goes into a copy. A sky that Nova draws isn't in it, so you can change it without building again.
+    var copyProfile: RobloxModProfile {
+        var p = mods
+        if liveSky, CGPreflightScreenCaptureAccess(), LiveSky(p, directory: directory) != nil { p.sky = nil; p.plainSky = true }
+        return p
+    }
     var managedReady: Bool {
-        guard let record = managedRecord, record.profile == mods, mods.hasEnabledMods else { return false }
+        guard let record = managedRecord, record.profile == copyProfile, mods.hasEnabledMods else { return false }
         return RobloxModBuilder.isCurrent(RobloxModBuilder.appURL(directory, record.versionID))
     }
     func enableGeneratedCursor() {
         var p = mods
-        p.cursorEnabled = true; p.cursorData = nil; p.cursorPresetName = nil
+        p.cursorEnabled = true; p.cursorData = nil; p.cursorPresetName = nil; p.cursorTip = nil
         state.robloxMods = p
         modBuildMessage = "Colored cursor enabled. You can now build the copy."
         modBuildFailed = false
@@ -112,7 +118,7 @@ extension LauncherStore {
                 p.fontLabel = url.lastPathComponent; p.fontEnabled = true
             } else if kind == "cursor" {
                 guard RobloxModBuilder.pngIsValid(data) else { notify("Choose a PNG up to 1024 × 1024."); return }
-                p.cursorData = data; p.cursorPresetName = nil; p.cursorEnabled = true
+                p.cursorData = data; p.cursorPresetName = nil; p.cursorTip = nil; p.cursorEnabled = true
             } else {
                 guard data.starts(with: Data("OggS".utf8)) else { notify("Choose an OGG audio file."); return }
                 p.soundData = data; p.soundLabel = url.lastPathComponent; p.soundEnabled = true
@@ -125,7 +131,7 @@ extension LauncherStore {
         if let issue = modBuildIssue {
             modBuildMessage = issue; modBuildFailed = true; return
         }
-        let profile = mods, folder = directory
+        let profile = copyProfile, folder = directory
         modBusy = true
         modBuildMessage = "Copying and verifying Roblox. This can take a minute."
         modBuildFailed = false
@@ -241,6 +247,7 @@ struct RobloxModsView: View {
                 SkyPanel(controller: store.gameShaders)
                 FPSPanel()
                 CrosshairPanel()
+                CursorPanel()
                 GameShaderPanel(controller: store.gameShaders)
                 RobloxHomePanel(controller: store.gameShaders)
                 PresetGallery()
@@ -253,27 +260,6 @@ struct RobloxModsView: View {
                             Text(store.mods.fontLabel.isEmpty ? "No font selected" : store.mods.fontLabel)
                                 .font(store.font(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(2)
                             NovaButton(title: "Choose TTF / OTF",icon: "folder") { store.importRobloxAsset("font") }
-                        }
-                    }
-                    Panel {
-                        VStack(alignment: .leading, spacing: 13) {
-                            Label("Roblox cursor",systemImage: "cursorarrow").font(store.font(17,.bold))
-                            Toggle("Replace arrow cursors",isOn: store.modBinding(\.cursorEnabled)).tint(store.accent)
-                            ColorPicker("Generated color",selection: Binding(get: { Color(hex: store.mods.cursorColor) },set: {
-                                if let hex = $0.hexString {
-                                    var p = store.mods; p.cursorColor = hex; p.cursorData = nil; p.cursorPresetName = nil; store.state.robloxMods = p
-                                }
-                            }),supportsOpacity: false)
-                            Text(store.mods.cursorPresetName ?? (store.mods.cursorData == nil ? "Generated arrow" : "Custom PNG selected"))
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
-                            HStack {
-                                NovaButton(title: "Choose PNG",icon: "photo") { store.importRobloxAsset("cursor") }
-                                if store.mods.cursorData != nil {
-                                    NovaButton(title: "Generated") {
-                                        var p = store.mods; p.cursorData = nil; p.cursorPresetName = nil; store.state.robloxMods = p
-                                    }
-                                }
-                            }
                         }
                     }
                     Panel {

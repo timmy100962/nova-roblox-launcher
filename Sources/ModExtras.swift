@@ -8,9 +8,11 @@ extension LauncherStore {
         modBuildMessage = p.hasEnabledMods ? "\(text) \(next)" : text; modBuildFailed = false
         gameShaders.refresh(askForPermission: liveSky && LiveSky(p, directory: directory) != nil) // It draws the sky.
     }
-    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.", next: sky != nil && liveSky ? "It shows when you're in a game." : "Build the copy to use it.") { $0.sky = sky?.rawValue } }
+    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.", next: sky != nil && liveSky && managedRecord?.profile.plainSky == true ? "It shows when you're in a game." : "Build the copy to use it.") { $0.sky = sky?.rawValue } }
     /// Whether the picked sky is also drawn over games that bring their own.
     var liveSky: Bool { state.liveSky ?? true }
+    /// Whether a downloaded mod brings the sky.
+    var packSky: Bool { mods.sky == nil && RobloxPacks.list(directory).contains { mods.packIDs.contains($0.id) && $0.files.contains { $0.contains("/sky512_") } } }
     func setLiveSky(_ on: Bool) { state.liveSky = on; gameShaders.refresh(askForPermission: on) }
     func setFPSMode(_ on: Bool) {
         // Shaders cost frames, and so does drawing the sky.
@@ -19,6 +21,10 @@ extension LauncherStore {
         choose(on ? "FPS mode selected." : "FPS mode turned off.") { $0.fpsMode = on ? true : nil }
     }
     func setShiftLock(_ look: Crosshair?) { choose(look == nil ? "Roblox's own Shift Lock crosshair selected." : "Shift Lock crosshair selected.") { $0.shiftLock = look } }
+    /// A picture for Roblox's cursor. Nil goes back to the colored arrow.
+    func setCursor(_ data: Data?, name: String? = nil, tip: Bool? = nil) {
+        choose("\(name ?? "Colored arrow") selected.") { $0.cursorData = data; $0.cursorPresetName = name; $0.cursorTip = tip; $0.cursorEnabled = true }
+    }
     var crosshair: CrosshairPreferences { state.crosshair ?? CrosshairPreferences() }
     func setCrosshair(_ change: (inout CrosshairPreferences) -> Void) {
         var c = crosshair; change(&c); state.crosshair = c
@@ -242,29 +248,37 @@ struct GetModsPanel: View {
 struct SkyPanel: View {
     @EnvironmentObject var store: LauncherStore
     @ObservedObject var controller: GameShaderController
-    private var packSky: Bool { store.mods.sky == nil && RobloxPacks.list(store.directory).contains { store.mods.packIDs.contains($0.id) && $0.files.contains { $0.contains("/sky512_") } } }
     var body: some View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold))
-                Text("Pick a sky, then join a game.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 165, maximum: 260), spacing: 12, alignment: .top)], spacing: 12) {
-                    tile(nil, on: store.mods.sky == nil)
-                    ForEach(RobloxSky.allCases) { sky in tile(sky, on: store.mods.sky == sky.rawValue) }
-                }
+                Text("Pick a sky, build the copy once, then join a game.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
+                SkyChoices()
                 Toggle("Draw it over the game", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
-                if store.liveSky, store.mods.sky != nil || packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }
-                Text("Most games bring their own sky, so Nova finds the blue sky in the picture and draws yours there. It needs no copy, but it costs some frames and it can slip a little when you turn fast. A sky that isn't blue stays. With this off, build a copy, and only games with Roblox's built-in sky show yours.")
+                if store.liveSky, store.mods.sky != nil || store.packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }
+                Text("The copy switches off the sky each game brings, and Nova draws yours in its place. After that you can change skies without building again. It costs some frames, it can slip a little when you turn fast, and the sky is plain gray while Nova is closed. Without a new copy, Nova can only draw over blue skies. With this off, only games with Roblox's built-in sky show yours.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
     }
+}
+
+/// The skies to pick from, on the Mods page and in the HUD.
+struct SkyChoices: View {
+    @EnvironmentObject var store: LauncherStore
+    var small = false
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: small ? 120 : 165, maximum: 260), spacing: small ? 8 : 12, alignment: .top)], spacing: small ? 8 : 12) {
+            tile(nil, on: store.mods.sky == nil)
+            ForEach(RobloxSky.allCases) { sky in tile(sky, on: store.mods.sky == sky.rawValue) }
+        }
+    }
     private func tile(_ sky: RobloxSky?, on: Bool) -> some View {
         Button { store.setSky(sky) } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                SkyPreview(sky: sky)
-                Text(sky?.name ?? (packSky ? "From your mod" : "Roblox's own")).font(store.font(14, .bold))
-            }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: small ? 4 : 8) {
+                SkyPreview(sky: sky, height: small ? 56 : 100)
+                Text(sky?.name ?? (store.packSky ? "From your mod" : "Roblox's own")).font(store.font(small ? 12 : 14, .bold)).lineLimit(1).minimumScaleFactor(0.8)
+            }.padding(small ? 6 : 10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? store.accent : .white.opacity(0.08), lineWidth: on ? 2 : 1))
         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
@@ -272,11 +286,11 @@ struct SkyPanel: View {
 }
 
 private struct SkyPreview: View {
-    let sky: RobloxSky?
+    let sky: RobloxSky?, height: CGFloat
     @MainActor private static var made: [RobloxSky: CGImage] = [:]
     @State private var image: CGImage?
     var body: some View {
-        LinearGradient(colors: [Color(hex: "#3E7FD6"), Color(hex: "#A9D8F5")], startPoint: .top, endPoint: .bottom).opacity(sky == nil ? 1 : 0.2).frame(height: 100)
+        LinearGradient(colors: [Color(hex: "#3E7FD6"), Color(hex: "#A9D8F5")], startPoint: .top, endPoint: .bottom).opacity(sky == nil ? 1 : 0.2).frame(height: height)
             .overlay { if let image { Image(decorative: image, scale: 1).resizable().scaledToFill() } }
             .clipShape(RoundedRectangle(cornerRadius: 9))
             .task {
@@ -335,9 +349,8 @@ final class CrosshairController {
         show(over: window.bounds)
     }
     /// The middle of the game's picture, which starts below the title bar unless Roblox fills the screen.
-    static func middle(of window: CGRect, screens: [CGRect], bar: CGFloat = NSWindow.frameRect(forContentRect: .zero, styleMask: .titled).height) -> CGPoint {
-        let full = screens.contains { abs($0.width - window.width) < 1 && window.height > $0.height - bar }
-        return CGPoint(x: window.midX, y: window.minY + (window.height - (full ? 0 : bar)) / 2)
+    static func middle(of window: CGRect, screens: [CGRect]) -> CGPoint {
+        CGPoint(x: window.midX, y: window.minY + (window.height - RobloxWindow.bar(window, screens: screens)) / 2)
     }
     func show(over window: CGRect) {
         guard let store else { return }
@@ -375,36 +388,103 @@ struct CrosshairPanel: View {
                 }.tint(store.accent)
                 Text("Shows a crosshair in the middle of your game. It works right away in every game, and you don't need to build a copy.")
                     .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 130), spacing: 8)], spacing: 8) {
-                    ForEach(CrosshairShape.allCases) { shape in
-                        let on = mine.shape == shape
-                        Button { store.setCrosshair { $0.look.shape = shape } } label: {
-                            VStack(spacing: 4) {
-                                picture({ var c = mine; c.shape = shape; return c }(), 64)
-                                Text(shape.rawValue).font(store.font(11, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                            }.padding(6).frame(maxWidth: .infinity).background(Color(hex: "#55707C").opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
-                                .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(on ? store.accent : .white.opacity(0.08), lineWidth: on ? 2 : 1))
-                        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-                    }
-                }
+                CrosshairShapes()
                 HexEditor(label: "Color", value: look(\.color))
                 SettingSlider(label: "Size", value: look(\.size), range: 6...60, format: { "\(Int($0))" })
                 SettingSlider(label: "Thickness", value: look(\.thickness), range: 1...8, format: { "\(Int($0.rounded()))" })
                 SettingSlider(label: "Move up or down", value: Binding(get: { store.crosshair.nudge }, set: { value in store.setCrosshair { $0.nudge = value.rounded() } }), range: -40...40, format: { "\(Int($0))" })
                 Toggle("Black outline", isOn: look(\.outline)).tint(store.accent)
                 HStack {
+                    NovaButton(title: "Use as cursor too", icon: "cursorarrow") { store.setCursor(mine.png, name: "\(mine.shape.rawValue) crosshair", tip: false) }
                     NovaButton(title: "Use for Shift Lock too", icon: "lock") { store.setShiftLock(mine) }
                     if let locked = store.mods.shiftLock {
                         picture(locked, 40)
                         NovaButton(title: "Undo") { store.setShiftLock(nil) }
                     }
                 }
-                Text("Shift Lock needs a built copy. If the crosshair isn't exactly in the middle, use Move up or down. It only shows where the middle is. It doesn't aim for you.")
+                Text("The cursor and Shift Lock need a built copy. If the crosshair isn't exactly in the middle, use Move up or down. It only shows where the middle is. It doesn't aim for you.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
     }
     @ViewBuilder private func picture(_ c: Crosshair, _ side: CGFloat) -> some View {
         if let image = c.image(side: 64, scale: 2) { Image(decorative: image, scale: 2).resizable().frame(width: side, height: side) }
+    }
+}
+
+/// The crosshairs to pick from, on the Mods page and in the HUD.
+struct CrosshairShapes: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 130), spacing: 8)], spacing: 8) {
+            ForEach(CrosshairShape.allCases) { shape in
+                let on = store.crosshair.look.shape == shape, look = { var c = store.crosshair.look; c.shape = shape; return c }()
+                Button { store.setCrosshair { $0.look.shape = shape } } label: {
+                    VStack(spacing: 4) {
+                        if let image = look.image(side: 64, scale: 2) { Image(decorative: image, scale: 2).resizable().frame(width: 64, height: 64) }
+                        Text(shape.rawValue).font(store.font(11, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                    }.padding(6).frame(maxWidth: .infinity).background(Color(hex: "#55707C").opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
+                        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(on ? store.accent : .white.opacity(0.08), lineWidth: on ? 2 : 1))
+                }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+}
+
+// MARK: - Cursor
+
+struct CursorPanel: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 14) {
+                Toggle(isOn: store.modBinding(\.cursorEnabled)) { Label("Roblox cursor", systemImage: "cursorarrow").font(store.font(20, .bold)) }.tint(store.accent)
+                Text("Pick a cursor, then build the copy.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
+                CursorChoices()
+                HStack(spacing: 14) {
+                    ColorPicker("Arrow color", selection: Binding(get: { Color(hex: store.mods.cursorColor) }, set: {
+                        guard let hex = $0.hexString else { return }
+                        store.modBinding(\.cursorColor).wrappedValue = hex; store.setCursor(nil)
+                    }), supportsOpacity: false).fixedSize()
+                    NovaButton(title: "Choose PNG", icon: "photo") { store.importRobloxAsset("cursor") }
+                }
+                HStack(spacing: 14) {
+                    if let raw = try? store.mods.cursorData ?? RobloxModBuilder.cursorPNG(store.mods.cursorColor), let ready = try? RobloxModBuilder.cursorAt64(raw, tip: store.mods.cursorTip), let image = NSImage(data: ready) {
+                        Image(nsImage: image).resizable().interpolation(.none).frame(width: 128, height: 128)
+                            .overlay { Circle().fill(Color(hex: "#FF2D2D")).frame(width: 6, height: 6).padding(1.5).background(Color.white, in: Circle()) }
+                            .background(Color(hex: "#55707C").opacity(0.55), in: RoundedRectangle(cornerRadius: 11)).accessibilityLabel("The cursor, with a red dot where it clicks")
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(store.mods.cursorPresetName ?? (store.mods.cursorData == nil ? "Colored arrow" : "Your PNG")).font(store.font(14, .bold))
+                            Toggle("Click with the tip", isOn: Binding(get: { store.mods.cursorTip ?? RobloxModBuilder.hasTip(raw) }, set: { store.modBinding(\.cursorTip).wrappedValue = $0 })).tint(store.accent)
+                            Text("The red dot is the spot that clicks. It isn't in the real cursor. Turn this off if your cursor should click with its middle.")
+                                .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The cursors that come with Nova, on the Mods page and in the HUD.
+struct CursorChoices: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 92, maximum: 130), spacing: 8)], spacing: 8) {
+            tile("Colored arrow", try? RobloxModBuilder.cursorPNG(store.mods.cursorColor), on: store.mods.cursorData == nil) { store.setCursor(nil) }
+            ForEach(BuiltInAssets.cursors) { item in
+                tile(item.name, try? BuiltInAssets.data(item.file), on: store.mods.cursorPresetName == item.name) { store.chooseBuiltIn("Cursors", item.id) }
+            }
+        }
+    }
+    private func tile(_ name: String, _ data: Data?, on: Bool, action: @escaping () -> Void) -> some View {
+        let on = on && store.mods.cursorEnabled
+        return Button(action: action) {
+            VStack(spacing: 4) {
+                if let image = data.flatMap(NSImage.init(data:)) { Image(nsImage: image).resizable().frame(width: 48, height: 48) }
+                Text(name).font(store.font(11, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            }.padding(6).frame(maxWidth: .infinity).background(Color(hex: "#55707C").opacity(0.55), in: RoundedRectangle(cornerRadius: 11))
+                .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(on ? store.accent : .white.opacity(0.08), lineWidth: on ? 2 : 1))
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 }

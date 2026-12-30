@@ -97,7 +97,8 @@ enum RobloxModBuilder {
         guard RobloxPacks.allowed(relative) else { throw RobloxModError.message("Unsupported resource path.") }
         try data.write(to: safeFile(relative, root: resources), options: .atomic)
     }
-    static func cursorAt64(_ data: Data) throws -> Data {
+    /// `tip` says whether it clicks with the arrow's tip or with its middle. Without it, Nova looks at the picture.
+    static func cursorAt64(_ data: Data, tip: Bool? = nil) throws -> Data {
         guard pngIsValid(data), let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
               let ctx = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
@@ -109,7 +110,7 @@ enum RobloxModBuilder {
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: (64 - w) / 2, y: (64 - h) / 2, width: w, height: h))
         // Roblox points with the middle of the picture, so an arrow's tip has to go there.
-        if let tip = arrowTip(ctx) {
+        if tip != false, let tip = arrowTip(ctx, sure: tip == true) {
             let small = 32 / max(tip.bounds.width, tip.bounds.height)
             guard let arrow = ctx.makeImage() else { throw RobloxModError.message("Could not resize the cursor.") }
             ctx.clear(CGRect(x: 0, y: 0, width: 64, height: 64))
@@ -122,17 +123,22 @@ enum RobloxModBuilder {
         return png
     }
     /// Where a 64 pixel cursor's tip is, from the top left. Nil if the picture already points with its middle, like a crosshair or a Roblox cursor does.
-    private static func arrowTip(_ ctx: CGContext) -> (point: CGPoint, bounds: CGRect)? {
+    private static func arrowTip(_ ctx: CGContext, sure: Bool) -> (point: CGPoint, bounds: CGRect)? {
         guard let bytes = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         func solid(_ x: Int, _ y: Int) -> Bool { bytes[y * ctx.bytesPerRow + x * 4 + 3] > 100 }
         var spots: [(x: Int, y: Int)] = []
         for y in 0..<64 { for x in 0..<64 where solid(x, y) { spots.append((x, y)) } }
         guard let top = spots.first?.y, let left = spots.map(\.x).min(), let right = spots.map(\.x).max(), let bottom = spots.last?.y else { return nil }
-        if top >= 26, left >= 20 { return nil } // Made for Roblox: it starts at the middle.
+        if (26...38).contains(top), left >= 20 { return nil } // Made for Roblox: it starts at the middle.
         let mirrored = spots.filter { solid(63 - $0.x, $0.y) }.count
-        if Double(mirrored) > Double(spots.count) * 0.88 { return nil } // The same on both sides: a dot, ring or star.
+        if !sure, Double(mirrored) > Double(spots.count) * 0.88 { return nil } // The same on both sides: a dot, ring or star.
         let row = spots.filter { $0.y <= top + 1 }.map(\.x)
         return (CGPoint(x: Double(row.reduce(0, +)) / Double(row.count) + 0.5, y: Double(top)), CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1))
+    }
+    /// Whether Nova takes this picture for an arrow, which clicks with its tip.
+    static func hasTip(_ data: Data) -> Bool {
+        guard let plain = try? cursorAt64(data, tip: false), let moved = try? cursorAt64(data) else { return false }
+        return plain != moved
     }
     static func cursorPNG(_ hex: String) throws -> Data {
         let n = UInt32((HexColor.normalize(hex) ?? "#9B7BFF").dropFirst(), radix: 16) ?? 0
@@ -201,7 +207,7 @@ enum RobloxModBuilder {
         }
         if profile.cursorEnabled {
             let raw = try profile.cursorData ?? cursorPNG(profile.cursorColor)
-            let image = try cursorAt64(raw)
+            let image = try cursorAt64(raw, tip: profile.cursorTip)
             for name in ["content/textures/ArrowCursor.png", "content/textures/ArrowFarCursor.png",
                          "content/textures/Cursors/KeyboardMouse/ArrowCursor.png",
                          "content/textures/Cursors/KeyboardMouse/ArrowFarCursor.png"] {
@@ -213,9 +219,10 @@ enum RobloxModBuilder {
             guard let image = look.png else { throw RobloxModError.message("Could not draw the crosshair.") }
             try replaceResource("content/textures/MouseLockedCursor.png", data: image, resources: resources)
         }
-        if profile.fpsMode == true {
-            try RobloxFPS.flatten(resources)
-            let settings = try RobloxFPS.writeFlags(app)
+        if profile.fpsMode == true { try RobloxFPS.flatten(resources) }
+        let flags = (profile.fpsMode == true ? RobloxFPS.flags : [:]).merging(profile.plainSky == true ? LiveSkyFlag.flags : [:]) { $1 }
+        if !flags.isEmpty {
+            let settings = try RobloxFPS.writeFlags(app, flags)
             _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", settings.path]) // It sits next to the program, so it needs its own signature.
         }
         if profile.soundEnabled, let sound = profile.soundData {

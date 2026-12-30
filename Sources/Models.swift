@@ -172,6 +172,8 @@ struct RobloxModProfile: Codable, Equatable {
     var cursorColor = "#9B7BFF"
     var cursorData: Data? = nil
     var cursorPresetName: String? = nil
+    /// Whether the cursor clicks with its tip or its middle. Nil lets Nova tell from the picture.
+    var cursorTip: Bool? = nil
     var texturePreset: String? = nil
     var soundEnabled = false
     var soundData: Data? = nil
@@ -183,11 +185,13 @@ struct RobloxModProfile: Codable, Equatable {
     var loadingImage: Data? = nil
     var packIDs: [String] = []
     var sky: String? = nil
+    /// Switches the games' own skies off in the copy, so there is nothing under the one Nova draws.
+    var plainSky: Bool? = nil
     var fpsMode: Bool? = nil
     var shiftLock: Crosshair? = nil
     var hasEnabledMods: Bool {
         fontEnabled || cursorEnabled || soundEnabled || texturePreset != nil || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
-            || sky != nil || fpsMode == true || shiftLock != nil
+            || sky != nil || plainSky == true || fpsMode == true || shiftLock != nil
     }
 }
 
@@ -277,8 +281,10 @@ enum HUDLayout: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 enum HUDTab: String, Codable, CaseIterable, Identifiable {
-    case quick = "Quick", servers = "Servers", ai = "AI", afk = "AFK", shaders = "Shaders", tools = "Tools", notes = "Notes", social = "Social"
+    case quick = "Quick", servers = "Servers", ai = "AI", afk = "AFK", shaders = "Shaders", skies = "Skies", cursors = "Cursors", tools = "Tools", notes = "Notes", social = "Social"
     var id: String { rawValue }
+    /// Chat is a button that opens its own window. It keeps its old name in saved settings.
+    var title: String { self == .social ? "Chat" : rawValue }
     var icon: String {
         switch self {
         case .quick: return "bolt.fill"
@@ -286,6 +292,8 @@ enum HUDTab: String, Codable, CaseIterable, Identifiable {
         case .ai: return "sparkles"
         case .afk: return "arrow.trianglehead.clockwise"
         case .shaders: return "camera.filters"
+        case .skies: return "moon.stars"
+        case .cursors: return "cursorarrow"
         case .tools: return "timer"
         case .notes: return "note.text"
         case .social: return "bubble.left.and.bubble.right"
@@ -321,7 +329,7 @@ struct GameHUDPreferences: Codable, Equatable {
         let unique = chosen.filter { seen.insert($0).inserted }
         return unique.contains(.quick) ? unique : [.quick] + unique
     }
-    var initialTab: HUDTab { tabs.contains(startTab ?? .quick) ? (startTab ?? .quick) : .quick }
+    var initialTab: HUDTab { startTab.flatMap { tabs.contains($0) && $0 != .social ? $0 : nil } ?? .quick }
 }
 enum AIProvider: String, Codable, CaseIterable, Identifiable {
     case apple = "Apple On-Device", openAI = "OpenAI", claude = "Claude"

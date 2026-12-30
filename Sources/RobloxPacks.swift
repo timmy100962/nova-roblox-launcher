@@ -112,7 +112,9 @@ enum RobloxPacks {
                       values.isRegularFile == true, values.isSymbolicLink != true else {
                     throw RobloxModError.message("An enabled pack contains an unsafe file.")
                 }
-                let bytes = try Data(contentsOf: source)
+                var bytes = try Data(contentsOf: source)
+                // Many cursor mods have the tip in the corner, but Roblox clicks with the middle of the picture.
+                if relative.hasSuffix("/ArrowCursor.png") || relative.hasSuffix("/ArrowFarCursor.png"), RobloxModBuilder.hasTip(bytes) { bytes = try RobloxModBuilder.cursorAt64(bytes) }
                 guard bytes.count <= 32_000_000 else { throw RobloxModError.message("Pack file is too large.") }
                 try RobloxModBuilder.replaceResource(relative, data: bytes, resources: resources)
             }
