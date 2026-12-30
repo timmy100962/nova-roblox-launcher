@@ -182,7 +182,31 @@ struct RobloxModProfile: Codable, Equatable {
     var loadingAccent: String? = nil
     var loadingImage: Data? = nil
     var packIDs: [String] = []
-    var hasEnabledMods: Bool { fontEnabled || cursorEnabled || soundEnabled || texturePreset != nil || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original) }
+    var sky: String? = nil
+    var fpsMode: Bool? = nil
+    var shiftLock: Crosshair? = nil
+    var hasEnabledMods: Bool {
+        fontEnabled || cursorEnabled || soundEnabled || texturePreset != nil || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
+            || sky != nil || fpsMode == true || shiftLock != nil
+    }
+}
+
+enum CrosshairShape: String, Codable, CaseIterable, Identifiable {
+    case cross = "Cross", gap = "Gap cross", gapDot = "Cross and dot", dot = "Dot", circle = "Circle", circleDot = "Circle and dot", scope = "Scope", tee = "T shape"
+    case ex = "X shape", chevron = "Arrow tip", square = "Square", corners = "Corners", diamond = "Diamond", triangle = "Triangle", star = "Star", heart = "Heart"
+    var id: String { rawValue }
+}
+struct Crosshair: Codable, Equatable {
+    var shape: CrosshairShape = .gapDot
+    var color = "#FFFFFF"
+    var size: Double = 26, thickness: Double = 2
+    var outline = true
+}
+/// The crosshair Nova draws over the middle of a game. `nudge` moves it up, in points.
+struct CrosshairPreferences: Codable, Equatable {
+    var enabled = false
+    var look = Crosshair()
+    var nudge: Double = 0
 }
 
 struct FlagPreferences: Codable {
@@ -422,6 +446,7 @@ struct RobloxHomePreferences: Codable, Equatable {
     var image: Data? = nil
 }
 struct LauncherState: Codable {
+    var crosshair: CrosshairPreferences? = nil
     var robloxHome: RobloxHomePreferences? = nil
     var gameShader: GameShaderPreferences? = nil
     var aiGuess: AIGuessPreferences? = nil

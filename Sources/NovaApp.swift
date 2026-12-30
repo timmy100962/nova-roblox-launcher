@@ -11,7 +11,7 @@ struct NovaLauncherApp: App {
                 .frame(minWidth: 940, minHeight: 630)
                 .preferredColorScheme(.dark)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    store.circleWalk.stop(); store.gameOverlay.stop(); store.gameShaders.stop(); store.screenHelper.close(); store.saveNow()
+                    store.circleWalk.stop(); store.gameOverlay.stop(); store.gameShaders.stop(); store.crosshairs.stop(); store.modDownloader.clean(); store.screenHelper.close(); store.saveNow()
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -103,7 +103,7 @@ struct NovaRoot: View {
         .sheet(item: $store.editingGame) { game in GameEditor(game: game).environmentObject(store) }
         .onAppear {
             guard !didAppear else { return }; didAppear = true
-            store.gameOverlay.refresh(); store.gameShaders.refresh()
+            store.gameOverlay.refresh(); store.gameShaders.refresh(); store.crosshairs.refresh()
             if store.theme.intro && !reduceMotion && !store.theme.lowPower {
                 intro = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {

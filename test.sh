@@ -7,7 +7,7 @@ models() {
   swiftc -swift-version 5 Sources/Models.swift Sources/SocialURL.swift Sources/HelperStep.swift Tests/main.swift -o .build/model-tests && .build/model-tests
 }
 integration() {
-  swiftc -swift-version 5 Sources/Models.swift Sources/RobloxModBuilder.swift Sources/RobloxLoadingArt.swift Sources/RobloxPacks.swift Sources/RobloxFlags.swift Sources/BuiltInAssets.swift Sources/GameShaders.swift Tests/Integration/main.swift -framework AppKit -framework ImageIO -framework UniformTypeIdentifiers -o .build/integration-tests &&
+  swiftc -swift-version 5 Sources/Models.swift Sources/RobloxModBuilder.swift Sources/RobloxLoadingArt.swift Sources/RobloxPacks.swift Sources/RobloxFlags.swift Sources/BuiltInAssets.swift Sources/GameShaders.swift Sources/RobloxSky.swift Sources/Crosshair.swift Sources/ModDownload.swift Tests/Integration/main.swift -framework AppKit -framework ImageIO -framework UniformTypeIdentifiers -o .build/integration-tests &&
     .build/integration-tests "$PWD/Resources/Presets"
 }
 hud() {

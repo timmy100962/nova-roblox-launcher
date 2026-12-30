@@ -1,4 +1,4 @@
-# Nova Launcher 3.6
+# Nova Launcher 3.7
 
 Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/inst
 
 You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](install.ps1) first. It downloads the latest release, checks it, puts Nova in your own Programs folder and adds it to the Start menu. It doesn't need administrator rights.
 
-- The Windows version has Home, Chat, Library, Servers, game shaders, the Roblox background, Roblox Mods, AFK Circle, Daily Games, the game HUD, Appearance and the Guide. The rest of this page is about the Mac app. Mod packs, flags, Theme Studio, Cursor Lab, AI Guess, Nova helper and friends on Home are only on the Mac.
+- The Windows version has Home, Chat, Library, Servers, game shaders, the Roblox background, Roblox Mods, AFK Circle, Daily Games, the game HUD, Appearance and the Guide. The rest of this page is about the Mac app. Skies, FPS mode, the crosshair, mod links, mod packs, flags, Theme Studio, Cursor Lab, AI Guess, Nova helper and friends on Home are only on the Mac.
 - Roblox Mods is new in 3.5.1 and has not been tested with a real Roblox yet. It makes a separate copy of Roblox with your font, pointer, death sound and loading picture, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
 - It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
 - Shaders, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
@@ -57,7 +57,7 @@ Nova is open source under the [MIT License](LICENSE). Parts made by others are l
 2. Open Nova and add a game in Library with the + button.
 3. Open Appearance to preview sidebar or top navigation, cards or lists, compact spacing, and a color, gradient, image or looping muted video. Apply saves the layout to Nova.
 4. Theme Studio and Cursor Lab style Nova's colors, fonts, shaders and pointer effects.
-5. In Roblox Mods, select a preset or choose a TTF/OTF font, PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. Game shaders on the same page need no build.
+5. In Roblox Mods, select a preset or choose a TTF/OTF font, PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. The crosshair and game shaders on the same page need no build.
 6. Servers lists public servers by place ID. Quick join remembers games launched through Nova and the last public server selected in Nova. If Roblox is already open, Join sends it to the new server, so you leave the game you're in. Servers may fill or close.
 
 ## Region lookup
@@ -66,7 +66,7 @@ Roblox's public server list does not include locations. Optional region searches
 
 ## Roblox assets and limitations
 
-Nova builds a separate, locally signed Roblox copy under Application Support. It leaves the original Roblox installation intact. It only builds from a verified ad-hoc-signed Roblox installation and refuses developer-signed builds. Roblox updates can change asset paths or prevent a copy from working. Nova does not modify game code. Games may supply their own fonts, cursors and sounds, so some changes will not appear in every game. Theme Studio shaders and backgrounds apply to Nova's window. Game shaders are drawn on top of Roblox.
+Nova builds a separate, locally signed Roblox copy under Application Support. It leaves the original Roblox installation intact. It only builds from a verified ad-hoc-signed Roblox installation and refuses developer-signed builds. **The Roblox you download from roblox.com is developer-signed, so on most Macs the parts that need a copy don't work: skies, FPS mode, cursors, fonts, sounds and downloaded mods.** The crosshair, game shaders and the Roblox background work everywhere. Roblox updates can change asset paths or prevent a copy from working. Nova does not modify game code. Games may supply their own fonts, cursors and sounds, so some changes will not appear in every game. Theme Studio shaders and backgrounds apply to Nova's window. Game shaders are drawn on top of Roblox.
 
 Optional graphics flags affect all Roblox launches on this Mac. Nova asks before applying them and backs up the previous settings. Restore refuses to overwrite changes made by another app. Roblox may ignore unsupported flags.
 
@@ -153,6 +153,15 @@ requests. API calls may incur charges.
 Nova sends clues, selected images and game feedback to the chosen provider
 only when you request a guess or start a game. It does not capture the screen
 or control Roblox. The built-in games check secret answers locally.
+
+## Skies, FPS mode, crosshair and mod links
+
+These are in Roblox Mods.
+
+- **Sky changer** has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. A game with its own sky keeps its own.
+- **FPS mode** makes plastic, studs and water flat, and asks Roblox for the lowest texture quality and graphics level, no grass and less detail far away. It only uses settings on Roblox's public list, and only in the copy. Roblox decides which ones it follows.
+- **Crosshair** draws one of 16 shapes on the middle of the game, in a window that clicks go through. It doesn't aim, click or read the game.
+- **Get mods** installs a Roblox mod from a [GameBanana](https://gamebanana.com/games/2879) link. Nova checks that the mod is for Roblox and that the site's virus scan marked it clean, unpacks it with macOS's own tools, and keeps only pictures and sounds that Roblox already has a place for. From a big collection it downloads only the look you pick. The mods belong to their makers and aren't part of Nova.
 
 ## Shader and font galleries
 

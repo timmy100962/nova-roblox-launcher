@@ -266,3 +266,176 @@ art.loadingImage = gradient
 let image = try RobloxLoadingArt.render(art)
 require(RobloxModBuilder.pngIsValid(image), "Rendered image loading artwork")
 print("Passed loading artwork checks.")
+
+// Mod links and pages.
+for (text, id) in [("https://gamebanana.com/mods/566572", 566572), ("gamebanana.com/mods/566572?tab=files", 566572), (" https://www.gamebanana.com/mods/download/12#x ", 12)] as [(String, Int)] {
+    require(GameBanana.modID(text) == id, "Reads \(text)")
+}
+for text in ["", "566572", "https://gamebanana.com/games/2879", "https://gamebanana.com.evil.com/mods/1", "https://evil.com/gamebanana.com/mods/1", "file:///mods/1", "https://gamebanana.com/mods/-4"] {
+    require(GameBanana.modID(text) == nil, "Refuses \(text)")
+}
+func modPage(_ change: (inout [String: Any]) -> Void = { _ in }) throws -> ModPage {
+    var json: [String: Any] = ["_sName": "Sky", "_aGame": ["_idRow": 2879], "_aSubmitter": ["_sName": "Ann"],
+                               "_aFiles": [["_idRow": 5, "_sFile": "a.zip", "_nFilesize": 10, "_sMd5Checksum": "x", "_sAvResult": "clean", "_sAnalysisResult": "ok"]]]
+    change(&json); return try GameBanana.page(JSONSerialization.data(withJSONObject: json), id: 9)
+}
+func fails(_ message: String, _ job: () throws -> Void) { do { try job() } catch { return }; fatalError(message) }
+require(try! modPage().files.first?.url.absoluteString == "https://gamebanana.com/dl/5", "Finds the file")
+fails("Other games are refused") { _ = try modPage { $0["_aGame"] = ["_idRow": 1] } }
+fails("Mods marked for older people are refused") { _ = try modPage { $0["_aContentRatings"] = ["st": "x"] } }
+fails("Files that aren't clean are refused") { _ = try modPage { $0["_aFiles"] = [["_idRow": 5, "_sFile": "a.zip", "_nFilesize": 10, "_sAvResult": "infected", "_sAnalysisResult": "ok"]] } }
+
+// Where a mod's files go.
+let sky = "PlatformContent/pc/textures/sky/", mouse = "content/textures/Cursors/KeyboardMouse/"
+for (path, target) in [
+    ("PlatformContent/pc/textures/sky/sky512_ft.tex", sky + "sky512_ft.tex"), ("My Sky/Modifications/platformcontent/PC/Textures/Sky/SKY512_UP.tex", sky + "sky512_up.tex"),
+    ("sky512_bk.tex", sky + "sky512_bk.tex"), ("sky/indoor512_dn.tex", sky + "indoor512_dn.tex"), ("x/sky512_lf.png", sky + "sky512_lf.tex"),
+    ("content/textures/MouseLockedCursor.png", "content/textures/MouseLockedCursor.png"), ("a/b/content/sounds/ouch.ogg", "content/sounds/ouch.ogg"),
+    ("textures/Cursors/KeyboardMouse/ArrowCursor.png", mouse + "ArrowCursor.png"), ("mine/MouseLockedCursor (3).png", "content/textures/MouseLockedCursor.png")
+] { require(ModFiles.place(path)?.paths == [target], "\(path) goes to \(target), not \(String(describing: ModFiles.place(path)))") }
+for path in ["read me.txt", "run.exe", "content/../../MacOS/RobloxPlayer", "content/textures/x.dylib", "__MACOSX/content/textures/a.png", "preview.png", "PlatformContent/pc/shaders/a.tex"] {
+    require(ModFiles.place(path) == nil, "Leaves out \(path)")
+}
+require(ModFiles.place("a/sky512_bk2.tex")?.paths == [sky + "sky512_bk.tex"] && ModFiles.place("a/sky512_bk2.tex")?.look != ModFiles.place("a/sky512_bk.tex")?.look, "A numbered set is a sky of its own")
+require(ModFiles.place("p/MouseLockedCursor (2).png")?.look != ModFiles.place("p/MouseLockedCursor (3).png")?.look, "Numbered copies are different looks")
+
+// A collection with archives inside, the way big sky packs are made.
+func paint(_ w: Int, _ h: Int, _ draw: (CGContext) -> Void) -> CGImage {
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    draw(c); return c.makeImage()!
+}
+func png(_ image: CGImage) -> Data { NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])! }
+func put(_ data: Data, _ path: String, in folder: URL) throws {
+    let file = folder.appendingPathComponent(path)
+    try fm.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try data.write(to: file)
+}
+let red = png(paint(64, 64) { $0.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); $0.fill(CGRect(x: 0, y: 0, width: 64, height: 64)) })
+let mod = root.appendingPathComponent("mod"), roblox = root.appendingPathComponent("Roblox.app"), inside = roblox.appendingPathComponent("Contents/Resources")
+for face in RobloxSky.faces { try put(red, "one/wrong name/PlatformContent/pc/textures/sky/sky512_\(face).tex", in: mod) }
+try put(red, "one/wrong name/sky512_ft.png", in: mod) // A leftover that shouldn't become a second sky.
+try put(red, "two/ArrowCursor.png", in: mod); try put(Data("MZ".utf8), "two/setup.exe", in: mod); try put(Data("not a picture".utf8), "two/MouseLockedCursor.png", in: mod)
+for (folder, name) in [("one", "Red_sky.zip"), ("two", "Old cursor.zip")] { _ = try RobloxModBuilder.run("/usr/bin/ditto", ["-c", "-k", mod.appendingPathComponent(folder).path, mod.appendingPathComponent("all/Skyboxes/" + name).path]) }
+try fm.createSymbolicLink(at: mod.appendingPathComponent("all/ArrowCursor.png"), withDestinationURL: URL(fileURLWithPath: "/etc/hosts"))
+let outer = mod.appendingPathComponent("outer.zip")
+_ = try RobloxModBuilder.run("/usr/bin/ditto", ["-c", "-k", mod.appendingPathComponent("all").path, outer.path])
+let whole = try Data(contentsOf: outer), entries = ZipEntry.read(whole[ZipEntry.list(tail: whole.suffix(4000), total: whole.count)!])
+require(entries.filter { ModFiles.isArchive($0.name) }.map(\.name).sorted() == ["Skyboxes/Old cursor.zip", "Skyboxes/Red_sky.zip"], "Lists what is inside without unpacking: \(entries.map(\.name))")
+let one = entries.first { $0.name.contains("Red") }!, taken = try one.content(whole[one.range.clamped(to: 0..<whole.count)])
+require(taken == (try! Data(contentsOf: mod.appendingPathComponent("all/Skyboxes/Red_sky.zip"))), "Takes one file out of the collection")
+fails("Cut-off downloads are noticed") { _ = try one.content(whole[one.offset..<(one.offset + 60)]) }
+require(ZipEntry.list(tail: Data(repeating: 7, count: 500), total: 500) == nil && ZipEntry.read(Data(repeating: 0x50, count: 90)).isEmpty, "Junk isn't a zip")
+let out = mod.appendingPathComponent("out")
+try ModFiles.unpack(outer, to: out)
+let looks = try ModFiles.looks(in: out, title: "Pack")
+require(looks.map(\.name) == ["Old cursor", "Red sky"], "Each archive is one look, named after it: \(looks.map(\.name))")
+require(looks[0].files.map(\.path).sorted() == [mouse + "ArrowCursor.png", "content/textures/ArrowCursor.png", "content/textures/MouseLockedCursor.png"].sorted(), "Old cursors reach the newer folder: \(looks[0].files.map(\.path))")
+let mixed = mod.appendingPathComponent("mixed")
+for face in RobloxSky.faces { try put(face == "dn" ? png(paint(16, 8) { $0.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); $0.fill(CGRect(x: 0, y: 0, width: 16, height: 8)) }) : red, "sky512_\(face)2.tex", in: mixed) }
+fails("Damaged archives are refused") { try ModFiles.unpack(mod.appendingPathComponent("two/setup.exe"), to: mod.appendingPathComponent("bad")) }
+
+// A stand-in Roblox gets everything at once.
+func dds(_ kind: String, _ blocks: Int, last: [UInt8]) -> Data {
+    var d = Data("DDS ".utf8) + Data(count: 80) + Data(kind.utf8) + Data(count: 40); for i in 0..<(blocks - 1) * last.count { d.append(UInt8(truncatingIfNeeded: i * 7)) }; return d + Data(last)
+}
+let plain: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8]
+for face in RobloxSky.faces { try put(Data("sky".utf8), RobloxSky.path(face), in: inside) }
+for name in ["ArrowCursor.png", "ArrowFarCursor.png"] { try put(Data("old".utf8), "content/textures/\(name)", in: inside); try put(Data("old".utf8), mouse + name, in: inside) }
+try put(Data("old".utf8), "content/textures/MouseLockedCursor.png", in: inside)
+try put(dds("DXT1", 9, last: plain), "PlatformContent/pc/textures/studs.dds", in: inside)
+try put(dds("DXT5", 5, last: plain + plain), "PlatformContent/pc/textures/plastic/normal.dds", in: inside)
+try put(Data("not a texture".utf8), "PlatformContent/pc/textures/plastic/diffuse.dds", in: inside)
+try put(try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "nova.test", "CFBundleExecutable": "RobloxPlayer", "CFBundlePackageType": "APPL", "CFBundleVersion": "1"], format: .xml, options: 0), "Contents/Info.plist", in: roblox)
+try fm.createDirectory(at: roblox.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+try fm.copyItem(atPath: "/usr/bin/true", toPath: roblox.appendingPathComponent("Contents/MacOS/RobloxPlayer").path)
+_ = try RobloxModBuilder.run("/usr/bin/codesign", ["--force", "--sign", "-", roblox.path])
+
+let modded = root.appendingPathComponent("modded"), redSky = try ModFiles.install(looks[1], credit: "Red by Ann", directory: modded, roblox: inside)
+require(redSky.name == "Red sky" && redSky.credit == "Red by Ann" && redSky.files.count == 6, "The sky becomes a pack")
+let cursors = try ModFiles.install(looks[0], credit: nil, directory: modded, roblox: inside)
+require(!cursors.files.contains("content/textures/MouseLockedCursor.png") && cursors.files.count == 2, "A file that isn't really a picture is left out")
+fails("Mods for files Roblox doesn't have are refused") { _ = try ModFiles.install(ModLook(name: "x", files: [("content/textures/none.png", mod.appendingPathComponent("two/ArrowCursor.png"))]), credit: nil, directory: modded, roblox: inside) }
+
+func built(_ change: (inout RobloxModProfile) -> Void) throws -> URL {
+    var p = RobloxModProfile(); change(&p)
+    return RobloxModBuilder.appURL(modded, try RobloxModBuilder.build(profile: p, directory: modded, source: roblox).versionID)
+}
+func read(_ app: URL, _ path: String) -> Data { try! Data(contentsOf: app.appendingPathComponent("Contents/Resources/" + path)) }
+let hasGPU = MTLCreateSystemDefaultDevice() != nil
+if hasGPU {
+    let withPack = try built { $0.packIDs = [redSky.id, cursors.id] }
+    let face = read(withPack, RobloxSky.path("ft"))
+    require(face.count == 128 + 2048 + 512 + 128 + 32 + 8 + 8 + 8 && face.starts(with: Data("DDS ".utf8)), "A PNG sky becomes Roblox's own format with every size: \(face.count)")
+    require(face[128] == 0 && face[129] == 0xF8, "It is still red")
+    require(read(withPack, mouse + "ArrowCursor.png") == red, "The mod's cursor is in")
+    let even = try ModFiles.install(ModFiles.looks(in: mixed, title: "Mixed")[0], credit: nil, directory: modded, roblox: inside)
+    let sizes = try even.files.map { try Data(contentsOf: RobloxPacks.folder(modded, even.id).appendingPathComponent("files/" + $0)).count }
+    require(even.files.count == 6 && Set(sizes) == [face.count], "All six sides get the same size: \(sizes)")
+    let app = try built { $0.sky = "planet"; $0.packIDs = [redSky.id]; $0.fpsMode = true; $0.shiftLock = Crosshair() }
+    for face in RobloxSky.faces { require(read(app, RobloxSky.path(face)).count == 2_796_344, "\(face) is a full sky picture: \(read(app, RobloxSky.path(face)).count)") }
+    require(RobloxModBuilder.pngIsValid(read(app, "content/textures/MouseLockedCursor.png")), "Shift Lock crosshair")
+    require(read(app, "PlatformContent/pc/textures/studs.dds").suffix(72) == Data((0..<9).flatMap { _ in plain }), "Studs are one color")
+    require(read(app, "PlatformContent/pc/textures/plastic/normal.dds").count == 128 + 80, "Sizes stay the same")
+    require(read(app, "PlatformContent/pc/textures/plastic/diffuse.dds") == Data("not a texture".utf8), "Unknown files are left alone")
+    let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: app.appendingPathComponent("Contents/MacOS/ClientSettings/ClientAppSettings.json"))) as! [String: Any]
+    require(settings["DFIntDebugFRMQualityLevelOverride"] as? Int == 1 && settings["DFFlagTextureQualityOverrideEnabled"] as? Bool == true, "FPS settings are in the copy")
+    require(read(roblox, RobloxSky.path("ft")) == Data("sky".utf8) && !fm.fileExists(atPath: roblox.appendingPathComponent("Contents/MacOS/ClientSettings").path), "The installed Roblox isn't changed")
+    require(RobloxModBuilder.canMod(roblox) && !RobloxModBuilder.canMod(URL(fileURLWithPath: "/System/Applications/Calculator.app")), "Tells a signed app from one it can change")
+    require(RobloxModBuilder.isCurrent(app, source: roblox), "A new copy can be opened")
+    try put(try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "nova.test", "CFBundleExecutable": "RobloxPlayer", "CFBundlePackageType": "APPL", "CFBundleVersion": "2"], format: .xml, options: 0), "Contents/Info.plist", in: roblox)
+    require(!RobloxModBuilder.isCurrent(app, source: roblox), "After a Roblox update the old copy has to be built again")
+    fails("An unknown sky is refused") { _ = try built { $0.sky = "nope" } }
+
+    // The six sides have to meet without a line, or you'd see a box around you.
+    func pixel(_ d: Data, _ x: Int, _ y: Int, _ size: Int) -> [Double] {
+        let at = 128 + (y / 4 * (size / 4) + x / 4) * 8, a = Int(d[at]) | Int(d[at + 1]) << 8, b = Int(d[at + 2]) | Int(d[at + 3]) << 8
+        func rgb(_ c: Int) -> [Double] { [Double(c >> 11 & 31) * 255 / 31, Double(c >> 5 & 63) * 255 / 63, Double(c & 31) * 255 / 31] }
+        let mix = [0, 1, 1.0 / 3, 2.0 / 3][Int(d[at + 4 + y % 4]) >> (x % 4 * 2) & 3]
+        return zip(rgb(a), rgb(b)).map { $0 + ($1 - $0) * mix }
+    }
+    let side = 512, last = side - 1
+    for look in RobloxSky.allCases {
+        let f = try (0..<6).map { try RobloxSkyGPU.shared!.face(look, UInt32($0), size: side) }
+        func gap(_ a: (Int, (Int) -> (Int, Int)), _ b: (Int, (Int) -> (Int, Int))) -> Double {
+            (0..<side).reduce(0.0) { sum, i in
+                let p = a.1(i), q = b.1(i), x = pixel(f[a.0], p.0, p.1, side), y = pixel(f[b.0], q.0, q.1, side)
+                return sum + (abs(x[0] - y[0]) + abs(x[1] - y[1]) + abs(x[2] - y[2])) / 3
+            } / Double(side)
+        }
+        for i in 0..<4 { let g = gap((i, { (last, $0) }), ((i + 1) % 4, { (0, $0) })); require(g < 9, "\(look): side \(i) meets the next one: \(g)") }
+        let g = gap((4, { ($0, 0) }), (1, { (last - $0, 0) })), h = gap((5, { ($0, last) }), (1, { (last - $0, last) }))
+        require(g < 9 && h < 9, "\(look): top and bottom meet the sides: \(g) \(h)")
+    }
+}
+print("Passed sky, FPS mode and mod link checks.")
+
+// Roblox points with the middle of a cursor picture, so arrow tips have to be there.
+func pixelsOf(_ image: CGImage) -> [UInt8] {
+    var b = [UInt8](repeating: 0, count: 64 * 64 * 4)
+    CGContext(data: &b, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!.draw(image, in: CGRect(x: 0, y: 0, width: 64, height: 64)); return b
+}
+func cursorDots(_ data: Data) -> (first: (x: Int, y: Int), all: Int) {
+    let bytes = pixelsOf(NSBitmapImageRep(data: data)!.cgImage!)
+    let on = (0..<4096).filter { bytes[$0 * 4 + 3] > 100 }
+    return ((on[0] % 64, on[0] / 64), on.count)
+}
+if CommandLine.arguments.count > 1 {
+    for cursor in BuiltInAssets.cursors {
+        let raw = try BuiltInAssets.data(cursor.file, root: URL(fileURLWithPath: CommandLine.arguments[1])), tip = cursorDots(try RobloxModBuilder.cursorAt64(raw)).first
+        if ["dot", "ring", "star", "heart"].contains(cursor.id) { require(cursorDots(raw).first == tip, "\(cursor.name) stays in the middle") }
+        else { require(abs(tip.x - 32) <= 3 && abs(tip.y - 32) <= 2, "\(cursor.name) points with its tip: \(tip)") }
+    }
+}
+let drawn = cursorDots(try RobloxModBuilder.cursorAt64(RobloxModBuilder.cursorPNG("#FF0000"))).first
+require(abs(drawn.x - 32) <= 3 && abs(drawn.y - 32) <= 2, "The colored arrow points with its tip: \(drawn)")
+let ready = png(paint(64, 64) { $0.fill(CGRect(x: 32, y: 10, width: 14, height: 22)) })
+let unmoved = cursorDots(try RobloxModBuilder.cursorAt64(ready)).first
+require(unmoved == (32, 32), "A cursor made for Roblox isn't moved")
+for shape in CrosshairShape.allCases {
+    for (size, thickness) in [(6.0, 1.0), (26, 2), (60, 8)] {
+        let look = Crosshair(shape: shape, color: "#00FF00", size: size, thickness: thickness), image = look.image()!
+        let p = pixelsOf(image), on = (0..<4096).filter { p[$0 * 4 + 3] > 40 }, x = on.map { $0 % 64 }
+        require(on.count > 3, "\(shape) at \(size) is visible")
+        require(abs(x.min()! + x.max()! - 63) <= 1, "\(shape) at \(size) is centered: \(x.min()!)–\(x.max()!)")
+    }
+}
+print("Passed cursor and crosshair checks.")

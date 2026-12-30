@@ -44,7 +44,8 @@ extension LauncherStore {
     }
     var modBuildIssue: String? {
         let p = mods
-        guard p.hasEnabledMods else { return "Choose a mod first. You can enable the colored cursor below." }
+        guard p.hasEnabledMods else { return "Choose a mod first, like a sky below." }
+        guard RobloxModBuilder.canMod() else { return RobloxModBuilder.officialNote }
         if p.fontEnabled && (p.fontData == nil || !["ttf", "otf"].contains(p.fontExtension)) {
             return "Choose a TTF or OTF font, or turn off Replace UI fonts."
         }
@@ -58,7 +59,7 @@ extension LauncherStore {
     }
     var managedReady: Bool {
         guard let record = managedRecord, record.profile == mods, mods.hasEnabledMods else { return false }
-        return FileManager.default.fileExists(atPath: RobloxModBuilder.appURL(directory, record.versionID).path)
+        return RobloxModBuilder.isCurrent(RobloxModBuilder.appURL(directory, record.versionID))
     }
     func enableGeneratedCursor() {
         var p = mods
@@ -149,11 +150,11 @@ extension LauncherStore {
     private var moddedApp: URL? { managedReady ? managedRecord.map { RobloxModBuilder.appURL(directory, $0.versionID) } : nil }
     /// False when nothing was opened, so callers don't cover the reason with a success message.
     func openRoblox(_ link: URL) -> Bool {
-        let running = RobloxModBuilder.running.first
-        if mods.hasEnabledMods, running == nil, moddedApp == nil {
+        let running = RobloxModBuilder.running.first, modded = mods.hasEnabledMods && RobloxModBuilder.canMod() // The official Roblox opens without mods.
+        if modded, running == nil, moddedApp == nil {
             navigate(.mods); notify("Build the current Roblox mods first."); return false
         }
-        switch RobloxLinks.receiver(link: link, running: running, modded: mods.hasEnabledMods ? moddedApp ?? running : nil) {
+        switch RobloxLinks.receiver(link: link, running: running, modded: modded ? moddedApp ?? running : nil) {
         case .running(let app): open(link, with: app, newCopy: false)
         case .modded(let app): open(link, with: app, newCopy: true)
         case .busy: notify("Quit Roblox first, then open this link."); return false
@@ -192,6 +193,7 @@ private enum ModsDialog: String, Identifiable {
 struct RobloxModsView: View {
     @EnvironmentObject var store: LauncherStore
     @State private var dialog: ModsDialog?
+    @State private var deleting: RobloxPack?
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -203,6 +205,9 @@ struct RobloxModsView: View {
                             .font(store.font(14)).foregroundStyle(.white.opacity(0.74))
                         Text("Roblox warns that modified clients can lead to account action. Use Studio for supported in-game UI changes.")
                             .font(store.font(12)).foregroundStyle(Color(hex: "#FFD078"))
+                        if !RobloxModBuilder.canMod() {
+                            Text(RobloxModBuilder.officialNote).font(store.font(13,.medium)).foregroundStyle(Color(hex: "#FFD078")).fixedSize(horizontal: false,vertical: true)
+                        }
                         HStack {
                             NovaButton(title: store.modBusy ? "Building…" : "Build modded copy",icon: "shippingbox",primary: true) {
                                 if let issue = store.modBuildIssue {
@@ -215,7 +220,7 @@ struct RobloxModsView: View {
                         }
                         if !store.mods.hasEnabledMods {
                             NovaButton(title: "Enable colored cursor",icon: "cursorarrow") { store.enableGeneratedCursor() }
-                            Text("Choose a font, sound or pack, or enable the colored cursor to start.")
+                            Text("Pick a sky, a mod or FPS mode below, or enable the colored cursor to start.")
                                 .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         }
                         if let message = store.modBuildMessage {
@@ -227,6 +232,10 @@ struct RobloxModsView: View {
                             .font(store.font(12)).foregroundStyle(store.managedReady ? Color(hex: "#52E3AE") : .white.opacity(0.55))
                     }
                 }
+                GetModsPanel(downloader: store.modDownloader) { dialog = .build }
+                SkyPanel()
+                FPSPanel()
+                CrosshairPanel()
                 GameShaderPanel(controller: store.gameShaders)
                 RobloxHomePanel(controller: store.gameShaders)
                 PresetGallery()
@@ -303,14 +312,20 @@ struct RobloxModsView: View {
                 Panel {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Mod packs",systemImage: "square.stack.3d.up").font(store.font(17,.bold))
-                        Text("Import a folder with content/textures PNGs or content/sounds OGG/MP3 files. Paths must already exist in Roblox. Built-in choices take priority.")
+                        Text("Mods you got with a link are here, too. You can also import a folder that has a content or PlatformContent folder inside, like Roblox has. Built-in choices take priority.")
                             .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         NovaButton(title: "Import mod folder",icon: "folder.badge.plus") { store.importPack() }
                         ForEach(RobloxPacks.list(store.directory)) { pack in
-                            Toggle("\(pack.name) · \(pack.files.count) files",isOn: Binding(
-                                get: { store.mods.packIDs.contains(pack.id) },
-                                set: { store.togglePack(pack.id, enabled: $0) }
-                            )).tint(store.accent)
+                            HStack(spacing: 12) {
+                                Toggle(isOn: Binding(
+                                    get: { store.mods.packIDs.contains(pack.id) },
+                                    set: { store.togglePack(pack.id, enabled: $0) }
+                                )) {
+                                    Text("\(pack.name) · \(pack.files.count) files").font(store.font(13,.semibold))
+                                    if let credit = pack.credit { Text(credit).font(store.font(11)).foregroundStyle(.white.opacity(0.74)) }
+                                }.tint(store.accent)
+                                RoundIcon(icon: "trash",label: "Delete \(pack.name)") { deleting = pack }
+                            }
                         }
                     }
                 }
@@ -339,6 +354,9 @@ struct RobloxModsView: View {
                     .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
             }.padding(28)
         }
+        .confirmationDialog("Delete \(deleting?.name ?? "this mod")?",isPresented: Binding(get: { deleting != nil },set: { if !$0 { deleting = nil } }),presenting: deleting) { pack in
+            Button("Delete",role: .destructive) { store.removePack(pack.id) }
+        } message: { _ in Text("This deletes Nova's copy of the mod. You can install it again later.") }
         .alert(item: $dialog) { item in
             switch item {
             case .build:

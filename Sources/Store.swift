@@ -104,6 +104,8 @@ final class LauncherStore: ObservableObject {
 
     lazy var gameOverlay = GameOverlayController(store: self)
     lazy var gameShaders = GameShaderController(store: self)
+    lazy var crosshairs = CrosshairController(store: self)
+    lazy var modDownloader = ModDownloader(store: self)
     var gameShader: GameShaderPreferences { state.gameShader ?? GameShaderPreferences() }
     func setGameShader(_ change: (inout GameShaderPreferences) -> Void) {
         var look = gameShader; change(&look); state.gameShader = look

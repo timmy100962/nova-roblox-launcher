@@ -46,6 +46,27 @@ MainActor.assumeIsolated {
     hud.stop()
     print("Passed HUD drag checks.")
 
+    // The crosshair sits on the middle of the game's picture, below the title bar, or on the middle of the screen in fullscreen.
+    let screen = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    guard CrosshairController.middle(of: CGRect(x: 100, y: 50, width: 800, height: 632), screens: [screen], bar: 32) == CGPoint(x: 500, y: 350),
+          CrosshairController.middle(of: screen, screens: [screen], bar: 32) == CGPoint(x: 720, y: 450) else { fatalError("The crosshair isn't on the middle of the game") }
+    let before = Set(NSApp.windows.map(ObjectIdentifier.init))
+    store.setCrosshair { $0.nudge = 5 }
+    store.crosshairs.show(over: game)
+    guard let cross = NSApp.windows.first(where: { !before.contains(ObjectIdentifier($0)) }), cross.ignoresMouseEvents, cross.contentView?.layer?.contents != nil,
+          abs(cross.frame.midX - game.midX) <= 0.5, abs(cross.frame.midY - 5 - CrosshairController.middle(of: game, screens: []).y) <= 0.5 else { fatalError("The crosshair window is missing or in the wrong place") }
+    store.crosshairs.stop()
+    guard !cross.isVisible else { fatalError("The crosshair stays after turning it off") }
+
+    // FPS mode and shaders don't mix, and a downloaded sky or cursor replaces the built-in one.
+    store.state.gameShader = GameShaderPreferences(shader: .shadows); store.setFPSMode(true)
+    guard store.mods.fpsMode == true, store.gameShader.shader == .off else { fatalError("FPS mode leaves the shader on") }
+    store.setSky(.galaxy); store.setShiftLock(Crosshair())
+    store.use(RobloxPack(id: UUID().uuidString, name: "x", files: ["PlatformContent/pc/textures/sky/sky512_ft.tex"]))
+    guard store.mods.sky == nil, store.mods.shiftLock != nil, store.mods.packIDs.count == 1 else { fatalError("A downloaded sky doesn't replace the built-in one") }
+    store.state.robloxMods = nil
+    print("Passed crosshair and mod choice checks.")
+
     // The helper's talk with Claude, with Claude played by canned replies.
     func use(_ id: String, _ name: String, _ input: [String: Any] = [:]) -> [String: Any] {
         ["type": "tool_use", "id": id, "name": name, "toolset_name": "computer", "input": input]

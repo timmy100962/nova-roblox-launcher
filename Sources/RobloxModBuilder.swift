@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import ImageIO
+import Security
 import UniformTypeIdentifiers
 
 struct ManagedRobloxRecord: Codable {
@@ -22,6 +23,20 @@ enum RobloxModBuilder {
     static func appURL(_ directory: URL, _ id: UUID) -> URL {
         root(directory).appendingPathComponent(id.uuidString, isDirectory: true).appendingPathComponent("Roblox.app", isDirectory: true)
     }
+    static let officialNote = "You have the official Roblox. It is signed by Roblox, and Nova never breaks that signature, so it can't build a modded copy. Skies, FPS mode, cursors, fonts, sounds and downloaded mods need that copy. The crosshair, game shaders and the Roblox background work without it."
+    /// False for the official Roblox, because a changed copy would lose Roblox's signature.
+    static func canMod(_ app: URL = installed) -> Bool {
+        var code: SecStaticCode?, info: CFDictionary?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code, SecCodeCopySigningInformation(code, [], &info) == errSecSuccess,
+              let flags = (info as? [CFString: Any])?[kSecCodeInfoFlags] as? UInt32 else { return true } // build() says what is wrong.
+        return SecCodeSignatureFlags(rawValue: flags).contains(.adhoc)
+    }
+    /// A copy only opens next to the Roblox it was made from, and Roblox turns old versions away.
+    static func isCurrent(_ copy: URL, source: URL = installed) -> Bool {
+        func version(_ app: URL) -> String? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleVersion"] as? String }
+        guard let made = version(copy) else { return false }
+        return made == version(source) && canMod(source)
+    }
     static var running: [URL] { NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").compactMap(\.bundleURL) }
     /// Deletes earlier copies, which Nova names with a UUID. Copies that are open are left for next time.
     static func removeOldBuilds(_ directory: URL, keeping id: UUID, running: [URL]) {
@@ -35,7 +50,7 @@ enum RobloxModBuilder {
         guard let bytes = try? Data(contentsOf: recordURL(directory)) else { return nil }
         return try? JSONDecoder().decode(ManagedRobloxRecord.self, from: bytes)
     }
-    private static func run(_ executable: String, _ arguments: [String]) throws -> String {
+    static func run(_ executable: String, _ arguments: [String]) throws -> String {
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: executable); p.arguments = arguments
         p.standardOutput = pipe; p.standardError = pipe
@@ -72,7 +87,7 @@ enum RobloxModBuilder {
         guard RobloxPacks.allowed(relative) else { throw RobloxModError.message("Unsupported resource path.") }
         try data.write(to: safeFile(relative, root: resources), options: .atomic)
     }
-    private static func cursorAt64(_ data: Data) throws -> Data {
+    static func cursorAt64(_ data: Data) throws -> Data {
         guard pngIsValid(data), let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
               let ctx = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 256,
@@ -82,14 +97,34 @@ enum RobloxModBuilder {
         let scale = min(64 / CGFloat(image.width), 64 / CGFloat(image.height))
         let w = CGFloat(image.width) * scale, h = CGFloat(image.height) * scale
         ctx.interpolationQuality = .high
-        ctx.draw(image, in: CGRect(x: 0, y: 64-h, width: w, height: h))
+        ctx.draw(image, in: CGRect(x: (64 - w) / 2, y: (64 - h) / 2, width: w, height: h))
+        // Roblox points with the middle of the picture, so an arrow's tip has to go there.
+        if let tip = arrowTip(ctx) {
+            let small = 32 / max(tip.bounds.width, tip.bounds.height)
+            guard let arrow = ctx.makeImage() else { throw RobloxModError.message("Could not resize the cursor.") }
+            ctx.clear(CGRect(x: 0, y: 0, width: 64, height: 64))
+            ctx.draw(arrow, in: CGRect(x: 32 - tip.point.x * small, y: 32 - (64 - tip.point.y) * small, width: 64 * small, height: 64 * small))
+        }
         guard let result = ctx.makeImage(),
               let png = NSBitmapImageRep(cgImage: result).representation(using: .png, properties: [:]) else {
             throw RobloxModError.message("Could not encode the cursor.")
         }
         return png
     }
-    private static func cursorPNG(_ hex: String) throws -> Data {
+    /// Where a 64 pixel cursor's tip is, from the top left. Nil if the picture already points with its middle, like a crosshair or a Roblox cursor does.
+    private static func arrowTip(_ ctx: CGContext) -> (point: CGPoint, bounds: CGRect)? {
+        guard let bytes = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        func solid(_ x: Int, _ y: Int) -> Bool { bytes[y * ctx.bytesPerRow + x * 4 + 3] > 100 }
+        var spots: [(x: Int, y: Int)] = []
+        for y in 0..<64 { for x in 0..<64 where solid(x, y) { spots.append((x, y)) } }
+        guard let top = spots.first?.y, let left = spots.map(\.x).min(), let right = spots.map(\.x).max(), let bottom = spots.last?.y else { return nil }
+        if top >= 26, left >= 20 { return nil } // Made for Roblox: it starts at the middle.
+        let mirrored = spots.filter { solid(63 - $0.x, $0.y) }.count
+        if Double(mirrored) > Double(spots.count) * 0.88 { return nil } // The same on both sides: a dot, ring or star.
+        let row = spots.filter { $0.y <= top + 1 }.map(\.x)
+        return (CGPoint(x: Double(row.reduce(0, +)) / Double(row.count) + 0.5, y: Double(top)), CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1))
+    }
+    static func cursorPNG(_ hex: String) throws -> Data {
         let n = UInt32((HexColor.normalize(hex) ?? "#9B7BFF").dropFirst(), radix: 16) ?? 0
         let color = NSColor(srgbRed: CGFloat((n >> 16) & 255)/255, green: CGFloat((n >> 8) & 255)/255, blue: CGFloat(n & 255)/255, alpha: 1)
         guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 64, pixelsHigh: 64, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
@@ -114,7 +149,7 @@ enum RobloxModBuilder {
         _ = try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", source.path])
         let signature = try run("/usr/bin/codesign", ["-dv", "--verbose=2", source.path])
         guard signature.contains("Signature=adhoc") else {
-            throw RobloxModError.message("This Roblox build has a developer signature. Nova will not replace that signature.")
+            throw RobloxModError.message(officialNote)
         }
         guard profile.hasEnabledMods else {
             throw RobloxModError.message("Enable at least one Roblox mod first.")
@@ -145,6 +180,10 @@ enum RobloxModBuilder {
         if let preset = profile.texturePreset {
             try BuiltInAssets.applyTexture(preset, resources: resources, root: assetsRoot)
         }
+        if let id = profile.sky {
+            guard let sky = RobloxSky(rawValue: id) else { throw RobloxModError.message("Choose a sky again.") }
+            try sky.apply(resources: resources)
+        }
         if let style = profile.loadingStyle, style != .original {
             try replaceResource("content/textures/ui/LoadingBKG.png", data: RobloxLoadingArt.render(profile), resources: resources)
         }
@@ -157,6 +196,15 @@ enum RobloxModBuilder {
                 let file = try safeFile(name, root: resources)
                 try image.write(to: file, options: .atomic)
             }
+        }
+        if let look = profile.shiftLock {
+            guard let image = look.png else { throw RobloxModError.message("Could not draw the crosshair.") }
+            try replaceResource("content/textures/MouseLockedCursor.png", data: image, resources: resources)
+        }
+        if profile.fpsMode == true {
+            try RobloxFPS.flatten(resources)
+            let settings = try RobloxFPS.writeFlags(app)
+            _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", settings.path]) // It sits next to the program, so it needs its own signature.
         }
         if profile.soundEnabled, let sound = profile.soundData {
             let target = profile.soundTarget ?? "ouch.ogg"

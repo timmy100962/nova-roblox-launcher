@@ -64,3 +64,41 @@ enum RobloxFlags {
         try FileManager.default.removeItem(at: backupFile(directory))
     }
 }
+
+/// Lower quality for more frames. It only touches Nova's own copy of Roblox.
+enum RobloxFPS {
+    /// All of these are on Roblox's public list of settings players may change. Roblox ignores every other one.
+    static let flags: [String: Any] = [
+        "DFFlagTextureQualityOverrideEnabled": true, "DFIntTextureQualityOverride": 0,
+        "DFIntDebugFRMQualityLevelOverride": 1, "FIntDebugForceMSAASamples": 1,
+        "FIntFRMMaxGrassDistance": 0, "FIntFRMMinGrassDistance": 0,
+        "DFIntCSGLevelOfDetailSwitchingDistance": 0, "DFIntCSGLevelOfDetailSwitchingDistanceL12": 0,
+        "DFIntCSGLevelOfDetailSwitchingDistanceL23": 0, "DFIntCSGLevelOfDetailSwitchingDistanceL34": 0
+    ]
+    static let textures = ["studs.dds", "plastic/diffuse.dds", "plastic/normal.dds", "plastic/normaldetail.dds"] + (1...25).map { String(format: "water/normal_%02d.dds", $0) }
+
+    static func flatten(_ resources: URL) throws {
+        for name in textures {
+            let path = "PlatformContent/pc/textures/\(name)", file = resources.appendingPathComponent(path)
+            guard FileManager.default.fileExists(atPath: file.path) else { continue } // Roblox may drop a texture in an update.
+            if let plain = try flat(Data(contentsOf: file)) { try RobloxModBuilder.replaceResource(path, data: plain, resources: resources) }
+        }
+    }
+    /// The same picture in one color. The smallest copy inside the file is already its average, so that block is used everywhere.
+    static func flat(_ data: Data) -> Data? {
+        let data = Data(data), kind = data.count > 128 ? data[84..<88] : Data()
+        guard data.starts(with: Data("DDS ".utf8)), let block = [Data("DXT1".utf8): 8, Data("DXT5".utf8): 16][kind], (data.count - 128) % block == 0 else { return nil }
+        let average = data.suffix(block)
+        var result = Data(data.prefix(128)); result.reserveCapacity(data.count)
+        for _ in 0..<((data.count - 128) / block) { result.append(average) }
+        return result
+    }
+    static func writeFlags(_ app: URL) throws -> URL {
+        let folder = app.appendingPathComponent("Contents/MacOS/ClientSettings", isDirectory: true), file = folder.appendingPathComponent("ClientAppSettings.json")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var all = (try? JSONSerialization.jsonObject(with: Data(contentsOf: file))) as? [String: Any] ?? [:]
+        all.merge(flags) { _, new in new }
+        try JSONSerialization.data(withJSONObject: all, options: [.sortedKeys]).write(to: file, options: .atomic)
+        return file
+    }
+}

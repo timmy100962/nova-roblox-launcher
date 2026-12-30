@@ -56,7 +56,21 @@ enum BuiltInAssets {
         NovaPreset(id: "amberArrow", name: "Amber Arrow", detail: "Gold pointer", file: "Cursors/AmberArrow.png", icon: "cursorarrow"),
         NovaPreset(id: "violetPixel", name: "Violet Pixel", detail: "Pixel pointer", file: "Cursors/VioletPixel.png", icon: "scope"),
         NovaPreset(id: "mintPixel", name: "Mint Pixel", detail: "Pixel pointer", file: "Cursors/MintPixel.png", icon: "scope"),
-        NovaPreset(id: "amberPixel", name: "Amber Pixel", detail: "Pixel pointer", file: "Cursors/AmberPixel.png", icon: "scope")
+        NovaPreset(id: "amberPixel", name: "Amber Pixel", detail: "Pixel pointer", file: "Cursors/AmberPixel.png", icon: "scope"),
+        NovaPreset(id: "whiteArrow", name: "White Arrow", detail: "Clean white pointer", file: "Cursors/WhiteArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "blackArrow", name: "Black Arrow", detail: "Dark pointer, white edge", file: "Cursors/BlackArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "redArrow", name: "Red Arrow", detail: "Red pointer", file: "Cursors/RedArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "blueArrow", name: "Blue Arrow", detail: "Blue pointer", file: "Cursors/BlueArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "pinkArrow", name: "Pink Arrow", detail: "Pink pointer", file: "Cursors/PinkArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "rainbowArrow", name: "Rainbow Arrow", detail: "All the colors", file: "Cursors/RainbowArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "galaxyArrow", name: "Galaxy Arrow", detail: "Purple with little stars", file: "Cursors/GalaxyArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "neonArrow", name: "Neon Arrow", detail: "Sharp cyan pointer", file: "Cursors/NeonArrow.png", icon: "cursorarrow"),
+        NovaPreset(id: "hand", name: "Hand", detail: "Pointing finger", file: "Cursors/Hand.png", icon: "cursorarrow"),
+        NovaPreset(id: "sword", name: "Sword", detail: "The tip does the pointing", file: "Cursors/Sword.png", icon: "cursorarrow"),
+        NovaPreset(id: "dot", name: "Dot", detail: "Small white dot", file: "Cursors/Dot.png", icon: "cursorarrow"),
+        NovaPreset(id: "ring", name: "Ring", detail: "Circle with a dot", file: "Cursors/Ring.png", icon: "cursorarrow"),
+        NovaPreset(id: "star", name: "Star", detail: "Gold star", file: "Cursors/Star.png", icon: "cursorarrow"),
+        NovaPreset(id: "heart", name: "Heart", detail: "Pink heart", file: "Cursors/Heart.png", icon: "cursorarrow")
     ]
     static let sounds = [
         NovaPreset(id: "brick", name: "Brick Clatter", detail: "Original plastic brick impacts · death target", file: "Sounds/BrickClatter.ogg", icon: "square.stack.3d.up"),
