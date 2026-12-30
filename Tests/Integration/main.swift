@@ -473,9 +473,11 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
         return c.makeImage()!
     }
     func color(_ image: CGImage?, _ x: Int, _ y: Int) -> [Int] { let c = NSBitmapImageRep(cgImage: image!).colorAt(x: x, y: y)!; return [c.redComponent, c.greenComponent, c.blueComponent].map { Int($0 * 255 + 0.5) } }
-    let painter = SkyPainter(faces: red), before = game(), after = gpu.image(before, look: .init(), sky: painter)
-    for spot in [(40, 30), (600, 20), (450, 90)] { let c = color(after, spot.0, spot.1); require(c[0] > 240 && c[1] < 15 && c[2] < 15, "The sky is swapped at \(spot): \(c)") }
-    for spot in [(320, 45), (270, 45), (100, 300), (500, 250), (55, 190)] { require(zip(color(after, spot.0, spot.1), color(before, spot.0, spot.1)).allSatisfy { abs($0 - $1) < 4 }, "Buttons, towers and the ground stay at \(spot)") }
+    // Without a sky it knows, Nova paints nothing, however blue it is. In RIVALS that covered floors and lights.
+    for (name, image) in [("blue sky", game()), ("blue wall", game(wall: true))] + [0.3, 0.5, 0.64, 0.8].map({ ("gray \($0)", game(gray: $0)) }) {
+        let painter = SkyPainter(faces: red), done = gpu.image(image, look: .init(), sky: painter)
+        for spot in [(40, 30), (600, 20), (450, 90), (330, 120), (320, 45), (100, 300), (500, 250)] { require(zip(color(done, spot.0, spot.1), color(image, spot.0, spot.1)).allSatisfy { abs($0 - $1) < 4 }, "A \(name) that Nova doesn't know stays at \(spot)") }
+    }
     // The same picture after the camera turned right. A real turn also bends the picture a little, and a step sideways doesn't.
     func turned(_ image: CGImage, by angle: Double) -> CGImage {
         func canvas() -> CGContext { CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)! }
@@ -489,21 +491,6 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
         } }
         return b.makeImage()!
     }
-    for angle in [0.03, 0.06] {
-        let follower = SkyPainter(faces: red); _ = gpu.image(before, look: .init(), sky: follower); _ = gpu.image(turned(before, by: angle), look: .init(), sky: follower)
-        let turn = follower.finder.camera.yaw
-        require(abs(turn - angle) < angle * 0.12, "The sky turns with the game: \(turn) for \(angle)")
-    }
-    let shaded = color(gpu.image(before, look: .init(shader: .shadows), sky: SkyPainter(faces: red)), 450, 90)
-    require(shaded[0] > 120 && shaded[2] < 40, "A shader goes over the new sky: \(shaded)")
-    // Many games have plain gray walls and floors. None of that is sky.
-    for gray in [0.3, 0.5, 0.64, 0.8] {
-        let plain = game(gray: gray), done = gpu.image(plain, look: .init(), sky: SkyPainter(faces: red))
-        for spot in [(40, 30), (600, 20), (450, 90), (330, 120), (100, 300)] { require(zip(color(done, spot.0, spot.1), color(plain, spot.0, spot.1)).allSatisfy { abs($0 - $1) < 4 }, "Gray \(gray) stays gray at \(spot)") }
-    }
-    let wall = game(wall: true)
-    require(zip(color(gpu.image(wall, look: .init(), sky: SkyPainter(faces: red)), 450, 90), color(wall, 450, 90)).allSatisfy { abs($0 - $1) < 4 }, "A flat blue wall is not a sky")
-
     // A game that downloads its own sky: Nova finds the six pictures between others, lines them up, and swaps the clouds too, but not a gray floor.
     func cloudy(_ d: SIMD3<Double>) -> SIMD3<Double> {
         let n = simd_normalize(d), v = sin(n.x * 5 + 1.3 * sin(n.z * 4 + 1)) + sin(n.y * 6 - 1.7 * cos(n.x * 3)) + sin(n.z * 5.5 + 2 * n.y), t = min(1, max(0, v * 1.6))
@@ -547,6 +534,15 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
         if floor { if zip(a, b).contains(where: { abs($0 - $1) > 6 }) { grays += 1 } } else if y < 250 && (x < 512 || y < 50) { seen += 1; if changed { swaps += 1 } }
     } }
     require(swaps * 100 > seen * 95, "The whole sky is swapped, clouds too: \(swaps) of \(seen)"); require(grays == 0, "The gray floor and wall stay: \(grays) spots changed")
+    for angle in [0.03, 0.06] {
+        let follower = SkyPainter(faces: red); follower.finder.known = skies.all; follower.finder.waits = true
+        _ = gpu.image(scene, look: .init(), sky: follower); let start = follower.finder.camera.yaw; _ = gpu.image(turned(scene, by: angle), look: .init(), sky: follower)
+        let turn = remainder(follower.finder.camera.yaw - start, 2 * .pi)
+        require(follower.finder.match != nil && abs(turn - angle) < angle * 0.12, "The sky turns with the game: \(turn) for \(angle)")
+    }
+    let shading = SkyPainter(faces: red); shading.finder.known = skies.all; shading.finder.waits = true
+    let shaded = color(gpu.image(scene, look: .init(shader: .shadows), sky: shading), 300, 60)
+    require(shaded[0] > 120 && shaded[2] < 40, "A shader goes over the new sky: \(shaded)")
 }
 print("Passed live sky checks.")
 

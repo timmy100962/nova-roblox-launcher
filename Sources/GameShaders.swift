@@ -16,7 +16,7 @@ final class GameShaderGPU: @unchecked Sendable {
         var cards = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     }
     /// The camera's turn as cosines and sines, the slopes at the picture's edges with the share of the squares it covers, and how small a copy of the sky to use.
-    private struct Air { var turn, size, gain, bias: SIMD4<Float>, level: Float, top: Float, oldLevel: Float, known: Float }
+    private struct Air { var turn, size, gain, bias: SIMD4<Float>, level: Float, top: Float, oldLevel: Float }
     /// The home page's flat color, and the colors of the see-through cards on it.
     struct Page: Equatable { var color: SIMD3<Float>, cards: [SIMD3<Float>] = [] }
     private static let source = """
@@ -201,9 +201,9 @@ final class GameShaderGPU: @unchecked Sendable {
         // Never brighter than the window's own transparency, so its rounded corners stay clear.
         return float4(clamp(mix(c, o, amount), 0.0, source.a), source.a);
     }
-    struct Air { float4 turn; float4 size; float4 gain; float4 bias; float level; float top; float oldLevel; float known; };
-    // Puts another sky where the game's sky is. `near` holds the sky's own color around every spot, and `inside` which squares are all sky.
-    // When the game's own sky is known, `before` has its six pictures, so every pixel is compared with exactly what it should be.
+    struct Air { float4 turn; float4 size; float4 gain; float4 bias; float level; float top; float oldLevel; };
+    // Puts another sky where the game's sky is. `near` holds how much sky is around every spot, and `inside` which squares are all sky.
+    // `before` has the old sky's six pictures, so every pixel is compared with exactly what it should be.
     fragment float4 skyFragment(Vertex v [[stage_in]], texture2d<float> game [[texture(0)]], texture2d<float> near [[texture(1)]], texture2d<float> inside [[texture(2)]],
                                 texture2d_array<float> faces [[texture(3)]], texture2d_array<float> before [[texture(4)]], constant Air &a [[buffer(0)]]) {
         float4 source = game.sample(smooth, v.uv);
@@ -217,8 +217,7 @@ final class GameShaderGPU: @unchecked Sendable {
         if (s.y >= s.x && s.y >= s.z) { face = d.y > 0 ? 4 : 5; p = float2(-d.z, d.y > 0 ? -d.x : d.x) / s.y; }
         else if (s.x >= s.z) { face = d.x > 0 ? 1 : 3; p = float2(d.x > 0 ? d.z : -d.z, -d.y) / s.x; }
         else { face = d.z < 0 ? 0 : 2; p = float2(d.z < 0 ? d.x : -d.x, -d.y) / s.z; }
-        float3 c = source.rgb, old = around.rgb / around.a;
-        if (a.known > 0.5) old = saturate(before.sample(wide, p * 0.5 + 0.5, face, level(a.oldLevel)).rgb * a.gain.rgb + a.bias.rgb);
+        float3 c = source.rgb, old = saturate(before.sample(wide, p * 0.5 + 0.5, face, level(a.oldLevel)).rgb * a.gain.rgb + a.bias.rgb);
         float apart = most(abs(c - old));
         float edge = saturate((0.17 - apart) / 0.13) * smoothstep(0.02, 0.10, around.a);
         float amount = max(edge, saturate((0.40 - apart) / 0.16) * smoothstep(0.5, 0.95, inside.sample(smooth, square).r));
@@ -281,13 +280,13 @@ final class GameShaderGPU: @unchecked Sendable {
     func encode(_ source: MTLTexture, to target: MTLTexture, look: GameShaderPreferences, scale: CGFloat, watch: Watch? = nil,
                 home: (page: Page, art: MTLTexture)? = nil, sky: SkyPainter? = nil, in commands: MTLCommandBuffer) {
         var game = source
-        if let sky, let near = sky.near, let inside = sky.inside, let canvas = look.shader == .off ? target : sky.canvas(like: game) {
-            let match = sky.finder.match, camera = sky.finder.camera, top = match == nil ? 0 : Float(sky.top), slope = Float(match?.slope ?? SkyCamera.slope) / (1 - top)
-            let width = Float(game.width), height = Float(game.height), square = Float(SkyFinder.cell * max(1, Int(scale))), before = match?.sky.faces ?? sky.faces
+        if let sky, let match = sky.finder.match, let before = match.sky.faces, let near = sky.near, let inside = sky.inside, let canvas = look.shader == .off ? target : sky.canvas(like: game) {
+            let camera = sky.finder.camera, top = Float(sky.top), slope = Float(match.slope) / (1 - top)
+            let width = Float(game.width), height = Float(game.height), square = Float(SkyFinder.cell * max(1, Int(scale)))
             func level(_ t: MTLTexture) -> Float { max(0, log2(Float(t.width) * slope / height)) }
             let air = Air(turn: SIMD4(Float(cos(camera.yaw)), Float(sin(camera.yaw)), Float(cos(camera.pitch)), Float(sin(camera.pitch))),
                           size: SIMD4(slope * width / height, slope, width / square / Float(sky.finder.wide), height / square / Float(sky.finder.high)),
-                          gain: match?.gain ?? .zero, bias: (match?.bias ?? .zero) / 255, level: level(sky.faces), top: top, oldLevel: level(before), known: match == nil ? 0 : 1)
+                          gain: match.gain, bias: match.bias / 255, level: level(sky.faces), top: top, oldLevel: level(before))
             draw(self.sky, [game, near, inside, sky.faces, before], air, to: [canvas], in: commands)
             if look.shader == .off { return }
             game = canvas
@@ -445,7 +444,7 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
                 CVPixelBufferLockBaseAddress(buffer, .readOnly)
                 if let bytes = CVPixelBufferGetBaseAddress(buffer) { found = sky.look(bytes, width: w, height: h, row: CVPixelBufferGetBytesPerRow(buffer), scale: scale, device: gpu.device) }
                 CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-                lock.withLock { drawn = found || sky.finder.matched }
+                lock.withLock { drawn = sky.finder.matched }
             }
             gpu.encode(game, to: drawable.texture, look: look, scale: scale, watch: watch, sky: found ? sky : nil, in: commands)
         }

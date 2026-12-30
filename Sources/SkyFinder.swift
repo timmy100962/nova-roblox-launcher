@@ -26,12 +26,12 @@ final class Grid<T> {
     deinit { at.deallocate() }
 }
 
-/// Finds the sky in pictures of a game, and follows how the camera turns. A sky it knows is found whole, and otherwise only what's blue.
+/// Finds the sky in pictures of a game, and follows how the camera turns. Only a sky it knows counts: going by color alone, walls and lights were painted too.
 final class SkyFinder {
     /// The picture is judged in squares this many points wide.
     static let cell = 6
     private(set) var camera = SkyCamera(), wide = 0, high = 0
-    private var mean = Grid(0, SIMD4<Int16>()), range = Grid(0, UInt8(0)), marks = Grid(0, UInt8(0)), around = Grid(0, SIMD4<UInt16>()), across = Grid(0, SIMD4<Int32>()), stack = Grid(0, Int32(0))
+    private var mean = Grid(0, SIMD4<Int16>()), range = Grid(0, UInt8(0)), marks = Grid(0, UInt8(0)), around = Grid(0, SIMD4<UInt16>()), across = Grid(0, SIMD4<Int32>())
     /// The skies the open game may be using, and the one that is in the picture now.
     var known: [GameSky] = []
     private(set) var match: SkyMatch?
@@ -41,21 +41,21 @@ final class SkyFinder {
     private var searched = 0, tries = 0, lost: SkyMatch?, asked = SkyCamera(), joined = Date()
     /// Whether a known sky was in the picture since the game was joined.
     private(set) var matched = false
-    private var palette: (SIMD4<Int16>, SIMD4<Int16>)?, seen = false, followed = false, turn = (yaw: 0.0, pitch: 0.0)
+    private var followed = false, turn = (yaw: 0.0, pitch: 0.0)
     // Brightness at half and at an eighth of a point, for the last picture and this one.
     private var fineWide = 0, fineHigh = 0, fine = Grid(0, UInt16(0)), rough = Grid(0, UInt16(0)), lastFine = Grid(0, UInt16(0)), lastRough = Grid(0, UInt16(0))
     /// Which squares are sky (255), and the sky's color around each square with how much of it is sky, as red, green, blue and share.
     var inside: UnsafePointer<UInt8> { UnsafePointer(marks.at) }
     var near: UnsafePointer<SIMD4<UInt16>> { UnsafePointer(around.at) }
 
-    func forget() { palette = nil; seen = false; followed = false; match = nil; lost = nil; matched = false; searched = 0; tries = 0; joined = Date() }
+    func forget() { followed = false; match = nil; lost = nil; matched = false; searched = 0; tries = 0; joined = Date() }
 
     /// True when there is sky to draw on. The bytes are BGRA. `top` is how much of the picture the window's title takes.
     func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int, top: Double = 0) -> Bool {
         measure(bytes, width, height, row, Self.cell * scale)
         if !known.isEmpty {
             shrink(bytes, width, height, row, scale)
-            if followed { follow(nil) }
+            if followed { follow() }
             swap(&fine, &lastFine); swap(&rough, &lastRough); followed = true
             let squares = SkyMatcher.Squares(mean: mean.at, range: range.at, wide: wide, high: high, top: Float(top))
             if var last = match { last.camera = camera; match = matcher.follow(squares, last, marks: marks.at); lost = last }
@@ -77,19 +77,8 @@ final class SkyFinder {
             }
             if let match { camera = match.camera; matched = true; searched = 0; tries = 0; surround(); return true }
             marks.clear(); around.clear()
-            if matched { return false }
         }
-        // Until a known sky shows up, blue ones are found the old way.
-        let low = find()
-        if known.isEmpty {
-            shrink(bytes, width, height, row, scale)
-            if followed { follow(low) }
-            followed = true
-            swap(&fine, &lastFine); swap(&rough, &lastRough)
-        }
-        guard let low else { return false }
-        if !seen { seen = true; camera.pitch = low }
-        return true
+        return false
     }
 
     // MARK: Finding the sky
@@ -98,7 +87,7 @@ final class SkyFinder {
         let w = width / step, h = height / step
         if w != wide || h != high {
             wide = w; high = h; followed = false
-            mean = Grid(w * h, .zero); range = Grid(w * h, 0); marks = Grid(w * h, 0); around = Grid(w * h, .zero); across = Grid(w * h, .zero); stack = Grid(w * h, 0)
+            mean = Grid(w * h, .zero); range = Grid(w * h, 0); marks = Grid(w * h, 0); around = Grid(w * h, .zero); across = Grid(w * h, .zero)
         }
         // Four lines of every square, sixteen bytes at a time.
         let gap = max(1, step / 4), first = (step - gap * 3) / 2, loads = (step * 4 + 15) / 16, last = step * 4 - 16, share = UInt32(65536 / (loads * 16))
@@ -120,67 +109,6 @@ final class SkyFinder {
                 range[y * w + x] = max(most.x, most.y, most.z)
             }
         }
-    }
-    @inline(__always) private func apart(_ a: SIMD4<Int16>, _ b: SIMD4<Int16>) -> Int16 { let d = simd_abs(a &- b); return max(d.x, d.y, d.z) }
-    @inline(__always) private func blue(_ c: SIMD4<Int16>) -> Bool { c.x >= c.z + 12 && c.x >= c.y - 4 && c.x > 110 }
-    /// Marks the sky, and returns how far up the camera must look for the lowest of it to be the horizon.
-    private func find() -> Double? {
-        let w = wide, h = high, mean = mean.at, range = range.at, inside = marks.at, stack = stack.at
-        marks.clear()
-        var waiting = 0, start: Int?
-        // It starts near the top, where much of a row is calm and blue.
-        for y in 0..<h * 6 / 10 {
-            if let start, y >= start + h / 5 { break }
-            var calm = 0
-            for i in y * w..<(y + 1) * w where range[i] < 16 && blue(mean[i]) { stack[waiting + calm] = Int32(i); calm += 1 }
-            guard calm * 100 > w * 6 else { continue }
-            start = start ?? y
-            var usual = SIMD4<Int16>(0, 0, 0, 255)
-            withUnsafeTemporaryAllocation(of: UInt16.self, capacity: 256) { tally in
-                for k in 0..<3 {
-                    tally.update(repeating: 0)
-                    for n in 0..<calm { tally[Int(mean[Int(stack[waiting + n])][k]) & 255] += 1 }
-                    var sum = 0, v = 0
-                    while v < 255 { sum += Int(tally[v]); if sum * 2 > calm { break }; v += 1 }
-                    usual[k] = Int16(v)
-                }
-            }
-            var kept = waiting
-            for n in 0..<calm { let i = Int(stack[waiting + n]); if apart(mean[i], usual) < 34 { inside[i] = 255; stack[kept] = Int32(i); kept += 1 } }
-            waiting = kept
-        }
-        // It goes on as long as the color changes slowly, which clouds do and buildings don't.
-        while waiting > 0 {
-            waiting -= 1
-            let i = Int(stack[waiting]), x = i % w, c = mean[i]
-            @inline(__always) func reach(_ n: Int) {
-                guard inside[n] == 0, range[n] < 26 else { return }
-                let m = mean[n]
-                if apart(m, c) < 10 && m.x >= m.z - 6 && m.x >= m.y - 12 && m.x > 90 { inside[n] = 255; stack[waiting] = Int32(n); waiting += 1 }
-            }
-            if x > 0 { reach(i - 1) }; if x < w - 1 { reach(i + 1) }; if i >= w { reach(i - w) }; if i < w * (h - 1) { reach(i + w) }
-        }
-        // A real sky gets lighter towards the ground. A blue wall or a menu has one color.
-        var rows: [(y: Int, count: Int32, sum: SIMD4<Int32>)] = [], total = 0
-        for y in 0..<h {
-            var count: Int32 = 0, sum = SIMD4<Int32>()
-            for i in y * w..<(y + 1) * w where inside[i] != 0 { count += 1; sum &+= SIMD4<Int32>(truncatingIfNeeded: mean[i]) }
-            if count > 0 { rows.append((y, count, sum)); total += Int(count) }
-        }
-        func color(_ part: ArraySlice<(y: Int, count: Int32, sum: SIMD4<Int32>)>) -> SIMD4<Int16> {
-            var sum = SIMD4<Int32>(), count: Int32 = 0
-            for r in part { sum &+= r.sum; count += r.count }
-            return SIMD4<Int16>(truncatingIfNeeded: sum / max(1, count))
-        }
-        guard total * 200 > w * h, let last = rows.last(where: { Int($0.count) * 50 > w }) else { marks.clear(); return nil }
-        let top = color(rows.prefix(max(1, rows.count / 4))), bottom = color(rows.suffix(max(1, rows.count / 4)))
-        if (bottom &- top).wrappedSum() > 24 { palette = (top, bottom) }
-        else {
-            // Looking straight up there is little change, so then it has to be a sky Nova already knows.
-            guard let palette, (0...4).contains(where: { t in apart(top, palette.0 &+ (palette.1 &- palette.0) &* Int16(t) / 4) < 26 }) else { marks.clear(); return nil }
-        }
-        surround()
-        return -atan((1 - 2 * Double(last.y + 1) / Double(h)) * SkyCamera.slope)
     }
     /// The average sky color in the 7 by 7 squares around each one.
     private func surround() {
@@ -315,7 +243,7 @@ final class SkyFinder {
         guard let best, best.fits > all * 0.4, abs(best.yaw) < 0.4, abs(best.pitch) < 0.4 else { return nil }
         return (best.yaw, best.pitch)
     }
-    private func follow(_ low: Double?) {
+    private func follow() {
         let w = fineWide, h = fineHigh, b = Self.block, rw = w / 4, rh = h / 4, slope = 2 * (match?.slope ?? self.lost?.slope ?? SkyCamera.slope) / Double(h)
         let fine = fine.at, rough = rough.at, lastFine = lastFine.at, lastRough = lastRough.at
         var moves: [Move] = [], total = 0.0, kept = 0.0
@@ -354,8 +282,6 @@ final class SkyFinder {
         guard moves.count >= 3, left > total * 0.3 else { return lost() }
         guard let (yaw, pitch) = turned(moves) else { return lost() }
         camera.yaw += yaw; camera.pitch += pitch; turn = (yaw, pitch)
-        // The horizon can't be above the lowest sky, so small mistakes don't add up. Buildings can hide it, so it's pulled down only slowly, and only while things move.
-        if let low, hypot(yaw, pitch) > 0.0008 { camera.pitch += (low - camera.pitch) * (low > camera.pitch ? 0.05 : 0.004) }
         camera.pitch = min(1.5, max(-1.5, camera.pitch)); camera.yaw.formTruncatingRemainder(dividingBy: 2 * .pi)
     }
 }
