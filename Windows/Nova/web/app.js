@@ -72,7 +72,7 @@ const pages={
         const hero=el('section',{className:'hero'},el('small',{},g?.played?'Play again':'Ready to play?'),el('h1',{},g?g.name:'Add your first game'),
           row(g?button('Play',()=>play(g),'primary'):button('Open Library',()=>go('library'),'primary'),last&&button('Rejoin last server',()=>join(last))),
           !roblox&&row(text("Roblox isn't installed on this PC yet."),button('Get Roblox',()=>act('open',{what:'roblox'}))));
-        if(g){const put=()=>{const url=icons.get(g.place);if(url)hero.append(el('img',{src:url,alt:''}));};icons.has(g.place)?put():loadIcon(g.place).then(put);}
+        if(g){const put=()=>{const url=icons.get(g.place);if(url)hero.append(el('img',{src:url,alt:'',onerror(){this.remove();}}));};icons.has(g.place)?put():loadIcon(g.place).then(put);}
         return hero;}),
       el('h2',{},'Favorites'),
       live(s=>s.games.filter(g=>g.favorite),games=>games.length?el('div',{className:'cards'},games.map(g=>gameCard(g))):text('Press the star on a game in Library to see it here.')),

@@ -9,18 +9,20 @@ namespace Nova.AppTests;
 static class Program {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, nint extra);
-    static readonly List<string> Log = []; static int failed; static string shots = "";
-    static void Check(bool ok, string name) { Log.Add((ok ? "ok      " : "FAILED  ") + name); if (!ok) failed++; File.WriteAllLines(Path.Combine(shots, "results.txt"), Log); }
+    static readonly List<string> Log = []; static readonly Stopwatch Clock = Stopwatch.StartNew(); static int failed; static string shots = "";
+    static void Check(bool ok, string name) { Log.Add($"{(ok ? "ok      " : "FAILED  ")}{name} [{Clock.Elapsed.TotalSeconds:F0} s]"); if (!ok) failed++; File.WriteAllLines(Path.Combine(shots, "results.txt"), Log); }
 
     [STAThread] static int Main(string[] args) {
         ApplicationConfiguration.Initialize();
         if (args is ["roblox", var folder]) { Application.Run(new PretendRoblox(folder)); return 0; }
         shots = Path.GetFullPath(args[0]); Directory.CreateDirectory(shots);
         try { using (var gpu = new Gpu(true)) ShaderTests.Run(gpu, Check, shots); } catch (Exception e) { Check(false, "shaders: " + e); }
+        // A box that waits for a click would stop everything, so the rest has two and a half minutes.
+        using var limit = new System.Threading.Timer(_ => { Check(false, "took too long after the line above"); Shot("stuck"); Environment.Exit(1); }, null, 150_000, Timeout.Infinite);
         var data = Directory.CreateTempSubdirectory("nova-app-test-").FullName; var logs = Directory.CreateDirectory(Path.Combine(data, "logs")).FullName;
         Stage(logs, "UGCGame");
         var window = new MainWindow(Path.Combine(data, "nova"), logs); window.Shaders.Software = true;
-        window.Shown += async (_, _) => { try { await App(window, data, logs); } catch (Exception e) { Check(false, "app: " + e); } window.Close(); };
+        window.Shown += async (_, _) => { try { await Pages(window, data); } catch (Exception e) { Check(false, "pages: " + e); } try { await Game(window, data, logs); } catch (Exception e) { Check(false, "game: " + e); } window.Close(); };
         Application.Run(window);
         Log.Add(failed == 0 ? $"Passed {Log.Count} Windows checks." : $"{failed} of {Log.Count} checks failed."); File.WriteAllLines(Path.Combine(shots, "results.txt"), Log);
         return failed == 0 ? 0 : 1;
@@ -33,14 +35,20 @@ static class Program {
     static (double R, double G, double B) Average(Bitmap b, Rectangle area) {
         double r = 0, g = 0, l = 0; var n = 0; for (var y = area.Top; y < area.Bottom; y += 4) for (var x = area.Left; x < area.Right; x += 4) { var c = b.GetPixel(x, y); r += c.R; g += c.G; l += c.B; n++; } return (r / n, g / n, l / n);
     }
-    static async Task App(MainWindow nova, string data, string logs) {
+    static async Task Pages(MainWindow nova, string data) {
         // The pages, in the real web view.
         CoreFrame? chat = null; await Until(() => nova.View.CoreWebView2 != null); var web = nova.View.CoreWebView2!;
         web.FrameCreated += (_, e) => chat = new(e.Frame);
-        async Task<string> Js(string code) => JsonNode.Parse(await web.ExecuteScriptAsync(code))?.ToString() ?? "";
+        // Answers questions such as "Sign out?" by itself. The setting starts with the next page.
+        var asked = 0; web.Settings.AreDefaultScriptDialogsEnabled = false; web.ScriptDialogOpening += (_, e) => { asked++; e.Accept(); }; web.Reload();
+        async Task<string> Js(string code) => JsonNode.Parse(await web.ExecuteScriptAsync(code).WaitAsync(TimeSpan.FromSeconds(10)))?.ToString() ?? "";
         async Task<bool> Page(string code, int seconds = 15) { for (var end = DateTime.UtcNow.AddSeconds(seconds); DateTime.UtcNow < end; await Task.Delay(100)) if (await Js(code) == "true") return true; return false; }
         async Task Picture(string name) { await Task.Delay(500); using var file = File.Create(Path.Combine(shots, name + ".png")); await web.CapturePreviewAsync(Microsoft.Web.WebView2.Core.CoreWebView2CapturePreviewImageFormat.Png, file); }
         Check(await Page("document.querySelectorAll('.card').length===3"), "the home page shows the starter games"); await Picture("page-home");
+        // Roblox's picture server may not answer GitHub's PCs, so the page is only checked when it does.
+        var link = (await Web.Images(["920587237"], false)).GetValueOrDefault("920587237"); var reply = "no link";
+        if (link != null) try { using var client = new HttpClient(); reply = ((int)(await client.GetAsync(link)).StatusCode).ToString(); } catch (HttpRequestException e) { reply = e.Message; }
+        var pictures = await Js("JSON.stringify([...document.images].map(i=>new URL(i.src).host+' '+i.naturalWidth))"); Check(reply != "200" || pictures.Contains("rbxcdn.com 256"), $"game pictures show: {pictures}, picture server: {reply}");
         foreach (var page in new[] { "library", "servers", "shaders", "circle", "daily", "hud", "appearance", "guide" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
         await Js("go('chat')");
         Check(await Until(() => chat != null), "the chat page opens");
@@ -53,15 +61,15 @@ static class Program {
         Check(await chat.Js("window.r") == "blocked", "the chat page can't reach other websites");
         await chat.Js("window.r='';api('/api/auth/start',{name:'!'},false).then(()=>r='ok',e=>r=e.message)"); await Task.Delay(4000);
         Check(await chat.Js("window.r") is { Length: > 0 } said && !said.Contains("Could not reach"), "the chat server answers: " + await chat.Js("window.r"));
-        // Questions such as "Sign out?" have to appear.
-        web.Settings.AreDefaultScriptDialogsEnabled = false; var asked = 0; web.ScriptDialogOpening += (_, e) => { asked++; e.Accept(); };
         await chat.Js("setTimeout(()=>{window.r=String(confirm('test'))},0)"); await Task.Delay(1000);
-        Check(asked == 1 && await chat.Js("window.r") == "true", "chat can ask you to confirm");
+        Check(asked == 1 && await chat.Js("window.r") == "true", $"chat can ask you to confirm: {asked} asked, answer {await chat.Js("window.r")}");
         await Js("location.href='https://example.com/'"); await Task.Delay(700); Check(web.Source.StartsWith("https://nova.example/"), "Nova's window can't be sent to a website"); await Js("go('home')");
 
         var me = (IHost)nova; var token = new string('x', 43); me.WriteSecret(token);
         Check(me.ReadSecret() == token && !File.ReadAllText(Path.Combine(data, "nova", "chat-login")).Contains(token), "the chat login is stored encrypted"); me.WriteSecret(""); Check(me.ReadSecret() == "", "signing out removes it");
 
+    }
+    static async Task Game(MainWindow nova, string data, string logs) {
         // A window that calls itself Roblox.
         var folder = AppContext.BaseDirectory; File.Copy(Path.Combine(folder, "AppTests.exe"), Path.Combine(folder, "RobloxPlayerBeta.exe"), true);
         using var game = Process.Start(new ProcessStartInfo(Path.Combine(folder, "RobloxPlayerBeta.exe"), ["roblox", data]))!;
@@ -103,7 +111,7 @@ static class Program {
         } finally { if (!game.HasExited) game.Kill(); }
     }
     static string Told(string data) { try { using var s = new StreamReader(new FileStream(Path.Combine(data, "heard.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return s.ReadToEnd().ReplaceLineEndings("\n"); } catch (FileNotFoundException) { return ""; } }
-    sealed class CoreFrame(Microsoft.Web.WebView2.Core.CoreWebView2Frame frame) { public async Task<string> Js(string code) => JsonNode.Parse(await frame.ExecuteScriptAsync(code))?.ToString() ?? ""; }
+    sealed class CoreFrame(Microsoft.Web.WebView2.Core.CoreWebView2Frame frame) { public async Task<string> Js(string code) => JsonNode.Parse(await frame.ExecuteScriptAsync(code).WaitAsync(TimeSpan.FromSeconds(10)))?.ToString() ?? ""; }
 }
 
 /// Stands in for Roblox: a moving world, or a home page when its log says so. Writes down the keys and clicks it gets.
