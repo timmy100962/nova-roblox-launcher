@@ -1,4 +1,4 @@
-# Nova Launcher 3.5
+# Nova Launcher 3.6
 
 Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -22,7 +22,7 @@ To uninstall, delete Nova Launcher from Applications. Its settings are in ~/Libr
 
 ### Windows
 
-This is the first Windows version. Open PowerShell from the Start menu and paste this. Run it again to update. Your Nova settings are kept.
+The Windows version is 3.5.1. Open PowerShell from the Start menu and paste this. Run it again to update. Your Nova settings are kept.
 
 ```powershell
 irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/install.ps1 | iex
@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/inst
 
 You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](install.ps1) first. It downloads the latest release, checks it, puts Nova in your own Programs folder and adds it to the Start menu. It doesn't need administrator rights.
 
-- The Windows version has Home, Chat, Library, Servers, game shaders, the Roblox background, Roblox Mods, AFK Circle, Daily Games, the game HUD, Appearance and the Guide. The rest of this page is about the Mac app. Mod packs, flags, Theme Studio, Cursor Lab, AI Guess and friends on Home are only on the Mac.
+- The Windows version has Home, Chat, Library, Servers, game shaders, the Roblox background, Roblox Mods, AFK Circle, Daily Games, the game HUD, Appearance and the Guide. The rest of this page is about the Mac app. Mod packs, flags, Theme Studio, Cursor Lab, AI Guess, Nova helper and friends on Home are only on the Mac.
 - Roblox Mods is new in 3.5.1 and has not been tested with a real Roblox yet. It makes a separate copy of Roblox with your font, pointer, death sound and loading picture, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
 - It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
 - Shaders, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
