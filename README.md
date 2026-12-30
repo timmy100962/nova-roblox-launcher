@@ -1,10 +1,12 @@
 # Nova Launcher 3.5
 
-Nova is a native macOS Roblox launcher and workspace. This build targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
+Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
 Nova is an independent project. Roblox Corporation does not make, approve or support it. It is not related to the Android app called Nova Launcher.
 
 ## Install
+
+### Mac
 
 Paste this into Terminal. Run it again to update. Your Nova settings are kept.
 
@@ -17,6 +19,23 @@ You need a Mac with Apple silicon (M1 or newer) and macOS 14 or later. You can r
 Nova is not notarized by Apple. If you download the ZIP in a browser instead, macOS blocks it the first time. To allow it, open System Settings > Privacy & Security and choose Open Anyway.
 
 To uninstall, delete Nova Launcher from Applications. Its settings are in ~/Library/Application Support/NovaLauncher.
+
+### Windows
+
+This is the first Windows version. Open PowerShell from the Start menu and paste this. Run it again to update. Your Nova settings are kept.
+
+```powershell
+irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/install.ps1 | iex
+```
+
+You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](install.ps1) first. It downloads the latest release, checks it, puts Nova in your own Programs folder and adds it to the Start menu. It doesn't need administrator rights.
+
+- The Windows version has Home, Chat, Library, Servers, game shaders, the Roblox background, AFK Circle, Daily Games, the game HUD, Appearance and the Guide. The rest of this page is about the Mac app. Roblox Mods, Theme Studio, Cursor Lab, AI Guess and friends on Home are only on the Mac.
+- It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
+- Shaders, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
+- The app isn't signed by a company Windows knows, so Windows may warn you before it opens.
+
+To uninstall, delete the Nova Launcher folder from %LOCALAPPDATA%\Programs and its Start menu shortcut. Its settings are in %LOCALAPPDATA%\NovaLauncher.
 
 ## Get started
 
@@ -219,3 +238,14 @@ migration and service code in an in-process Postgres. To include them, install
 @electric-sql/pglite in any folder and point NOVA_PGLITE at it:
 
     NOVA_PGLITE=/path/to/folder ./test.sh
+
+## Windows source
+
+The Windows app is in Windows/Nova (C#, .NET 10, WebView2 and Direct3D 11). It
+also builds on a Mac:
+
+    dotnet publish Windows/Nova -c Release -o "out/Nova Launcher"
+    dotnet run --project Windows/Tests
+
+Windows/AppTests needs Windows. GitHub runs it, and the install command, after
+every change (.github/workflows/windows.yml).
