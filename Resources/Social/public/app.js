@@ -63,7 +63,7 @@ function codePanel(){
     await setClaim(null);await refresh();render();notice('Verified! You can take the code out of your bio now.');
   },'primary');
   return panel(el('h1','Put this code in your Roblox bio'),el('p','This shows that @'+username+' is really you.','muted'),box,
-    row(button('Copy code',()=>{box.select();notice(document.execCommand('copy')?'Copied.':'Press Command-C to copy it.');}),check,
+    row(button('Copy code',()=>{box.select();notice(document.execCommand('copy')?'Copied.':'Copy the code from the box.');}),check,
       button('Use another name',async()=>{await setClaim(null);notice('');renderLogin();})),steps,
     el('small',"Everyone has to be able to see your bio while Nova checks it. If the check can't see it, change that in Roblox's privacy settings."));
 }

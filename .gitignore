@@ -8,3 +8,5 @@ PrismDock/
 node_modules/
 .env
 service.env
+Windows/**/bin/
+Windows/**/obj/

@@ -1,0 +1,69 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace Nova;
+
+/// The few Windows calls that .NET has no method for.
+static class Native {
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; public readonly Rectangle Box => Rectangle.FromLTRB(Left, Top, Right, Bottom); }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint Type; public Key Key; readonly long pad; }
+    [StructLayout(LayoutKind.Sequential)] struct Key { public ushort Code, Scan; public uint Flags, Time; public nint Extra; }
+    public delegate void WinEvent(nint hook, uint kind, nint window, int item, int child, uint thread, uint time);
+
+    [DllImport("user32.dll")] public static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(nint window, out uint process);
+    [DllImport("user32.dll")] static extern bool GetClientRect(nint window, out Rect rect);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(nint window, ref Point point);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(nint window);
+    [DllImport("user32.dll")] static extern bool IsIconic(nint window);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(nint window);
+    [DllImport("user32.dll")] public static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(nint window, uint key, byte alpha, uint flags);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(nint window);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(nint window, int how);
+    [DllImport("user32.dll")] public static extern bool RegisterHotKey(nint window, int id, uint modifiers, uint key);
+    [DllImport("user32.dll")] public static extern bool UnregisterHotKey(nint window, int id);
+    [DllImport("user32.dll")] public static extern nint SetWinEventHook(uint first, uint last, nint module, WinEvent call, uint process, uint thread, uint flags);
+    [DllImport("user32.dll")] public static extern bool UnhookWinEvent(nint hook);
+    [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, [In] Input[] inputs, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint window, int attribute, out Rect value, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
+
+    public const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, Show = 0x40;
+    public static readonly nint OnTop = -1;
+
+    public static void DarkTitle(nint window) { var on = 1; DwmSetWindowAttribute(window, 20, ref on, sizeof(int)); }
+    public static void RoundCorners(nint window) { var round = 2; DwmSetWindowAttribute(window, 33, ref round, sizeof(int)); } // Windows 11 only. Windows 10 ignores it.
+    /// The window without its invisible borders: the part that a picture of it shows.
+    public static Rectangle Frame(nint window) => DwmGetWindowAttribute(window, 9, out var r, Marshal.SizeOf<Rect>()) == 0 ? r.Box : Rectangle.Empty;
+    /// The window without its title bar, on the screen. Empty when it can't be seen.
+    public static Rectangle Client(nint window) {
+        var corner = Point.Empty;
+        return IsWindowVisible(window) && !IsIconic(window) && GetClientRect(window, out var r) && ClientToScreen(window, ref corner) ? new(corner, r.Box.Size) : Rectangle.Empty;
+    }
+    /// Presses or lets go of W, A, S or D the way a keyboard does.
+    public static bool Press(char key, bool down) {
+        var scan = key switch { 'W' => 0x11, 'A' => 0x1E, 'S' => 0x1F, 'D' => 0x20, _ => throw new ArgumentOutOfRangeException(nameof(key)) };
+        return SendInput(1, [new() { Type = 1, Key = new() { Scan = (ushort)scan, Flags = down ? 8u : 10u } }], Marshal.SizeOf<Input>()) == 1;
+    }
+}
+
+/// Finds Roblox's game window when it's the one you are using.
+sealed class RobloxFinder {
+    public const string Name = "RobloxPlayerBeta";
+    nint last, asked; bool answer;
+    bool IsRoblox(nint window) {
+        if (window == asked) return answer;
+        asked = window; Native.GetWindowThreadProcessId(window, out var id);
+        try { using var process = Process.GetProcessById((int)id); answer = process.ProcessName == Name; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = false; }
+        return answer;
+    }
+    /// `ours` are Nova's own panels: while you click in one, Roblox still counts as in front.
+    public (nint Window, Rectangle Client)? Front(params nint[] ours) {
+        var front = Native.GetForegroundWindow();
+        if (front == 0) return null;
+        if (IsRoblox(front)) last = front; else if (last == 0 || !ours.Contains(front)) return null;
+        var client = Native.Client(last);
+        return client is { Width: >= 400, Height: >= 300 } ? (last, client) : null;
+    }
+}

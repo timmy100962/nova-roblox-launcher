@@ -1,0 +1,59 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using Nova;
+
+/// Shows Nova's real pages in a normal browser, with the real logic and a pretend Windows: `dotnet run --project Windows/Tests -- serve`.
+static class Serve {
+    // Stands in for the web view's message channel.
+    const string Shim = """
+        (()=>{const listeners=[];let last='';
+        const chat=location.pathname.startsWith('/chat/');
+        const send=async m=>(await fetch('/ask'+(location.search==='?hud'?'?hud':chat?'?chat':''),{method:'POST',body:JSON.stringify(m)})).json();
+        const tell=data=>listeners.forEach(f=>f({data}));
+        const poll=async()=>{const r=await send({action:'state'});const now=JSON.stringify(r.result);if(now!==last){last=now;tell({state:r.result});}};
+        window.chrome={webview:{addEventListener:(_,f)=>listeners.push(f),postMessage:async m=>{const r=await send(m);if(!chat)await poll();tell({id:m.id,...r});}}};
+        if(!chat)setInterval(poll,1000);})();
+        """;
+    public static async Task Run(int port) {
+        var web = Path.GetFullPath("Windows/Nova/web"); var chat = Path.GetFullPath("Resources/Social/public");
+        var folder = Directory.CreateTempSubdirectory("nova-serve-").FullName;
+        var nova = new Launcher(folder, new Pretend());
+        using var listener = new HttpListener(); listener.Prefixes.Add($"http://localhost:{port}/"); listener.Start();
+        Console.WriteLine($"http://localhost:{port}/");
+        while (true) {
+            var context = await listener.GetContextAsync(); var path = context.Request.Url!.AbsolutePath; var reply = context.Response;
+            byte[] body;
+            if (path == "/ask") {
+                var m = JsonNode.Parse(await new StreamReader(context.Request.InputStream).ReadToEndAsync())!.AsObject(); m.Remove("id");
+                if (context.Request.Url.Query == "?hud") m["compact"] = true;
+                JsonObject answer;
+                try {
+                    if (context.Request.Url.Query == "?chat" && !Launcher.ChatActions.Contains((string?)m["action"] ?? "")) throw new NovaException("Unknown request.");
+                    answer = new() { ["result"] = await nova.Handle(m) };
+                } catch (NovaException e) { answer = new() { ["error"] = e.Message }; }
+                body = Encoding.UTF8.GetBytes(answer.ToJsonString()); reply.ContentType = "application/json";
+            } else if (path is "/shim.js" or "/chat/shim.js") { body = Encoding.UTF8.GetBytes(Shim + (path.StartsWith("/chat") ? Bridge.Chat : "")); reply.ContentType = "text/javascript"; }
+            else {
+                var root = path.StartsWith("/chat/") ? chat : web; var name = path[(root == chat ? 6 : 1)..]; if (name == "") name = "index.html";
+                var file = Path.GetFullPath(Path.Combine(root, name));
+                if (!file.StartsWith(root) || !File.Exists(file)) { reply.StatusCode = 404; reply.Close(); continue; }
+                body = File.ReadAllBytes(file); reply.ContentType = Bridge.Type(file);
+                if (name == "index.html") body = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(body).Replace("connect-src 'none'", "connect-src 'self'").Replace("<script", "<script src=\"shim.js\"></script><script"));
+            }
+            try { reply.OutputStream.Write(body); reply.Close(); } catch (HttpListenerException) { }
+        }
+    }
+    sealed class Pretend : IHost {
+        string secret = ""; bool walking;
+        public bool HasRoblox => true;
+        public bool Open(string link) { Console.WriteLine("open " + link); return true; }
+        public string ReadSecret() => secret;
+        public void WriteSecret(string value) => secret = value;
+        public Task<JsonNode?> Handle(string action, JsonObject message) { walking = action == "circleStart"; Console.WriteLine(action); return Task.FromResult<JsonNode?>(true); }
+        public JsonObject Status() => new() {
+            ["roblox"] = true, ["shader"] = "Ready. It shows when Roblox is in front.", ["chat"] = "/chat/", ["version"] = "test",
+            ["walk"] = new JsonObject { ["active"] = walking, ["message"] = walking ? "Click the game within 30 seconds." : "Ready.", ["left"] = walking ? 30 : 0 }
+        };
+    }
+}
