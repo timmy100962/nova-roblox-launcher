@@ -2,7 +2,6 @@
 name: Windows
 on:
   push:
-    branches: [main]
     paths: ['Windows/**', 'Resources/Social/public/**', 'install.ps1', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
