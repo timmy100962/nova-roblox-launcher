@@ -1,0 +1,37 @@
+# Nova Launcher privacy policy
+
+Last changed: December 29, 2026
+
+Nova has no ads and no tracking. It never asks for your Roblox password or cookie. Your games, settings, pictures and mods stay on your computer. Nova contacts other computers only for the things below.
+
+## Nova Chat (off until you sign in)
+
+Chat sends nothing until you type your Roblox username or ID and press the button. After that, Nova's chat server keeps:
+
+- your Roblox ID, username and display name, and when you were last online. Other people in Nova Chat can see your name, picture and whether you're online
+- the messages, friend requests, groups, invites and blocks you make
+- reports. A report keeps the reason, both people's IDs and up to 20 recent messages from the reported person as proof. Reports stay after either person signs out
+- a scrambled form of your network address for about an hour, to stop spam
+
+To check that a Roblox account is yours, the server reads your public Roblox bio once per check. It doesn't save the bio.
+
+Global chat messages are deleted after 7 days. Private and group messages stay until you sign out or everyone leaves the chat. **Sign out** deletes your chat profile and your messages.
+
+The person who runs the server ([timmy100962](https://github.com/timmy100962)) can read messages and reports. Messages are not end-to-end encrypted. The server runs at Supabase, which can see your network address: [Supabase privacy policy](https://supabase.com/privacy). If you connect Nova to someone else's chat server, that person's rules apply instead.
+
+## Roblox
+
+Nova asks Roblox for game pictures, profile pictures and server lists. Roblox sees your network address and which games or players you looked up: [Roblox privacy policy](https://en.help.roblox.com/hc/articles/115004630823).
+
+## Only if you turn them on
+
+- **Region lookup** in Servers sends the game's ID and the region you picked to [RoValra](https://www.rovalra.com), which also sees your network address.
+- **AI Guess** (Mac only) sends your clues, and any picture you attach, to the AI company you choose, with your own key.
+
+## Installing and updating
+
+The install command downloads Nova from GitHub: [GitHub privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement). On Windows, Nova's pages are shown by Microsoft Edge WebView2, a part of Windows: [Microsoft privacy statement](https://privacy.microsoft.com/privacystatement).
+
+## Questions or deleting your data
+
+Sign out in Nova Chat to delete your profile and messages. For anything else, [open an issue](https://github.com/timmy100962/nova-roblox-launcher/issues) or ask on the [Nova Discord](https://discord.gg/7xUmVG25HU). Issues and Discord messages are public, so leave out private details.

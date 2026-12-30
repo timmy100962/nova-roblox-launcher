@@ -43,6 +43,9 @@
     <EmbeddedResource Include="shaders.hlsl" LogicalName="shaders.hlsl" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="AppTests" />
   </ItemGroup>
 </Project>

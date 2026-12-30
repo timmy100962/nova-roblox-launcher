@@ -32,6 +32,7 @@
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Nova Launcher.lnk'))
     $link.TargetPath = $exe; $link.WorkingDirectory = $dir; $link.Save()
     Write-Host "Installed Nova Launcher $((Get-Item $exe).VersionInfo.FileVersion). Open it from the Start menu."
+    Write-Host 'Nova Chat is off until you sign in. What Nova sends and to whom: https://github.com/timmy100962/nova-roblox-launcher/blob/main/PRIVACY.md'
   } catch {
     Write-Host "Nova was not installed: $($_.Exception.Message)" -ForegroundColor Red
   } finally {

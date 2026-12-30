@@ -34,9 +34,22 @@ You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](i
 - Roblox Mods is new in 3.5.1 and has not been tested with a real Roblox yet. It makes a separate copy of Roblox with your font, pointer, death sound and loading picture, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
 - It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
 - Shaders, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
-- The app isn't signed by a company Windows knows, so Windows may warn you before it opens.
+- The Windows app isn't signed yet. If Smart App Control is on (some Windows 11 PCs), Windows blocks Nova. Other PCs may show a warning first.
 
 To uninstall, delete the Nova Launcher folder from %LOCALAPPDATA%\Programs and its Start menu shortcut. Its settings are in %LOCALAPPDATA%\NovaLauncher.
+
+## Code signing policy
+
+The Windows app is not signed yet. Nova plans to use free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [timmy100962](https://github.com/timmy100962)
+- Approvers: [timmy100962](https://github.com/timmy100962)
+- Only files that GitHub builds from this repository ([windows.yml](.github/workflows/windows.yml)) will be signed. A person approves each release first.
+- [Privacy policy](PRIVACY.md)
+
+## License
+
+Nova is open source under the [MIT License](LICENSE). Parts made by others are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt). Roblox belongs to Roblox Corporation and is not part of Nova.
 
 ## Get started
 
