@@ -86,7 +86,7 @@ static class Program {
             await Ask("shader", new { look = "Moonlight" });
             Check(await Until(() => nova.Shaders.Current?.Frames > 60, 40), $"Moonlight is drawn on Roblox: {nova.Shaders.Current?.Frames} pictures, {nova.Shaders.Message}");
             using (var shot = Shot("game-moonlight")) { var now = Average(shot, middle); Check(now.R < before.R * 0.75 && now.B / now.R > before.B / before.R * 1.3, $"it can be seen: {before} became {now}"); }
-            using (var shot = Shot("game-border")) { var edge = Native.Frame(roblox); var side = Average(shot, new(edge.X, edge.Y + 100, 1, 200)); Check(!(side.R > 200 && side.G > 130 && side.B < 80), $"Windows draws no yellow border: {side}"); }
+            using (var shot = Shot("game-border")) { var edge = Native.Frame(roblox); var side = Average(shot, new(edge.X, edge.Y + 100, 1, 200)); Check(Overlay.Border != "Allowed" || !(side.R > 200 && side.G > 130 && side.B < 80), $"no yellow border when Windows allows that: {Overlay.Border}, {side}"); }
             Check(nova.Hud.Visible && Native.GetForegroundWindow() == roblox, "the game keeps the keyboard");
             SetCursorPos(middle.X + 50, middle.Y + 50); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
             Check(await Until(() => Told(data).Contains("click")), "clicks reach the game through the look");

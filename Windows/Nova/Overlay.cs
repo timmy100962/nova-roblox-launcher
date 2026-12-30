@@ -51,14 +51,16 @@ sealed class Overlay : NativeWindow, IDisposable {
             pool.FrameArrived += Arrived;
             session = pool.CreateCaptureSession(item); session.IsCursorCaptureEnabled = false;
             // Windows 11 can leave out its yellow border. Windows 10 always draws it.
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) try { session.IsBorderRequired = false; } catch (UnauthorizedAccessException) { }
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) try { session.IsBorderRequired = false; } catch (UnauthorizedAccessException e) { Border = e.Message; }
             Native.SetWindowPos(Handle, below == 0 ? Native.OnTop : below, client.X, client.Y, client.Width, client.Height, Native.NoActivate | Native.Show);
         } catch { Dispose(); throw; } // Nova tries again every few seconds, so nothing may stay behind.
     }
     public void Start() => session.StartCapture();
-    /// Asks Windows to leave out its yellow border. Windows 10 always draws it.
+    /// What Windows said about leaving out its yellow border. Windows 10 always draws it.
+    public static string Border = "not asked";
     public static async Task AskBorderless() {
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless);
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) return;
+        try { Border = (await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless)).ToString(); } catch (Exception e) { Border = e.Message; } // A look with a border is better than no look.
     }
     /// `art` replaces the home page's background. In a game it is null and the look is used.
     public void Use(string look, double strength, Gpu.Picture? art) {
