@@ -9,7 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -36,11 +36,26 @@ jobs:
         if: always()
         shell: powershell
         run: ./Windows/install-test.ps1 out shots
-      - name: Store version
-        if: always()
-        timeout-minutes: 8
-        shell: powershell
-        run: ./Windows/store-test.ps1 'out/Nova Launcher' shots/store
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }
+  store:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 10.0.x }
+      - name: Build Nova and its Windows tests
+        run: |
+          dotnet publish Windows/Nova -c Release -o "out/Nova Launcher"
+          if ($LASTEXITCODE) { exit 1 }
+          dotnet build Windows/AppTests -c Release -o apptests
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Store version
+        timeout-minutes: 8
+        shell: powershell
+        run: ./Windows/store-test.ps1 'out/Nova Launcher' store-shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: store-shots, path: store-shots }

@@ -6,7 +6,7 @@ New-Item $shots -ItemType Directory -Force | Out-Null; $shots = (Resolve-Path $s
 ./Windows/Store/pack.ps1 $app $package
 # A certificate that only this test PC trusts, in place of the Store's signature.
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=Nova Test' -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension '2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}'
-Export-Certificate $cert "$env:RUNNER_TEMP\nova.cer" | Out-Null; Import-Certificate "$env:RUNNER_TEMP\nova.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Export-Certificate -Cert $cert -FilePath "$env:RUNNER_TEMP\nova.cer" | Out-Null; Import-Certificate -FilePath "$env:RUNNER_TEMP\nova.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 $kit = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\signtool.exe" | Sort-Object { [version]$_.Directory.Parent.Name } | Select-Object -Last 1).FullName
 & $kit sign /fd SHA256 /sha1 $cert.Thumbprint $package | Select-Object -Last 2
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "Could not change the screen size: $_" } # The Store wants pictures of at least 1366 x 768.
