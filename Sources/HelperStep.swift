@@ -113,7 +113,7 @@ enum HelperStep: Equatable {
 
 /// What someone typed to the free helper. Apple's small model is good at finding the right button but not at planning, so Nova reads the rest itself.
 enum HelperRequest: Equatable {
-    case open(String), type(String), press(HelperKey), scroll(Int), ask, find(String)
+    case open(String), type(String), press(HelperKey), scroll(Int), ask, play, find(String)
 
     init(_ text: String) {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -121,6 +121,7 @@ enum HelperRequest: Equatable {
             starts.first { text.lowercased().hasPrefix($0 + " ") }.map { String(text.dropFirst($0.count + 1)).trimmingCharacters(in: .whitespaces) }
         }
         if let typed = after(["type", "write"]) { self = .type(typed); return }
+        if text.range(of: #"\b(play|farm|grind|win|beat)\b.*\bfor me\b"#, options: [.regularExpression, .caseInsensitive]) != nil { self = .play; return }
         if text.hasSuffix("?") || after(["what", "whats", "what's", "who", "where", "when", "why", "how", "which", "is", "are", "read", "explain", "tell me", "summarize", "describe"]) != nil { self = .ask; return }
         if text.lowercased().hasSuffix(" please") { text = String(text.dropLast(7)) }
         if let app = after(["open", "launch"]) { self = .open(app); return }

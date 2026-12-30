@@ -123,7 +123,8 @@ boxes. It is told not to buy, send or delete things, or play Roblox for you, but
 AI makes mistakes, so read each step first.
 
 - **Free:** the Apple On-Device model answers questions and does one step at a
-  time. It needs macOS 26 and Apple Intelligence. Your screen stays on your Mac.
+  time. It reads the words on your screen and only gets a rough idea of pictures,
+  so it can't play a game. It needs macOS 26 and Apple Intelligence. Your screen stays on your Mac.
 - **Claude:** pick Claude and save your own API key in AI Guess for jobs with
   several steps. Each step sends a picture of your screen to Anthropic and costs
   money on your key.

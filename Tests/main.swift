@@ -149,6 +149,8 @@ check(HelperRequest("type hello there") == .type("hello there") && HelperRequest
 check(HelperRequest("press Play") == .find("Play") && HelperRequest("click on Settings") == .find("Settings"), "press a button by name")
 check(HelperRequest("scroll down") == .scroll(-5) && HelperRequest("what games are here") == .ask && HelperRequest("is this safe?") == .ask, "scroll and questions")
 check(HelperRequest("play blox fruits") == .find("play blox fruits"), "anything else looks for something to click")
+check(HelperRequest("play the game for me") == .play && HelperRequest("can u farm coins for me?") == .play, "playing for someone gets a straight answer")
+check(HelperRequest("how do I play this game?") == .ask && HelperRequest("display settings for me") == .find("display settings for me"), "only playing counts as playing")
 check(HelperRequest.website("youtube.com")?.absoluteString == "https://youtube.com" && HelperRequest.website("file:///etc") == nil && HelperRequest.website("youtube") == nil, "only web addresses open as websites")
 check(HelperRequest.names(["Play", "Blox Fruits", "Play", "Adopt Me!"], at: [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 10), CGPoint(x: 500, y: 0), CGPoint(x: 500, y: 10)])
       == ["Play (Blox Fruits)", "Blox Fruits", "Play (Adopt Me!)", "Adopt Me!"], "buttons with the same name are told apart")

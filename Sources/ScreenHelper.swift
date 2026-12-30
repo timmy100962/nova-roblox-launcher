@@ -132,7 +132,8 @@ final class ScreenHelperController: ObservableObject {
         answer?.resume(returning: yes); answer = nil
     }
     func allowSeeing() {
-        _ = CGRequestScreenCaptureAccess()
+        // macOS only asks once, so open the right page of System Settings too.
+        if !CGRequestScreenCaptureAccess(), let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(page) }
         say("Turn on Nova in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Nova.")
     }
     func allowActing() { store?.circleWalk.requestPermission(); say("Turn on Nova in System Settings → Privacy & Security → Accessibility.") }
@@ -163,10 +164,14 @@ final class ScreenHelperController: ObservableObject {
         case .scroll(let amount): step = .scroll(nil, x: 0, y: amount)
         case .open(let name): step = .open(name); if Self.app(name) == nil, HelperRequest.website(name) == nil { find = name }
         case .find(let name): step = .look; find = name
+        case .play:
+            say("I can't play for you. I need a few seconds for every look at the screen, and many games ban bots. I can press a button you name or tell you what's on screen, and AFK Circle can keep you walking.")
+            return
         case .ask:
             let words = try await read(), screen = panel?.screen ?? NSScreen.main
             let menuBar = screen.map { $0.frame.maxY - $0.visibleFrame.maxY } ?? 0, top = (picture?.display.minY ?? 0) + menuBar
             let answer = try await AppleGuessModel.answer(goal, app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown",
+                                                 picture: try await recognize(),
                                                  screen: words.filter { (picture?.onScreen($0.place)?.y ?? 0) > top }.map(\.name))
             try Task.checkCancellation()
             say(answer)
@@ -174,6 +179,7 @@ final class ScreenHelperController: ObservableObject {
         }
         if let find {
             let items = try await read()
+            guard !items.isEmpty else { throw AIError.message("There are no words on this screen, and the free AI can only click things with words on them.") }
             let clear = HelperRequest.match(find, in: items.map(\.name))
             let picked = if let clear { Optional(clear) } else { try await AppleGuessModel.pick(find, from: items.map(\.name)) }
             try Task.checkCancellation()
@@ -191,7 +197,8 @@ final class ScreenHelperController: ObservableObject {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let id = (panel?.screen ?? NSScreen.main)?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
         guard let display = content.displays.first(where: { $0.displayID == id }) ?? content.displays.first else { throw AIError.message("Nova can't see this screen.") }
-        let own = content.windows.filter { Int($0.windowID) == panel?.windowNumber }, bounds = CGDisplayBounds(display.displayID)
+        // Leaves out what Nova floats on top: this panel, the HUD and the shader.
+        let own = content.windows.filter { $0.owningApplication?.processID == getpid() && $0.windowLayer > 0 }, bounds = CGDisplayBounds(display.displayID)
         let config = SCStreamConfiguration(), scale = min(2, side / max(bounds.width, bounds.height))
         config.width = Int(bounds.width * scale); config.height = Int(bounds.height * scale); config.showsCursor = false
         let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(display: display, excludingWindows: own), configuration: config)
@@ -210,8 +217,17 @@ final class ScreenHelperController: ObservableObject {
                 return (String(text.prefix(60)), CGPoint(x: line.boundingBox.midX * CGFloat(image.width), y: (1 - line.boundingBox.midY) * CGFloat(image.height)))
             }
         }.value.prefix(120) // shortcut: the on-device model reads about this much, split the screen up if big screens need more.
-        guard !found.isEmpty else { throw AIError.message("I can't read any words on this screen.") }
         return Array(zip(HelperRequest.names(found.map(\.0), at: found.map(\.1)), found.map(\.1))).map { (name: $0.0, place: $0.1) }
+    }
+
+    /// A rough idea of what the picture shows. The on-device model can't look at pictures itself.
+    private func recognize() async throws -> [String] {
+        guard let image = picture?.image else { return [] }
+        return try await Task.detached {
+            let request = VNClassifyImageRequest()
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            return (request.results ?? []).filter { $0.confidence > 0.15 }.prefix(8).map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
+        }.value
     }
 
     private func ask(_ steps: [HelperStep]) async -> Bool {
@@ -252,9 +268,10 @@ final class ScreenHelperController: ObservableObject {
         }
         guard canAct else { throw AIError.message("Nova needs Accessibility permission to click and type.") }
         guard let source = CGEventSource(stateID: .privateState) else { throw AIError.message("Nova can't control the mouse and keyboard right now.") }
-        // Clicks go through this window, and typing goes to the app behind it.
-        panel?.ignoresMouseEvents = true
-        defer { panel?.ignoresMouseEvents = false }
+        // Clicks go through Nova's floating windows, and typing goes to the app behind them.
+        let floating = NSApp.windows.filter { $0.level > .normal && $0.isVisible && !$0.ignoresMouseEvents }
+        floating.forEach { $0.ignoresMouseEvents = true }
+        defer { floating.forEach { $0.ignoresMouseEvents = false } }
         if panel?.isKeyWindow == true { panel?.orderOut(nil); panel?.orderFrontRegardless() }
         try await Task.sleep(for: .milliseconds(80))
         var point: CGPoint?
@@ -306,6 +323,26 @@ private extension HelperPicture {
     }
 }
 
+/// Asks the helper from somewhere else in Nova.
+struct ScreenHelperAsk: View {
+    @EnvironmentObject var store: LauncherStore
+    @State private var goal = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Ask about my screen", systemImage: "sparkles").font(store.font(15, .bold))
+            HStack {
+                TextField("What's on my screen?", text: $goal).textFieldStyle(.nova).onSubmit(ask)
+                RoundIcon(icon: "arrow.up", label: "Ask about my screen", action: ask)
+            }
+        }
+    }
+    private func ask() {
+        let helper = store.screenHelper
+        helper.open()
+        guard !helper.busy, !goal.isEmpty else { return }
+        helper.goal = goal; goal = ""; helper.start()
+    }
+}
 struct ScreenHelperView: View {
     @EnvironmentObject var store: LauncherStore
     @ObservedObject var helper: ScreenHelperController
@@ -332,6 +369,9 @@ struct ScreenHelperView: View {
                     }.font(store.font(13)).frame(maxWidth: .infinity, alignment: .leading)
                 }.onChange(of: helper.log.count) { _, count in scroll.scrollTo(count - 1, anchor: .bottom) }
             }.frame(maxHeight: .infinity)
+            if !helper.canSee {
+                NovaButton(title: "Let Nova see my screen", icon: "eye", primary: true) { helper.allowSeeing() }
+            }
             if !helper.pending.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     ScrollView { Text(helper.pending.map(\.label).joined(separator: "\n")).font(store.font(13, .semibold)).frame(maxWidth: .infinity, alignment: .leading) }
@@ -350,7 +390,7 @@ struct ScreenHelperView: View {
                 }
             }
             Text(helper.usesClaude ? "Each step sends a picture of this screen to Claude with your key, and that costs money. Hide private things first."
-                 : "Free, and your screen stays on this Mac. Pick Claude in AI Guess for bigger jobs.")
+                 : "Free, and your screen stays on this Mac. It reads words but only gets a rough idea of pictures. Pick Claude in AI Guess for bigger jobs.")
                 .font(store.font(11)).foregroundStyle(.white.opacity(0.74)).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16).frame(width: 350, height: 400).foregroundStyle(.white)

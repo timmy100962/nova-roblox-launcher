@@ -361,10 +361,8 @@ struct GameHUDPanel: View {
         case .ai:
             ScrollView {
                 VStack(alignment: .leading,spacing: 10) {
-                    HStack {
-                        NovaButton(title: "Help with my screen",icon: "sparkles",primary: true) { store.screenHelper.open() }
-                        NovaButton(title: "AI settings",icon: "key") { controller.openSettings(.ai) }
-                    }
+                    ScreenHelperAsk()
+                    NovaButton(title: "AI settings",icon: "key") { controller.openSettings(.ai) }
                     AIGuessClueView(compact: true)
                 }.padding(8)
             }
