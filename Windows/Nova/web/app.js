@@ -132,6 +132,14 @@ const pages={
           style==='Image'&&row(button('Choose a picture…',()=>act('homeImage')))])),
       !isHud&&panel('How it works',text('Nova films only the Roblox window on your PC and draws the new look on top. Nothing is saved or sent, and Roblox itself is not changed.'))];
   },
+  mods(){
+    const pick=(kind,label,own)=>live(s=>s.mods[kind],now=>row(el('div',{className:'grow'},slot(label,el('select',{onchange(){act('mods',{[kind]:this.value});}},['Original',...state.options.mods[kind],now==='My file'&&now].filter(Boolean).map(n=>el('option',{selected:n===now},n))))),own&&button(own,()=>act('modFile',{kind}))));
+    return [el('h1',{},'Roblox Mods'),
+      panel('Pick your mods',pick('font','Font','My own font…'),pick('cursor','Mouse pointer','My own PNG…'),pick('sound','Death sound','My own OGG…'),pick('texture','Loading picture and grids')),
+      panel('Your Roblox copy',text('Nova makes a separate copy of Roblox with your mods. The Roblox you installed is not changed.'),
+        live(s=>s.live.mods,m=>m&&[row(button(m.busy?'Building…':'Build my copy',()=>act('modBuild'),'primary',{disabled:m.busy}),m.ready&&button('Open it',()=>act('modOpen')),m.built&&!m.busy&&button('Delete the copy',()=>{if(confirm('Delete your modded copy? Nova then opens your normal Roblox.'))act('modRemove');},'quiet')),m.message&&text(m.message)]),
+        el('small',{},'Close Roblox before you build or open the copy. Build again after you change a mod or when Roblox updates. Roblox does not support changed copies and may stop them from working. Games with their own fonts or sounds keep those.'))];
+  },
   circle(){
     return [el('h1',{},'AFK Circle'),panel('',!isHud&&text('Walks your character in a circle with the W, A, S and D keys while Roblox is in front.'),
       live(s=>s.circle,c=>[slot('Speed',choice('Speed',state.options.speeds,c.speed,speed=>act('circle',{speed}))),slot('Stop after',choice('Stop after',state.options.times.map(m=>({name:m+' min',value:m})),c.minutes,minutes=>act('circle',{minutes})))]),
@@ -174,9 +182,9 @@ const pages={
 };
 
 const icon={home:'M3 11l9-8 9 8M5 9.5V21h14V9.5',chat:'M4 4h16v12H10l-5 4v-4H4z',library:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',servers:'M4 4h16v6H4zM4 14h16v6H4zM8 7h0M8 17h0',shaders:'M12 3v18M12 3a9 9 0 100 18 9 9 0 000-18M12 8l7-2M12 13h9M12 18l6-1',
-  circle:'M20 12a8 8 0 11-3-6M20 3v4h-4',daily:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',hud:'M3 5h18v14H3zM14 8h4v4h-4z',appearance:'M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h3a3 3 0 003-3c0-5-4-9-9-9M8 10h0M12 7h0M16 9h0',guide:'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM9 9h6'};
+  mods:'M4 8h5a2.5 2.5 0 115 0h6v5a2.5 2.5 0 100 5v3H4z',circle:'M20 12a8 8 0 11-3-6M20 3v4h-4',daily:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',hud:'M3 5h18v14H3zM14 8h4v4h-4z',appearance:'M12 3a9 9 0 100 18c2 0 2-2 1-3s0-3 2-3h3a3 3 0 003-3c0-5-4-9-9-9M8 10h0M12 7h0M16 9h0',guide:'M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM9 9h6'};
 const tabs=isHud?[['quick','Quick'],['servers','Servers'],['circle','AFK'],['shaders','Shaders'],['notes','Notes'],['chat','Chat']]
-  :[['home','Home'],['chat','Chat'],['library','Library'],['servers','Servers'],['shaders','Shaders'],['circle','AFK Circle'],['daily','Daily Games'],['hud','Game HUD'],['appearance','Appearance'],['guide','Guide']];
+  :[['home','Home'],['chat','Chat'],['library','Library'],['servers','Servers'],['shaders','Shaders'],['mods','Roblox Mods'],['circle','AFK Circle'],['daily','Daily Games'],['hud','Game HUD'],['appearance','Appearance'],['guide','Guide']];
 function svg(path){const ns='http://www.w3.org/2000/svg',s=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',path);s.append(p);return s;}
 function go(name){
   if(!pages[name]||!state)return;

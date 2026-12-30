@@ -35,6 +35,21 @@ public sealed class Hud {
     public bool Enabled { get; set; } = true; public string Corner { get; set; } = "topRight"; public bool Open { get; set; }
 }
 
+/// What goes into your own copy of Roblox.
+public sealed class Mods {
+    public const string Original = "Original", Own = "My file";
+    /// The names match the files in Resources/Presets.
+    public static readonly Dictionary<string, string[]> Choices = new() {
+        ["font"] = ["Pixel Blocks", "Soft Arcade", "Terminal", "Dot Matrix", "Micro Dots", "Ring Dot", "Diamond Pixel", "Hex Pixel", "Soft Tile", "Scanline", "Stencil Cut", "Circuit Trace", "Cross Pixel", "Outline Tile", "Double Tile", "Slant Block", "Wide Block", "Narrow Block", "Bar Code", "Brick Pixel", "Star Pixel", "Neon Slash", "Corner Pixel", "Triangle Tile", "Octagon Pixel", "Split Horizontal", "Split Vertical", "Checker Tile", "Fine Grid", "Wire Matrix", "Signal Dot", "Double Slash", "Arrow Pixel", "Wave Tile", "Diamond Ring", "Half Tone", "Square Ring", "Step Pixel", "Line Matrix"],
+        ["cursor"] = ["Violet Arrow", "Mint Arrow", "Amber Arrow", "Violet Pixel", "Mint Pixel", "Amber Pixel"],
+        ["sound"] = ["Brick Clatter", "Soft Pop", "Digital Blip", "Retro Hit"],
+        ["texture"] = ["Violet", "Mint", "Amber"]
+    };
+    public string Font { get; set; } = Original; public string Cursor { get; set; } = Original; public string Sound { get; set; } = Original; public string Texture { get; set; } = Original;
+    public void Set(string kind, string name) { switch (kind) { case "font": Font = name; break; case "cursor": Cursor = name; break; case "sound": Sound = name; break; case "texture": Texture = name; break; } }
+    public bool Good() => new[] { ("font", Font), ("cursor", Cursor), ("sound", Sound), ("texture", Texture) }.All(m => m.Item2 == Original || m.Item2 == Own && m.Item1 != "texture" || Choices[m.Item1].Contains(m.Item2));
+}
+
 public sealed partial class NovaState {
     public List<Game> Games { get; set; } = [new() { Name = "Adopt Me!", Place = "920587237", Favorite = true }, new() { Name = "Blox Fruits", Place = "2753915549", Favorite = true }, new() { Name = "Brookhaven RP", Place = "4924922222", Favorite = true }];
     public Bookmark? LastServer { get; set; }
@@ -45,6 +60,7 @@ public sealed partial class NovaState {
     public Shader Shader { get; set; } = new();
     public Home Home { get; set; } = new();
     public Circle Circle { get; set; } = new();
+    public Mods Mods { get; set; } = new();
     public Hud Hud { get; set; } = new();
     public DailyProgress Daily { get; set; } = new();
     public bool RegionLookup { get; set; }
@@ -63,6 +79,7 @@ public sealed partial class NovaState {
         Home ??= new(); if (!Home.Styles.Contains(Home.Style)) Home.Style = "Original"; Home.Color = Color(Home.Color) ?? "#10121E"; Home.Second = Color(Home.Second) ?? "#34245A";
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         Hud ??= new(); if (!Hud.Corners.Contains(Hud.Corner)) Hud.Corner = "topRight";
+        if (Mods?.Good() != true) Mods = new();
         Daily ??= new(); Daily.Completed ??= [];
         return this;
     }

@@ -34,7 +34,7 @@ public sealed partial class Launcher(string folder, IHost host) {
         State.Daily.Turn(DateTime.Now);
         var all = JsonSerializer.SerializeToNode(State, NovaState.Json)!.AsObject();
         all["daily"]!["puzzles"] = new JsonArray([.. DailySet.Today(DateTime.Now).Select(p => (JsonNode)new JsonObject { ["title"] = p.Title, ["prompt"] = p.Prompt, ["hint"] = p.Hint })]);
-        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, speeds = Circle.Speeds.Keys, times = Circle.Times, regions = Region.All }, NovaState.Json);
+        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, regions = Region.All }, NovaState.Json);
         all["live"] = host.Status();
         return all;
     }
@@ -106,6 +106,9 @@ public sealed partial class Launcher(string folder, IHost host) {
                 if (m.ContainsKey("style")) State.Home.Style = OneOf(Home.Styles, Text(m, "style"));
                 if (m.ContainsKey("color")) State.Home.Color = Color(Text(m, "color"));
                 if (m.ContainsKey("second")) State.Home.Second = Color(Text(m, "second"));
+                break;
+            case "mods":
+                foreach (var (kind, names) in Mods.Choices) if (m.ContainsKey(kind)) State.Mods.Set(kind, OneOf([Mods.Original, .. names], Text(m, kind)));
                 break;
             case "circle":
                 if (m.ContainsKey("speed")) State.Circle.Speed = OneOf(Circle.Speeds.Keys, Text(m, "speed"));

@@ -23,12 +23,12 @@ static class Program {
 
 /// Nova's window, and everything that runs while it's open.
 sealed class MainWindow : Form, IHost {
-    public readonly Launcher Nova; public readonly HudWindow Hud; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View;
+    public readonly Launcher Nova; public readonly HudWindow Hud; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; readonly ModBuilder mods;
     readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 };
     readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking;
 
     public MainWindow(string folder, string logs) {
-        this.folder = folder; Nova = new(folder, this);
+        this.folder = folder; mods = new(folder); Nova = new(folder, this);
         Text = "Nova Launcher"; ClientSize = new(1120, 740); MinimumSize = new(640, 480); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ColorTranslator.FromHtml(Nova.State.Theme.Background); Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         Controls.Add(View = new(Nova, false)); Hud = new(Nova, folder); Shaders = new(Nova, folder, logs);
@@ -69,18 +69,26 @@ sealed class MainWindow : Form, IHost {
             checkedAt = DateTime.UtcNow; using var key = Registry.ClassesRoot.OpenSubKey(@"roblox\shell\open\command"); return installed = key != null;
         }
     }
-    public bool Open(string link) { try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose(); return true; } catch (System.ComponentModel.Win32Exception) { return false; } }
+    public bool Open(string link) { try { if (link.StartsWith("roblox:") && mods.Open(link)) return true; Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose(); return true; } catch (System.ComponentModel.Win32Exception) { return false; } }
     string Secret => Path.Combine(folder, "chat-login");
     public string ReadSecret() { try { return File.Exists(Secret) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Secret), null, DataProtectionScope.CurrentUser)) : ""; } catch (CryptographicException) { return ""; } }
     public void WriteSecret(string value) { if (value == "") File.Delete(Secret); else File.WriteAllBytes(Secret, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser)); }
     public JsonObject Status() => new() {
-        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0],
+        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(),
         ["walk"] = new JsonObject { ["active"] = Circle.Active, ["message"] = Circle.Message, ["left"] = Circle.Left }
     };
     Task<JsonNode?> IHost.Handle(string action, JsonObject message) {
         switch (action) {
             case "circleStart": Circle.Start(Nova.State.Circle); break;
             case "circleStop": Circle.Stop(); break;
+            case "modBuild": _ = mods.Build(Nova.State.Mods); break;
+            case "modOpen": if (!mods.Open(null)) throw new NovaException("Build your copy first."); break;
+            case "modRemove": mods.Remove(); break;
+            case "modFile": {
+                var kind = message["kind"]?.ToString() ?? ""; using var pick = new OpenFileDialog { Title = "Choose your own " + kind, Filter = ModBuilder.Filter(kind) };
+                if (pick.ShowDialog(this) != DialogResult.OK) break;
+                mods.Keep(kind, pick.FileName); Nova.State.Mods.Set(kind, Mods.Own); Nova.Save(); break;
+            }
             case "show":
                 if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                 Activate(); View.Send(new() { ["page"] = message["page"]?.DeepClone() }); break;
