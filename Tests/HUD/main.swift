@@ -87,3 +87,13 @@ MainActor.assumeIsolated {
     guard forever.sent.count == HelperTalk.limit, forever.error != nil else { fatalError("The helper never stops by itself") }
     print("Passed screen helper checks.")
 }
+
+// The saved chat login is read off the main thread. A Keychain password pop-up once froze Nova before its window opened.
+MainActor.assumeIsolated {
+    var token: String?
+    Task { @MainActor in token = await SocialKeychain.read(URL(string: "https://nova-test.invalid")!) }
+    let limit = Date().addingTimeInterval(5)
+    while token == nil, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+    guard token == "" else { fatalError("The chat login was not read") }
+    print("Passed chat login checks.")
+}

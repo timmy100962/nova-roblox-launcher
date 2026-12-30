@@ -10,7 +10,9 @@ enum SocialKeychain {
          kSecAttrService as String: "local.novalauncher.mac.social",
          kSecAttrAccount as String: origin.absoluteString]
     }
-    static func read(_ origin: URL) -> String {
+    /// Async so it runs off the main thread: macOS may ask for the Mac's password first, and Nova would freeze until it's answered.
+    static func read(_ origin: URL) async -> String {
+        dispatchPrecondition(condition: .notOnQueue(.main))
         var q = query(origin)
         q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
         var value: CFTypeRef?
@@ -67,7 +69,9 @@ final class SocialHomeClient: ObservableObject {
     private var generation = UUID()
     func refresh(_ service: SocialService?) async {
         let id = UUID(); generation = id
-        let token = service.map { SocialKeychain.read($0.origin) } ?? ""
+        var token = ""
+        if let service { token = await SocialKeychain.read(service.origin) }
+        guard id == generation else { return }
         guard let service, !token.isEmpty else {
             me = nil; friends = []; message = "Add your Roblox account in Social to chat."; return
         }
@@ -187,7 +191,7 @@ struct SocialWebView: NSViewRepresentable {
             case "avatars":
                 let ids = body["ids"] as? [String] ?? []
                 Task { replyHandler(await ThumbnailService.shared.avatars(for: ids), nil) }
-            case "readSession": replyHandler(["token": SocialKeychain.read(service.origin)], nil)
+            case "readSession": Task { replyHandler(["token": await SocialKeychain.read(service.origin)], nil) }
             case "saveSession":
                 guard let token = body["token"] as? String, SocialKeychain.write(token, origin: service.origin) else {
                     replyHandler(nil, "Could not save the session in Keychain."); return
