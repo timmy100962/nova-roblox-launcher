@@ -35,6 +35,7 @@ function live(pick,draw){
   refresh();lives.add({box,refresh});return box;
 }
 function update(next){
+  if(next.live.store)document.querySelector('[data-page=mods]')?.remove(); // The Microsoft Store version has no Roblox Mods.
   state=next;const style=document.documentElement.style,t=state.theme;
   for(const [name,color] of [['accent',t.accent],['second',t.second],['bg',t.background],['surface',t.surface]])style.setProperty('--'+name,color);
   const [r,g,b]=[1,3,5].map(i=>parseInt(t.accent.slice(i,i+2),16));style.setProperty('--on-accent',r*.3+g*.59+b*.11>125?'#0d0b16':'#fff');

@@ -9,7 +9,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -36,6 +36,11 @@ jobs:
         if: always()
         shell: powershell
         run: ./Windows/install-test.ps1 out shots
+      - name: Store version
+        if: always()
+        timeout-minutes: 8
+        shell: powershell
+        run: ./Windows/store-test.ps1 'out/Nova Launcher' shots/store
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: shots }

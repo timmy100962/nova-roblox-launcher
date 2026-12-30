@@ -69,15 +69,16 @@ sealed class MainWindow : Form, IHost {
             checkedAt = DateTime.UtcNow; using var key = Registry.ClassesRoot.OpenSubKey(@"roblox\shell\open\command"); return installed = key != null;
         }
     }
-    public bool Open(string link) { try { if (link.StartsWith("roblox:") && mods.Open(link)) return true; Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose(); return true; } catch (System.ComponentModel.Win32Exception) { return false; } }
+    public bool Open(string link) { try { if (!Native.Store && link.StartsWith("roblox:") && mods.Open(link)) return true; Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose(); return true; } catch (System.ComponentModel.Win32Exception) { return false; } }
     string Secret => Path.Combine(folder, "chat-login");
     public string ReadSecret() { try { return File.Exists(Secret) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Secret), null, DataProtectionScope.CurrentUser)) : ""; } catch (CryptographicException) { return ""; } }
     public void WriteSecret(string value) { if (value == "") File.Delete(Secret); else File.WriteAllBytes(Secret, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser)); }
     public JsonObject Status() => new() {
-        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(),
+        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["store"] = Native.Store, ["mods"] = mods.Status(),
         ["walk"] = new JsonObject { ["active"] = Circle.Active, ["message"] = Circle.Message, ["left"] = Circle.Left }
     };
     Task<JsonNode?> IHost.Handle(string action, JsonObject message) {
+        if (Native.Store && action.StartsWith("mod")) throw new NovaException("The Microsoft Store version has no Roblox Mods."); // The Store does not allow changing another app.
         switch (action) {
             case "circleStart": Circle.Start(Nova.State.Circle); break;
             case "circleStop": Circle.Stop(); break;

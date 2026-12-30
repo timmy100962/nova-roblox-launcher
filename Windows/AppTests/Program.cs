@@ -21,7 +21,7 @@ static class Program {
         using var limit = new System.Threading.Timer(_ => { Check(false, "took too long after the line above"); Shot("stuck"); Environment.Exit(1); }, null, 150_000, Timeout.Infinite);
         var data = Directory.CreateTempSubdirectory("nova-app-test-").FullName; var logs = Directory.CreateDirectory(Path.Combine(data, "logs")).FullName;
         Stage(logs, "UGCGame");
-        var window = new MainWindow(Path.Combine(data, "nova"), logs); window.Shaders.Software = true;
+        var window = new MainWindow(Path.Combine(data, "nova"), logs); window.Shaders.Software = true; if (Native.Store) window.WindowState = FormWindowState.Maximized;
         window.Shown += async (_, _) => { try { await Pages(window, data); } catch (Exception e) { Check(false, "pages: " + e); } try { await Game(window, data, logs); } catch (Exception e) { Check(false, "game: " + e); } window.Close(); };
         Application.Run(window);
         Log.Add(failed == 0 ? $"Passed {Log.Count} Windows checks." : $"{failed} of {Log.Count} checks failed."); File.WriteAllLines(Path.Combine(shots, "results.txt"), Log);
@@ -51,6 +51,7 @@ static class Program {
         if (link != null) try { using var client = new HttpClient(); reply = ((int)(await client.GetAsync(link)).StatusCode).ToString(); } catch (HttpRequestException e) { reply = e.Message; }
         var pictures = await Js("JSON.stringify([...document.images].map(i=>new URL(i.src).host+' '+i.naturalWidth))"); Check(reply != "200" || pictures.Contains("rbxcdn.com 256"), $"game pictures show: {pictures}, picture server: {reply}");
         foreach (var page in new[] { "library", "servers", "shaders", "circle", "daily", "hud", "appearance", "guide" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
+        Check(await Js("!!document.querySelector('[data-page=mods]')") == (Native.Store ? "false" : "true"), "Roblox Mods is left out of the Store version only");
         await Js("go('chat')");
         Check(await Until(() => chat != null), "the chat page opens");
         for (var i = 0; i < 100 && await chat!.Js("document.body.innerText.includes('Get my code')") != "true"; i++) await Task.Delay(100);

@@ -67,6 +67,11 @@ function codePanel(){
       button('Use another name',async()=>{await setClaim(null);notice('');renderLogin();})),steps,
     el('small',"Everyone has to be able to see your bio while Nova checks it. If the check can't see it, change that in Roblox's privacy settings."));
 }
+function rules(){
+  const box=el('details'),list=el('ul');box.append(el('summary','Chat rules'),list);
+  for(const rule of ['Be kind. No bullying, threats, hate or sexual talk.',"Don't share passwords, your real name, your phone number or where you live. Don't ask others for theirs.",'No scams, spam or cheats, and no links to them.','You must be 13 or older.',"If you see something bad, click the person's name and press Report or Block."])list.append(el('li',rule));
+  return box;
+}
 function login(){
   if(state.claim)return codePanel();
   const name=el('input');name.placeholder='Your Roblox username or ID';name.maxLength=21;name.autocomplete='off';name.spellcheck=false;
@@ -78,7 +83,7 @@ function login(){
   name.onkeydown=e=>{if(e.key==='Enter')join.click();};
   return panel(el('h1','Nova Chat'),el('p','Type your Roblox username or ID. Nova gives you a code to put in your Roblox bio, to check the account is yours. No password needed.','muted'),name,join,
     el('small','Everyone using Nova Chat can see your name and message you. Never share passwords or where you live.'),
-    el('small','The person who runs Nova Chat can read messages and reports. Signing out deletes your chat profile and messages.'));
+    el('small','The person who runs Nova Chat can read messages and reports. Signing out deletes your chat profile and messages.'),rules());
 }
 function renderLogin(){$('account').replaceChildren();$('callbar').replaceChildren();callSignature='';$('app').replaceChildren(login());}
 async function logout(){if(!confirm('Sign out? This deletes your chat profile and your messages.'))return;closeCall();try{await api('/api/logout',{});}finally{await clearSession();renderLogin();notice('Signed out.');}}
@@ -190,7 +195,7 @@ function chatView(room){
       await api('/api/room/leave',{room:room.id});state.room=GLOBAL;await refresh();render();},'danger'):null));
   if(other)content.append(personActions(other));
   if(room.kind==='group')content.append(row(...others(room).map(who)));
-  if(room.kind==='global')content.append(el('small','Everyone here can read this. Click a name to chat privately, or to block or report them. Never share passwords or where you live.'));
+  if(room.kind==='global')content.append(el('small','Everyone here can read this. Click a name to chat privately, or to block or report them. Never share passwords or where you live.'),rules());
   const box=el('div',null,'messages');box.id='messages';fillMessages(box);
   const text=el('textarea');text.placeholder='Message '+title(room);text.setAttribute('aria-label',text.placeholder);text.maxLength=500;text.rows=2;
   text.value=state.drafts.get(room.id)||'';text.oninput=()=>state.drafts.set(room.id,text.value);

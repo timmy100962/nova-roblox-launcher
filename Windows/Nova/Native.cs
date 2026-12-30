@@ -29,6 +29,10 @@ static class Native {
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint window, int attribute, out Rect value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 
+    [DllImport("kernel32.dll")] static extern int GetCurrentPackageFullName(ref int length, nint name);
+    /// Whether this is the Microsoft Store version. 15700 means the app isn't in a package.
+    public static readonly bool Store = Packaged(); static bool Packaged() { var length = 0; return GetCurrentPackageFullName(ref length, 0) != 15700; }
+
     public const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, Show = 0x40;
     public static readonly nint OnTop = -1;
 
