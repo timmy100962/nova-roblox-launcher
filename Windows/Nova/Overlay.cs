@@ -51,7 +51,7 @@ sealed class Overlay : NativeWindow, IDisposable {
             pool.FrameArrived += Arrived;
             session = pool.CreateCaptureSession(item); session.IsCursorCaptureEnabled = false;
             // Windows 11 can leave out its yellow border. Windows 10 always draws it.
-            if (Windows.Foundation.Metadata.ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired")) try { session.IsBorderRequired = false; } catch (UnauthorizedAccessException) { }
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) try { session.IsBorderRequired = false; } catch (UnauthorizedAccessException) { }
             Native.SetWindowPos(Handle, below == 0 ? Native.OnTop : below, client.X, client.Y, client.Width, client.Height, Native.NoActivate | Native.Show);
         } catch { Dispose(); throw; } // Nova tries again every few seconds, so nothing may stay behind.
     }
