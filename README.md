@@ -158,7 +158,7 @@ or control Roblox. The built-in games check secret answers locally.
 
 These are in Roblox Mods.
 
-- **Sky changer** has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. A game with its own sky keeps its own.
+- **Sky changer** has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. Most games bring their own sky, so Nova finds the blue sky in the picture of the Roblox window, draws yours there and turns it with the camera. That needs Screen Recording permission and costs some frames. A sky that isn't blue stays, clouds with hard edges can stay, and the new sky can slip a little when you turn fast. You can turn this off and build a copy instead, which only changes games that use Roblox's built-in sky.
 - **FPS mode** makes plastic, studs and water flat, and asks Roblox for the lowest texture quality and graphics level, no grass and less detail far away. It only uses settings on Roblox's public list, and only in the copy. Roblox decides which ones it follows.
 - **Crosshair** draws one of 16 shapes on the middle of the game, in a window that clicks go through. It doesn't aim, click or read the game.
 - **Get mods** installs a Roblox mod from a [GameBanana](https://gamebanana.com/games/2879) link. Nova checks that the mod is for Roblox and that the site's virus scan marked it clean, unpacks it with macOS's own tools, and keeps only pictures and sounds that Roblox already has a place for. From a big collection it downloads only the look you pick. The mods belong to their makers and aren't part of Nova.

@@ -28,6 +28,26 @@ enum RobloxModBuilder {
         return version(copy).map { $0 == version(source) } ?? false
     }
     static var running: [URL] { NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").compactMap(\.bundleURL) }
+    /// Roblox stays in the menu bar after you close its window. Then it is running, but there is nothing to see or lose.
+    static func onlyInMenuBar(_ pids: [pid_t], windows: [[String: Any]]) -> Bool {
+        !pids.isEmpty && !windows.contains { w in
+            (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 && pids.contains((w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value ?? 0)
+        }
+    }
+    static var onlyInMenuBar: Bool {
+        // All windows, so one that is minimized or on another desktop counts too.
+        guard let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return false }
+        return onlyInMenuBar(NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").map(\.processIdentifier), windows: windows)
+    }
+    /// Closes a Roblox that is only in the menu bar. False if one with a window is open, or it doesn't close.
+    @MainActor static func quitMenuBar() async -> Bool {
+        if running.isEmpty { return true }
+        guard onlyInMenuBar else { return false }
+        // The menu bar helper first, or it would start Roblox again.
+        for id in ["com.roblox.RobloxPlayer.MenuBar", "com.roblox.RobloxPlayer"] { NSRunningApplication.runningApplications(withBundleIdentifier: id).forEach { $0.terminate() } }
+        for _ in 0..<50 where !running.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }
+        return running.isEmpty
+    }
     /// Deletes earlier copies, which Nova names with a UUID. Copies that are open are left for next time.
     static func removeOldBuilds(_ directory: URL, keeping id: UUID, running: [URL]) {
         let inUse = Set(running.map { $0.deletingLastPathComponent().lastPathComponent })

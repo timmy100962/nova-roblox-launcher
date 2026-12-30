@@ -60,7 +60,7 @@ MainActor.assumeIsolated {
 
     // FPS mode and shaders don't mix, and a downloaded sky or cursor replaces the built-in one.
     store.state.gameShader = GameShaderPreferences(shader: .shadows); store.setFPSMode(true)
-    guard store.mods.fpsMode == true, store.gameShader.shader == .off else { fatalError("FPS mode leaves the shader on") }
+    guard store.mods.fpsMode == true, store.gameShader.shader == .off, !store.liveSky else { fatalError("FPS mode leaves the shader or the live sky on") }
     store.setSky(.galaxy); store.setShiftLock(Crosshair())
     store.use(RobloxPack(id: UUID().uuidString, name: "x", files: ["PlatformContent/pc/textures/sky/sky512_ft.tex"]))
     guard store.mods.sky == nil, store.mods.shiftLock != nil, store.mods.packIDs.count == 1 else { fatalError("A downloaded sky doesn't replace the built-in one") }

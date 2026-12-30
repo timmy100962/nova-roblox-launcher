@@ -186,28 +186,38 @@ final class GameShaderController: ObservableObject {
     private var retryAfter = Date.distantPast
     private var stage = RobloxStage(), lastLook = Date.distantPast, inGame = true
     private var home = RobloxHomePreferences(), art: MTLTexture?
+    private var sky: LiveSky?, faces: MTLTexture?
     init(store: LauncherStore) { self.store = store }
     private var look: GameShaderPreferences { store?.gameShader ?? GameShaderPreferences() }
     /// Whether there is something to draw on what Roblox shows now.
-    private var wanted: Bool { inGame ? look.shader != .off : art != nil }
+    private var wanted: Bool { inGame ? look.shader != .off || faces != nil : art != nil }
     private var status: String {
-        if inGame { return look.shader == .off ? "Ready. It shows on the Roblox home page." : "\(look.shader.rawValue) is on." }
-        return art == nil ? "Ready. Shaders start when you join a game." : "Your Roblox background is on."
+        if inGame { return look.shader != .off ? "\(look.shader.rawValue) is on." : sky != nil ? "Your sky is on." : "Ready. It shows on the Roblox home page." }
+        return art == nil ? "Ready. It starts when you join a game." : "Your Roblox background is on."
     }
 
     func refresh(askForPermission: Bool = false) {
         let home = store?.robloxHome ?? RobloxHomePreferences()
-        guard look.shader != .off || home.style != .original else { stop(); say(""); return }
+        let sky = store.flatMap { $0.liveSky ? LiveSky($0.mods, directory: $0.directory) : nil }
+        guard look.shader != .off || home.style != .original || sky != nil else { self.sky = nil; faces = nil; stop(); say(""); return }
         guard let gpu = GameShaderGPU.shared else { say("This Mac can't run game shaders."); return }
         if home != self.home {
             self.home = home
             art = home.style == .original ? nil : (try? RobloxLoadingArt.draw(home.style, color: home.color, second: home.second, picture: home.image, width: 1920, height: 1200)).flatMap(gpu.texture)
         }
+        if sky != self.sky {
+            self.sky = sky
+            if sky == nil { faces = nil }
+            Task {
+                guard let sky, let sides = await Task.detached(operation: { sky.sides() }).value, sky == self.sky else { return }
+                faces = SkyPainter.texture(sides, device: gpu.device); refresh()
+            }
+        }
         guard CGPreflightScreenCaptureAccess() || (askForPermission && CGRequestScreenCaptureAccess()) else {
             say("Turn on Nova in System Settings → Privacy & Security → Screen & System Audio Recording, then quit and reopen Nova.")
             return
         }
-        output?.use(look, art: inGame ? nil : art)
+        output?.use(look, art: inGame ? nil : art, sky: faces)
         if timer == nil {
             let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
             timer = t; RunLoop.main.add(t, forMode: .common)
@@ -232,7 +242,7 @@ final class GameShaderController: ObservableObject {
         }
         if Date().timeIntervalSince(lastLook) > 3 { stage.look(); lastLook = Date() }
         let now = stage.read(), playing = now == nil || now == "UGCGame" // Without a log, Nova can't tell, so shaders stay on.
-        if playing != inGame { inGame = playing; output?.use(look, art: inGame ? nil : art) }
+        if playing != inGame { inGame = playing; output?.use(look, art: inGame ? nil : art, sky: faces) }
         guard wanted else {
             if target != nil { end() }
             say(status); return
@@ -259,7 +269,7 @@ final class GameShaderController: ObservableObject {
             config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
             config.pixelFormat = kCVPixelFormatType_32BGRA; config.colorSpaceName = CGColorSpace.sRGB
             config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
-            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, scale: scale) { [weak self] error in
+            let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale) { [weak self] error in
                 Task { @MainActor in self?.failed(error, run) }
             }
             // Only the Roblox window is captured, so Nova never films its own filter.
@@ -275,7 +285,7 @@ final class GameShaderController: ObservableObject {
     private func failed(_ error: Error, _ run: Int) {
         guard run == self.run else { return }
         if (error as? SCStreamError)?.code == .userStopped {
-            store?.setGameShader { $0.shader = .off }; store?.setRobloxHome { $0.style = .original } // Stopped from the menu bar.
+            store?.setGameShader { $0.shader = .off }; store?.setRobloxHome { $0.style = .original }; store?.setLiveSky(false) // Stopped from the menu bar.
             return
         }
         end(); retryAfter = Date().addingTimeInterval(3)

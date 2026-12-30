@@ -406,7 +406,47 @@ if hasGPU {
         require(g < 9 && h < 9, "\(look): top and bottom meet the sides: \(g) \(h)")
     }
 }
+// Roblox in the menu bar has no window. A game that is open, minimized or on another desktop does.
+func window(_ pid: Int, _ layer: Int) -> [String: Any] { [kCGWindowOwnerPID as String: NSNumber(value: pid), kCGWindowLayer as String: NSNumber(value: layer)] }
+require(RobloxModBuilder.onlyInMenuBar([7], windows: [window(7, 101), window(8, 0)]), "A Roblox without a window may be closed")
+require(!RobloxModBuilder.onlyInMenuBar([7], windows: [window(7, 0)]) && !RobloxModBuilder.onlyInMenuBar([], windows: []), "One with a window is never closed")
 print("Passed sky, FPS mode and mod link checks.")
+
+// The live sky: a spot and its direction lead back to the same camera, and the sky in a picture is found, swapped and followed.
+let camera = SkyCamera(yaw: 0.7, pitch: -0.3), back = SkyCamera.showing(camera.direction(0.5, 0.2), 0.5, 0.2)
+require(abs(back.yaw - 0.7) < 1e-9 && abs(back.pitch + 0.3) < 1e-9, "The camera can be worked out from a spot")
+var skyMods = RobloxModProfile(); let noPacks = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+require(LiveSky(skyMods, directory: noPacks) == nil, "No sky was picked"); skyMods.sky = "galaxy"
+require(LiveSky(skyMods, directory: noPacks)?.sky == .galaxy, "The picked sky is drawn"); skyMods.packIDs = ["../escape"]; skyMods.sky = nil
+require(LiveSky(skyMods, directory: noPacks) == nil, "A mod that isn't there has no sky")
+if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ in
+    let c = CGContext(data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+    return RobloxSkyGPU.shared!.texture(NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!)!
+}, device: gpu.device) {
+    let wide = 640, high = 360
+    func game(turned: Int = 0, wall: Bool = false) -> CGImage {
+        let c = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        func fill(_ r: Double, _ g: Double, _ b: Double, _ x: Int, _ y: Int, _ w: Int, _ h: Int) { c.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1)); c.fill(CGRect(x: x, y: y, width: w, height: h)) }
+        for y in 160..<high { let t = wall ? 0 : Double(high - y) / 200; fill(0.2 + 0.5 * t, 0.42 + 0.4 * t, 0.84 + 0.1 * t, 0, y, wide, 1) }
+        for x in 0..<80 { for y in 0..<8 { let s = Double((x * 37 + y * 91) % 10) / 10; fill(0.3 + 0.4 * s, 0.6 - 0.3 * s, 0.1, x * 20 - 400 - turned, y * 20, 20, 20) } }
+        for n in 0..<14 { let h = 20 + n * 29 % 50; for k in 0..<h / 10 { fill(0.5 + Double(n % 5) * 0.09, 0.3, k % 2 == 0 ? 0.2 : 0.05, n * 71 - 100 - turned, 160 + k * 10, 26, 10) } } // Towers
+        fill(0.1, 0.3, 0.95, 260, 300, 120, 30); fill(1, 1, 1, 300, 310, 40, 10) // A blue button
+        return c.makeImage()!
+    }
+    func color(_ image: CGImage?, _ x: Int, _ y: Int) -> [Int] { let c = NSBitmapImageRep(cgImage: image!).colorAt(x: x, y: y)!; return [c.redComponent, c.greenComponent, c.blueComponent].map { Int($0 * 255 + 0.5) } }
+    let painter = SkyPainter(faces: red), before = game(), after = gpu.image(before, look: .init(), sky: painter)
+    for spot in [(40, 30), (600, 20), (450, 90)] { let c = color(after, spot.0, spot.1); require(c[0] > 240 && c[1] < 15 && c[2] < 15, "The sky is swapped at \(spot): \(c)") }
+    for spot in [(320, 45), (270, 45), (100, 300), (500, 250), (55, 190)] { require(zip(color(after, spot.0, spot.1), color(before, spot.0, spot.1)).allSatisfy { abs($0 - $1) < 4 }, "Buttons, towers and the ground stay at \(spot)") }
+    _ = gpu.image(game(turned: 8), look: .init(), sky: painter)
+    let turn = painter.finder.camera.yaw, wanted = 8 * SkyCamera.slope / 180
+    require(abs(turn - wanted) < wanted * 0.25, "The sky turns with the game: \(turn) for \(wanted)")
+    let shaded = color(gpu.image(before, look: .init(shader: .shadows), sky: SkyPainter(faces: red)), 450, 90)
+    require(shaded[0] > 120 && shaded[2] < 40, "A shader goes over the new sky: \(shaded)")
+    let wall = game(wall: true)
+    require(zip(color(gpu.image(wall, look: .init(), sky: SkyPainter(faces: red)), 450, 90), color(wall, 450, 90)).allSatisfy { abs($0 - $1) < 4 }, "A flat blue wall is not a sky")
+}
+print("Passed live sky checks.")
 
 // Roblox points with the middle of a cursor picture, so arrow tips have to be there.
 func pixelsOf(_ image: CGImage) -> [UInt8] {

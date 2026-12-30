@@ -449,6 +449,7 @@ struct LauncherState: Codable {
     var crosshair: CrosshairPreferences? = nil
     var robloxHome: RobloxHomePreferences? = nil
     var gameShader: GameShaderPreferences? = nil
+    var liveSky: Bool? = nil
     var aiGuess: AIGuessPreferences? = nil
     var localAIUsage: LocalAIUsage? = nil
     var circleWalk: CircleWalkPreferences? = nil

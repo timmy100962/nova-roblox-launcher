@@ -33,6 +33,7 @@ extension LauncherStore {
         p.packIDs.removeAll { $0 == id }
         if enabled { p.packIDs.append(id) }
         state.robloxMods = p
+        gameShaders.refresh() // It draws the sky of a mod.
     }
     var mods: RobloxModProfile { state.robloxMods ?? RobloxModProfile() }
     func modBinding<T>(_ key: WritableKeyPath<RobloxModProfile, T>) -> Binding<T> {
@@ -136,7 +137,7 @@ extension LauncherStore {
                     return built
                 }.value
                 managedRecord = result
-                modBuildMessage = "Copy built successfully. Quit Roblox, then choose Launch Roblox."
+                modBuildMessage = "Copy built successfully. Now press Launch Roblox. If Roblox is open, quit it first."
                 modBuildFailed = false
             } catch {
                 let message = "Build failed: \(error.localizedDescription)"
@@ -149,7 +150,10 @@ extension LauncherStore {
     private var moddedApp: URL? { managedReady ? managedRecord.map { RobloxModBuilder.appURL(directory, $0.versionID) } : nil }
     /// False when nothing was opened, so callers don't cover the reason with a success message.
     func openRoblox(_ link: URL) -> Bool {
-        let running = RobloxModBuilder.running.first, modded = mods.hasEnabledMods
+        let modded = mods.hasEnabledMods
+        var running = RobloxModBuilder.running.first
+        // The normal Roblox in the menu bar would open the game without the mods.
+        if modded, running?.standardizedFileURL.path != moddedApp?.standardizedFileURL.path, RobloxModBuilder.onlyInMenuBar { running = nil }
         if modded, running == nil, moddedApp == nil {
             navigate(.mods); notify("Build the current Roblox mods first."); return false
         }
@@ -164,7 +168,7 @@ extension LauncherStore {
     }
     func openManaged() {
         guard let app = moddedApp else { notify("Build the current mod profile first."); return }
-        guard RobloxModBuilder.running.isEmpty else { notify("Quit Roblox before launching the managed copy."); return }
+        guard RobloxModBuilder.running.isEmpty || RobloxModBuilder.onlyInMenuBar else { notify("Quit Roblox first, then press Launch Roblox."); return }
         open(nil, with: app, newCopy: true)
         gameOverlay.arm()
     }
@@ -174,8 +178,13 @@ extension LauncherStore {
         let completion: @Sendable (NSRunningApplication?, Error?) -> Void = { [weak self] _, error in
             if let error { Task { @MainActor in self?.notify("Could not launch: \(error.localizedDescription)") } }
         }
-        if let link { NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config, completionHandler: completion) }
-        else { NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: completion) }
+        Task {
+            if newCopy {
+                guard await RobloxModBuilder.quitMenuBar() else { notify("Quit Roblox first. It has an icon in the menu bar at the top of the screen."); return }
+            }
+            if let link { NSWorkspace.shared.open([link], withApplicationAt: app, configuration: config, completionHandler: completion) }
+            else { NSWorkspace.shared.openApplication(at: app, configuration: config, completionHandler: completion) }
+        }
     }
     func revealManaged() {
         let folder = RobloxModBuilder.root(directory)
@@ -229,7 +238,7 @@ struct RobloxModsView: View {
                     }
                 }
                 GetModsPanel(downloader: store.modDownloader) { dialog = .build }
-                SkyPanel()
+                SkyPanel(controller: store.gameShaders)
                 FPSPanel()
                 CrosshairPanel()
                 GameShaderPanel(controller: store.gameShaders)

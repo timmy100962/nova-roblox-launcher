@@ -8,13 +8,15 @@ final class GameShaderGPU: @unchecked Sendable {
     static let shared = GameShaderGPU()
     let device: MTLDevice
     let queue: MTLCommandQueue
-    private let look, changes, memory: MTLRenderPipelineState
+    private let look, changes, memory, sky: MTLRenderPipelineState
     private let blank: MTLTexture
     /// `page` is the home page's color, then 1 when it should be replaced. `extra` is how much of the art to show each way, then 1 when menus are watched.
     private struct Uniforms {
         var pixel: SIMD2<Float>, mode: Float, strength: Float, page = SIMD4<Float>(), extra = SIMD4<Float>(1, 1, 0, 0)
         var cards = (SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>(), SIMD4<Float>())
     }
+    /// The camera's turn as cosines and sines, the slopes at the picture's edges with the share of the squares it covers, and how small a copy of the sky to use.
+    private struct Air { var turn, size: SIMD4<Float>, level: Float }
     /// The home page's flat color, and the colors of the see-through cards on it.
     struct Page: Equatable { var color: SIMD3<Float>, cards: [SIMD3<Float>] = [] }
     private static let source = """
@@ -199,6 +201,30 @@ final class GameShaderGPU: @unchecked Sendable {
         // Never brighter than the window's own transparency, so its rounded corners stay clear.
         return float4(clamp(mix(c, o, amount), 0.0, source.a), source.a);
     }
+    struct Air { float4 turn; float4 size; float level; };
+    // Puts another sky where the game's sky is. `near` holds the sky's own color around every spot, and `inside` which squares are all sky.
+    fragment float4 skyFragment(Vertex v [[stage_in]], texture2d<float> game [[texture(0)]], texture2d<float> near [[texture(1)]], texture2d<float> inside [[texture(2)]],
+                                texture2d_array<float> faces [[texture(3)]], constant Air &a [[buffer(0)]]) {
+        float4 source = game.sample(smooth, v.uv);
+        float2 square = v.uv * a.size.zw;
+        float4 around = near.sample(smooth, square);
+        if (around.a < 0.01) return source;
+        float3 c = source.rgb, old = around.rgb / around.a;
+        float apart = most(abs(c - old));
+        float edge = saturate((0.17 - apart) / 0.13) * smoothstep(0.02, 0.10, around.a);
+        float amount = max(edge, saturate((0.40 - apart) / 0.16) * smoothstep(0.5, 0.95, inside.sample(smooth, square).r));
+        // The same way round as Roblox joins its six pictures.
+        float x = (v.uv.x * 2.0 - 1.0) * a.size.x, y = (1.0 - v.uv.y * 2.0) * a.size.y, ahead = a.turn.z - y * a.turn.w;
+        float3 d = float3(x * a.turn.x + ahead * a.turn.y, y * a.turn.z + a.turn.w, x * a.turn.y - ahead * a.turn.x), s = abs(d);
+        uint face; float2 p;
+        if (s.y >= s.x && s.y >= s.z) { face = d.y > 0 ? 4 : 5; p = float2(-d.z, d.y > 0 ? -d.x : d.x) / s.y; }
+        else if (s.x >= s.z) { face = d.x > 0 ? 1 : 3; p = float2(d.x > 0 ? d.z : -d.z, -d.y) / s.x; }
+        else { face = d.z < 0 ? 0 : 2; p = float2(d.z < 0 ? d.x : -d.x, -d.y) / s.z; }
+        float3 fresh = faces.sample(wide, p * 0.5 + 0.5, face, level(a.level)).rgb;
+        // On an edge only the old sky's share of the pixel is swapped, so leaves and hair keep their own color.
+        float3 o = mix(c + (fresh - old) * amount, fresh, smoothstep(0.7, 1.0, amount));
+        return float4(clamp(o, 0.0, source.a), source.a);
+    }
     """
     private init?() {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
@@ -209,9 +235,9 @@ final class GameShaderGPU: @unchecked Sendable {
             for (index, format) in formats.enumerated() { d.colorAttachments[index].pixelFormat = format }
             return try? device.makeRenderPipelineState(descriptor: d)
         }
-        guard let look = pipeline("gameFragment", .bgra8Unorm), let changes = pipeline("changeFragment", .rg8Unorm), let memory = pipeline("memoryFragment", vertex: "memoryVertex", .rgba16Float, .rgba16Float, .rg8Unorm),
+        guard let look = pipeline("gameFragment", .bgra8Unorm), let sky = pipeline("skyFragment", .bgra8Unorm), let changes = pipeline("changeFragment", .rg8Unorm), let memory = pipeline("memoryFragment", vertex: "memoryVertex", .rgba16Float, .rgba16Float, .rg8Unorm),
               let blank = device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)) else { return nil }
-        self.device = device; self.queue = queue; self.look = look; self.changes = changes; self.memory = memory; self.blank = blank
+        self.device = device; self.queue = queue; self.look = look; self.changes = changes; self.memory = memory; self.sky = sky; self.blank = blank
     }
     /// Remembers which parts of a game are menus. Each stream has its own.
     final class Watch {
@@ -230,7 +256,7 @@ final class GameShaderGPU: @unchecked Sendable {
         guard let changes = texture(.rg8Unorm), past.count == 3, next.count == 3 else { return nil }
         return Watch(changes: changes, past: past, next: next)
     }
-    private func draw(_ pipeline: MTLRenderPipelineState, _ textures: [MTLTexture], _ uniforms: Uniforms, to targets: [MTLTexture], changes: MTLTexture? = nil, in commands: MTLCommandBuffer) {
+    private func draw<U>(_ pipeline: MTLRenderPipelineState, _ textures: [MTLTexture], _ uniforms: U, to targets: [MTLTexture], changes: MTLTexture? = nil, in commands: MTLCommandBuffer) {
         let pass = MTLRenderPassDescriptor()
         for (index, target) in targets.enumerated() {
             pass.colorAttachments[index].texture = target
@@ -241,7 +267,7 @@ final class GameShaderGPU: @unchecked Sendable {
         encoder.setRenderPipelineState(pipeline)
         for (index, texture) in textures.enumerated() { encoder.setFragmentTexture(texture, index: index) }
         if let changes { encoder.setVertexTexture(changes, index: 0) }
-        encoder.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
+        encoder.setFragmentBytes(&u, length: MemoryLayout<U>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
     }
@@ -249,9 +275,19 @@ final class GameShaderGPU: @unchecked Sendable {
         guard let blit = commands.makeBlitCommandEncoder() else { return }
         blit.generateMipmaps(for: texture); blit.endEncoding()
     }
-    /// In a game, pass `watch` to leave its menus alone. On the home page, pass the page's colors and the art to put there instead.
-    func encode(_ game: MTLTexture, to target: MTLTexture, look: GameShaderPreferences, scale: CGFloat, watch: Watch? = nil,
-                home: (page: Page, art: MTLTexture)? = nil, in commands: MTLCommandBuffer) {
+    /// In a game, pass `watch` to leave its menus alone, and `sky` to swap the sky it found. On the home page, pass the page's colors and the art to put there instead.
+    func encode(_ source: MTLTexture, to target: MTLTexture, look: GameShaderPreferences, scale: CGFloat, watch: Watch? = nil,
+                home: (page: Page, art: MTLTexture)? = nil, sky: SkyPainter? = nil, in commands: MTLCommandBuffer) {
+        var game = source
+        if let sky, let near = sky.near, let inside = sky.inside, let canvas = look.shader == .off ? target : sky.canvas(like: game) {
+            let camera = sky.finder.camera, slope = Float(SkyCamera.slope), width = Float(game.width), height = Float(game.height), square = Float(SkyFinder.cell * max(1, Int(scale)))
+            let air = Air(turn: SIMD4(Float(cos(camera.yaw)), Float(sin(camera.yaw)), Float(cos(camera.pitch)), Float(sin(camera.pitch))),
+                          size: SIMD4(slope * width / height, slope, width / square / Float(sky.finder.wide), height / square / Float(sky.finder.high)),
+                          level: max(0, log2(Float(sky.faces.width) * slope / height)))
+            draw(self.sky, [game, near, inside, sky.faces], air, to: [canvas], in: commands)
+            if look.shader == .off { return }
+            game = canvas
+        }
         // Effect sizes are in points, so they look the same on Retina and normal screens.
         var u = Uniforms(pixel: SIMD2(Float(scale) / Float(game.width), Float(scale) / Float(game.height)),
                          mode: look.shader.index, strength: Float(min(1, max(0, look.strength))))
@@ -307,13 +343,14 @@ final class GameShaderGPU: @unchecked Sendable {
                   bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
     }
     /// One still picture, for the previews.
-    func image(_ image: CGImage, look: GameShaderPreferences, watch: Watch? = nil, home: CGImage? = nil) -> CGImage? {
+    func image(_ image: CGImage, look: GameShaderPreferences, watch: Watch? = nil, home: CGImage? = nil, sky: SkyPainter? = nil) -> CGImage? {
         let w = image.width, h = image.height
         guard let ctx = Self.canvas(w, h), let pixels = ctx.data, let input = texture(image), let output = texture(image), let commands = queue.makeCommandBuffer() else { return nil }
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
         var swap: (page: Page, art: MTLTexture)?
         if let home, let page = Self.page(pixels, width: w, height: h, row: w * 4), let art = texture(home) { swap = (page, art) }
-        encode(input, to: output, look: look, scale: 1, watch: watch, home: swap, in: commands)
+        let found = sky?.look(pixels, width: w, height: h, row: w * 4, scale: 1, device: device) == true
+        encode(input, to: output, look: look, scale: 1, watch: watch, home: swap, sky: found ? sky : nil, in: commands)
         commands.commit(); commands.waitUntilCompleted()
         guard commands.status == .completed else { return nil }
         output.getBytes(pixels, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
@@ -359,10 +396,11 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
     private let scale: CGFloat
     private var cache: CVMetalTextureCache?
     private var look: GameShaderPreferences, art: MTLTexture?, page: GameShaderGPU.Page?
-    private var watch: GameShaderGPU.Watch?
+    private var watch: GameShaderGPU.Watch?, sky: SkyPainter?
     private let stopped: @Sendable (Error) -> Void
-    init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, scale: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
+    init(gpu: GameShaderGPU, look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?, scale: CGFloat, stopped: @escaping @Sendable (Error) -> Void) {
         self.gpu = gpu; self.look = look; self.art = art; self.scale = scale; self.stopped = stopped
+        self.sky = sky.map(SkyPainter.init)
         super.init()
         CVMetalTextureCacheCreate(nil, nil, gpu.device, nil, &cache)
         layer.device = gpu.device; layer.pixelFormat = .bgra8Unorm
@@ -370,10 +408,11 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
         layer.isOpaque = false
         layer.colorspace = CGColorSpace(name: CGColorSpace.sRGB); layer.contentsScale = scale
     }
-    /// `art` replaces the home page's background. In a game it is nil and the look is used.
-    func use(_ look: GameShaderPreferences, art: MTLTexture?) {
+    /// `art` replaces the home page's background. In a game it is nil, and the look and the sky's six sides are used.
+    func use(_ look: GameShaderPreferences, art: MTLTexture?, sky: MTLTexture?) {
         work.async {
-            if (art == nil) != (self.art == nil) { self.watch?.fresh = true; self.page = nil }
+            if (art == nil) != (self.art == nil) { self.watch?.fresh = true; self.page = nil; self.sky?.finder.forget() }
+            if sky !== self.sky?.faces { self.sky = sky.map(SkyPainter.init) }
             self.look = look; self.art = art
         }
     }
@@ -393,7 +432,13 @@ final class GameShaderStream: NSObject, SCStreamOutput, SCStreamDelegate, @unche
             gpu.encode(game, to: drawable.texture, look: .init(), scale: scale, home: page.map { ($0, art) }, in: commands)
         } else {
             if watch == nil { watch = gpu.watch(width: w, height: h, scale: scale) }
-            gpu.encode(game, to: drawable.texture, look: look, scale: scale, watch: watch, in: commands)
+            var found = false
+            if let sky {
+                CVPixelBufferLockBaseAddress(buffer, .readOnly)
+                if let bytes = CVPixelBufferGetBaseAddress(buffer) { found = sky.look(bytes, width: w, height: h, row: CVPixelBufferGetBytesPerRow(buffer), scale: scale, device: gpu.device) }
+                CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+            }
+            gpu.encode(game, to: drawable.texture, look: look, scale: scale, watch: watch, sky: found ? sky : nil, in: commands)
         }
         commands.addCompletedHandler { _ in _ = wrapped } // Keeps the picture alive until the GPU is done with it.
         commands.present(drawable); commands.commit()

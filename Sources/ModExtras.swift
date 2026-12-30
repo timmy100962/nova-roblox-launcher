@@ -3,14 +3,20 @@ import AppKit
 
 extension LauncherStore {
     /// Changes the mod choices and says what to do next.
-    private func choose(_ text: String, _ change: (inout RobloxModProfile) -> Void) {
+    private func choose(_ text: String, next: String = "Build the copy to use it.", _ change: (inout RobloxModProfile) -> Void) {
         var p = mods; change(&p); state.robloxMods = p
-        modBuildMessage = p.hasEnabledMods ? "\(text) Build the copy to use it." : text; modBuildFailed = false
+        modBuildMessage = p.hasEnabledMods ? "\(text) \(next)" : text; modBuildFailed = false
+        gameShaders.refresh(askForPermission: liveSky && LiveSky(p, directory: directory) != nil) // It draws the sky.
     }
-    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.") { $0.sky = sky?.rawValue } }
+    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.", next: sky != nil && liveSky ? "It shows when you're in a game." : "Build the copy to use it.") { $0.sky = sky?.rawValue } }
+    /// Whether the picked sky is also drawn over games that bring their own.
+    var liveSky: Bool { state.liveSky ?? true }
+    func setLiveSky(_ on: Bool) { state.liveSky = on; gameShaders.refresh(askForPermission: on) }
     func setFPSMode(_ on: Bool) {
+        // Shaders cost frames, and so does drawing the sky.
+        if on, gameShader.shader != .off { setGameShader { $0.shader = .off } }
+        if on, liveSky { setLiveSky(false) }
         choose(on ? "FPS mode selected." : "FPS mode turned off.") { $0.fpsMode = on ? true : nil }
-        if on, gameShader.shader != .off { setGameShader { $0.shader = .off } } // Shaders cost frames.
     }
     func setShiftLock(_ look: Crosshair?) { choose(look == nil ? "Roblox's own Shift Lock crosshair selected." : "Shift Lock crosshair selected.") { $0.shiftLock = look } }
     var crosshair: CrosshairPreferences { state.crosshair ?? CrosshairPreferences() }
@@ -235,18 +241,21 @@ struct GetModsPanel: View {
 
 struct SkyPanel: View {
     @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameShaderController
     private var packSky: Bool { store.mods.sky == nil && RobloxPacks.list(store.directory).contains { store.mods.packIDs.contains($0.id) && $0.files.contains { $0.contains("/sky512_") } } }
     var body: some View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold))
-                Text("Pick a sky, then build the copy.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
+                Text("Pick a sky, then join a game.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 165, maximum: 260), spacing: 12, alignment: .top)], spacing: 12) {
                     tile(nil, on: store.mods.sky == nil)
                     ForEach(RobloxSky.allCases) { sky in tile(sky, on: store.mods.sky == sky.rawValue) }
                 }
-                Text("You see it in games that use Roblox's normal sky. A game with its own sky keeps its own.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
+                Toggle("Draw it over the game", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
+                if store.liveSky, store.mods.sky != nil || packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }
+                Text("Most games bring their own sky, so Nova finds the blue sky in the picture and draws yours there. It needs no copy, but it costs some frames and it can slip a little when you turn fast. A sky that isn't blue stays. With this off, build a copy, and only games with Roblox's built-in sky show yours.")
+                    .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
     }
@@ -290,7 +299,7 @@ struct FPSPanel: View {
                 }.tint(store.accent)
                 Text("Makes Roblox simpler so it can run faster: flat plastic, studs and water, blurry textures, no grass, less detail far away and the lowest graphics level. Then build the copy.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(13)).foregroundStyle(.white.opacity(0.74))
-                Text("Turning it on turns game shaders off, because they cost frames. Pictures that a game's maker added stay, just blurrier. Roblox decides which of these settings it follows, and it can change that in an update.")
+                Text("Turning it on turns off game shaders and drawing the sky over the game, because they cost frames. Pictures that a game's maker added stay, just blurrier. Roblox decides which of these settings it follows, and it can change that in an update.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
