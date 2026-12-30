@@ -187,7 +187,7 @@ private struct CircleWalkControls: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Circle walk", systemImage: "arrow.trianglehead.clockwise").font(store.font(21, .bold))
                         Text("Walk a repeating loop using the standard WASD controls while the Roblox game is focused.")
-                            .font(store.font(13)).foregroundStyle(.white.opacity(0.68))
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                         Picker("Walking speed", selection: store.circleBinding(\.speed)) {
                             ForEach(CircleWalkSpeed.allCases) { Text($0.rawValue).tag($0) }
                         }.pickerStyle(.segmented).disabled(controller.active)
@@ -206,7 +206,7 @@ private struct CircleWalkControls: View {
                         }
                         Text(controller.message).font(store.font(13)).foregroundStyle(store.accent)
                         Text("After arming, switch to the Roblox game within 30 seconds. Stop from the menu bar or use Control–Option–X when the shortcut is available. Switching away from Roblox stops the walk.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         if controller.active && !controller.shortcutAvailable {
                             Text("The global shortcut is unavailable. Use the menu bar stop control.")
                                 .font(store.font(12)).foregroundStyle(store.accent)
@@ -217,7 +217,7 @@ private struct CircleWalkControls: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Accessibility permission", systemImage: "lock.shield").font(store.font(18, .bold))
                         Text("macOS requires permission for Nova to send movement keys. Use the button to open the permission prompt, then enable Nova in System Settings.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         NovaButton(title: "Request Accessibility permission", icon: "gearshape") { controller.requestPermission() }
                     }
                 }
@@ -225,7 +225,7 @@ private struct CircleWalkControls: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("Before you start", systemImage: "info.circle").font(store.font(18, .bold))
                         Text("Close chat and menus, and keep the camera steady. The path depends on the game's controls and obstacles. Roblox can still disconnect idle players. Check the experience rules before using automation, as it may put your account at risk.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                     }
                 }
             }.padding(28)
@@ -245,7 +245,7 @@ private struct CircleWalkHUDButtons: View {
             NovaButton(title: controller.active ? "Stop circle walk" : "Arm circle walk", icon: "arrow.trianglehead.clockwise") {
                 if controller.active { controller.stop() } else { controller.arm(store.circlePreferences) }
             }
-            Text(controller.message).font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+            Text(controller.message).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             NovaButton(title: "AFK settings", icon: "slider.horizontal.3") { store.gameOverlay.openSettings(.circle) }
         }
     }

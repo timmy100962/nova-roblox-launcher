@@ -37,66 +37,63 @@ private struct HomeFeed: View {
         return list
     }
     var body: some View {
-        ZStack {
-            CustomBackdrop(appearance: store.homeAppearance)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Eyebrow(text: "Nova home")
-                            Text("Play and connect").font(store.font(27,.bold))
-                        }
-                        Spacer()
-                        NovaButton(title: "Background", icon: "paintpalette") { backgroundEditor = true }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Eyebrow(text: "Nova home")
+                        Text("Play and connect").font(store.font(27,.bold))
                     }
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Label("Nova friends", systemImage: "person.2.fill").font(store.font(19,.bold))
-                            Spacer()
-                            NovaButton(title: "Social", icon: "bubble.left.and.bubble.right") { store.navigate(.social) }
-                        }
-                        if let me = client.me {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(alignment: .top, spacing: 15) {
-                                    ForEach(client.friends) { person in
-                                        Button { store.openSocialChat(person.id) } label: {
-                                            VStack(spacing: 5) {
-                                                SocialAvatar(person: person, size: 58)
-                                                Text(person.display).font(store.font(12,.semibold)).lineLimit(1)
-                                            }.frame(width: 82)
-                                        }.buttonStyle(.plain)
-                                    }
+                    Spacer()
+                    NovaButton(title: "Background", icon: "paintpalette") { backgroundEditor = true }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label("Nova friends", systemImage: "person.2.fill").font(store.font(19,.bold))
+                        Spacer()
+                        NovaButton(title: "Social", icon: "bubble.left.and.bubble.right") { store.navigate(.social) }
+                    }
+                    if let me = client.me {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 15) {
+                                ForEach(client.friends) { person in
+                                    Button { store.openSocialChat(person.id) } label: {
+                                        VStack(spacing: 5) {
+                                            SocialAvatar(person: person, size: 58)
+                                            Text(person.display).font(store.font(12,.semibold)).lineLimit(1)
+                                        }.frame(width: 82)
+                                    }.buttonStyle(.plain)
                                 }
                             }
-                            if client.friends.isEmpty { Text("No friends yet. Click someone in Social and press Add friend.").font(store.font(12)).foregroundStyle(.white.opacity(0.7)) }
-                            Text("Chatting as @\(me.username)").font(store.font(11)).foregroundStyle(.white.opacity(0.65))
-                        } else {
-                            Text(client.message).font(store.font(13)).foregroundStyle(.white.opacity(0.7))
-                            NovaButton(title: "Start chatting", icon: "person.crop.circle.badge.plus") { store.navigate(.social) }
                         }
+                        if client.friends.isEmpty { Text("No friends yet. Click someone in Social and press Add friend.").font(store.font(12)).foregroundStyle(.white.opacity(0.7)) }
+                        Text("Chatting as @\(me.username)").font(store.font(11)).foregroundStyle(.white.opacity(0.74))
+                    } else {
+                        Text(client.message).font(store.font(13)).foregroundStyle(.white.opacity(0.7))
+                        NovaButton(title: "Start chatting", icon: "person.crop.circle.badge.plus") { store.navigate(.social) }
                     }
-                    Divider().opacity(0.4)
-                    HStack {
-                        Text("Your games").font(store.font(22,.bold))
-                        Spacer()
-                        NovaButton(title: "Add game", icon: "plus") { store.showAdd = true }
-                    }
-                    HStack {
-                        Picker("Games", selection: $filter) {
-                            ForEach(["All","Favorites","Recent"], id: \.self) { Text($0).tag($0) }
-                        }.pickerStyle(.segmented).frame(maxWidth: 260)
-                        Spacer()
-                        TextField("Search games", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
-                    }
-                    if games.isEmpty {
-                        Text("No games match this view. Add a game or change the filter.")
-                            .font(store.font(13)).foregroundStyle(.white.opacity(0.7))
-                    }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 390), spacing: 14)], spacing: 14) {
-                        ForEach(games) { game in HomeGameTile(game: game) }
-                    }
-                }.padding(22)
-            }
+                }
+                Divider().opacity(0.4)
+                HStack {
+                    Text("Your games").font(store.font(22,.bold))
+                    Spacer()
+                    NovaButton(title: "Add game", icon: "plus") { store.showAdd = true }
+                }
+                HStack {
+                    Picker("Games", selection: $filter) {
+                        ForEach(["All","Favorites","Recent"], id: \.self) { Text($0).tag($0) }
+                    }.pickerStyle(.segmented).frame(maxWidth: 260)
+                    Spacer()
+                    TextField("Search games", text: $search).textFieldStyle(.nova).frame(maxWidth: 180)
+                }
+                if games.isEmpty {
+                    Text("No games match this view. Add a game or change the filter.")
+                        .font(store.font(13)).foregroundStyle(.white.opacity(0.7))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 390), spacing: 14)], spacing: 14) {
+                    ForEach(games) { game in HomeGameTile(game: game) }
+                }
+            }.padding(22)
         }
     }
 }
@@ -122,7 +119,7 @@ private struct HomeGameTile: View {
     let game: GameEntry
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            GameArtwork(placeID: game.placeID).frame(height: 125).clipShape(RoundedRectangle(cornerRadius: 12))
+            GameArtwork(placeID: game.placeID).frame(height: 125).clipShape(RoundedRectangle(cornerRadius: 14))
             Text(game.name).font(store.font(16,.bold)).lineLimit(1)
             HStack {
                 NovaButton(title: "Play", icon: "play.fill", primary: true) { store.launch(game) }
@@ -133,7 +130,7 @@ private struct HomeGameTile: View {
                 }.buttonStyle(.plain).help("Toggle favorite")
             }
         }.padding(10).frame(maxWidth: .infinity, alignment: .leading)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+            .novaGlass(RoundedRectangle(cornerRadius: 24))
     }
 }
 
@@ -157,7 +154,7 @@ struct HomeBackgroundEditor: View {
                     if let name = store.importBackdrop(video: video) { store.homeBinding(\.mediaFile).wrappedValue = name }
                 }
                 Text("Images up to 20 MB and muted looping videos up to 150 MB.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
             SettingSlider(label: "Darken background", value: store.homeBinding(\.dim), range: 0...0.85) { "\(Int($0 * 100))%" }
             HStack {

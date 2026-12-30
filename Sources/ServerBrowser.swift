@@ -158,7 +158,7 @@ struct ServerBrowser: View {
                                 Spacer()
                                 NovaButton(title: "Join game",icon: "play.fill") { store.launch(game) }
                             }
-                        } else { Text("Launch a game from your library to enable quick join.").font(store.font(13)).foregroundStyle(.white.opacity(0.6)) }
+                        } else { Text("Launch a game from your library to enable quick join.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
                         if let last = store.state.lastServer {
                             HStack {
                                 Text("Last selected server · \(last.name)").font(store.font(13))
@@ -168,7 +168,7 @@ struct ServerBrowser: View {
                                 }
                             }
                             Text("A server may close or fill before you rejoin.")
-                                .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                                .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                         }
                     }
                 }
@@ -177,7 +177,7 @@ struct ServerBrowser: View {
                         VStack(alignment: .leading, spacing: 12) {
                             Label("Saved servers", systemImage: "star").font(store.font(18,.bold))
                             if (store.state.savedServers ?? []).isEmpty {
-                                Text("Star a search result to save it.").font(store.font(12)).foregroundStyle(.white.opacity(0.6))
+                                Text("Star a search result to save it.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                             }
                             ForEach(store.state.savedServers ?? []) { server in HUDServerBookmarkRow(server: server) }
                             Divider()
@@ -194,13 +194,13 @@ struct ServerBrowser: View {
                                 ForEach(store.state.games) { game in Button(game.name) { place = game.placeID } }
                             }.fixedSize()
                         }
-                        TextField("Roblox place ID or game link",text: $place).textFieldStyle(.roundedBorder)
+                        TextField("Roblox place ID or game link",text: $place).textFieldStyle(.nova)
                         Picker("Region",selection: $region) {
                             ForEach(ServerRegion.allCases) { Text($0.rawValue).tag($0) }
                         }
                         if region != .all && store.state.regionLookupConsent != true {
                             Text("Region lookup uses RoValra, a third-party service. It receives the place ID and your network address. Nova does not upload server contributions.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                             NovaButton(title: "Enable region lookup",icon: "checkmark") { consentAlert = true }
                         }
                         HStack {
@@ -215,7 +215,7 @@ struct ServerBrowser: View {
                         }
                         if !message.isEmpty { Text(message).font(store.font(12)).foregroundStyle(.white.opacity(0.7)).textSelection(.enabled) }
                         Text("Public lists come from Roblox. Region results are approximate and depend on the lookup service.")
-                            .font(store.font(11)).foregroundStyle(.white.opacity(0.52))
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                     }
                 }
                 if !servers.isEmpty {
@@ -227,7 +227,7 @@ struct ServerBrowser: View {
                                     VStack(alignment: .leading,spacing: 4) {
                                         Text(server.location ?? "Public server").font(store.font(14,.semibold))
                                         Text("\(server.playing)/\(server.maxPlayers) players · \(server.id.prefix(8))")
-                                            .font(store.font(11)).foregroundStyle(.white.opacity(0.58))
+                                            .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                                     }
                                     Spacer()
                                     let bookmark = ServerBookmark(placeID: loadedPlace, serverID: server.id, name: displayName(loadedPlace), date: Date())

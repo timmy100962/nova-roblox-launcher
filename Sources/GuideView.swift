@@ -40,7 +40,7 @@ struct GuideView: View {
                         Eyebrow(text: "Getting started")
                         Text("Nova walkthrough").font(store.font(23,.bold))
                         Text("\(completed.count) of \(steps.count) steps checked · progress lasts for this visit")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.6))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         ProgressView(value: Double(completed.count),total: Double(steps.count)).tint(store.accent)
                         ForEach(steps) { step in
                             HStack(alignment: .top,spacing: 12) {
@@ -52,7 +52,7 @@ struct GuideView: View {
                                 }.buttonStyle(.plain).help("Mark step complete")
                                 VStack(alignment: .leading,spacing: 4) {
                                     Text("\(step.id). \(step.title)").font(store.font(15,.bold))
-                                    Text(step.text).font(store.font(13)).foregroundStyle(.white.opacity(0.68))
+                                    Text(step.text).font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                                     NovaButton(title: "Open \(step.section.rawValue)",icon: step.icon) { store.navigate(step.section) }
                                 }
                             }
@@ -64,12 +64,12 @@ struct GuideView: View {
                     VStack(alignment: .leading,spacing: 12) {
                         Label("Find more assets",systemImage: "link").font(store.font(19,.bold))
                         Text("Check each creator’s license before using a file. Nova accepts PNG cursors, TTF/OTF fonts and OGG sounds.")
-                            .font(store.font(13)).foregroundStyle(.white.opacity(0.65))
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                         ForEach(resources) { item in
                             HStack {
                                 VStack(alignment: .leading,spacing: 4) {
                                     Text(item.title).font(store.font(14,.semibold))
-                                    Text(item.detail).font(store.font(12)).foregroundStyle(.white.opacity(0.58))
+                                    Text(item.detail).font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                                 }
                                 Spacer()
                                 NovaButton(title: "Visit",icon: "arrow.up.right") {

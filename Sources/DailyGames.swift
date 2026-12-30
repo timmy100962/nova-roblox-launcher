@@ -57,7 +57,7 @@ struct DailyGamesView: View {
                             Text("\(current.completed.count)/3 completed · \(current.streak) day streak")
                                 .font(store.font(14,.medium)).foregroundStyle(store.accent)
                             Text("Play three challenges each day. They refresh at local midnight and work offline.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         }
                     }
                     challenge(0, title: "Word scramble", prompt: set.scrambled(seed: seed), hint: "The answer uses every letter.", answer: set.word, date: date)
@@ -80,14 +80,14 @@ struct DailyGamesView: View {
                 if done {
                     Text("Completed").font(store.font(12,.medium)).foregroundStyle(store.accent)
                 } else {
-                    TextField("Your answer", text: $answers[index]).textFieldStyle(.roundedBorder)
+                    TextField("Your answer", text: $answers[index]).textFieldStyle(.nova)
                         .onSubmit { check(index, answer: answer, date: date) }
                     HStack {
                         NovaButton(title: "Check", icon: "checkmark", primary: true) { check(index, answer: answer, date: date) }
                         NovaButton(title: "Hint", icon: "lightbulb") { if hints.contains(index) { hints.remove(index) } else { hints.insert(index) } }
                     }
                     if hints.contains(index) { Text(hint).font(store.font(12)).foregroundStyle(store.accent) }
-                    if !messages[index].isEmpty { Text(messages[index]).font(store.font(12)).foregroundStyle(.white.opacity(0.65)) }
+                    if !messages[index].isEmpty { Text(messages[index]).font(store.font(12)).foregroundStyle(.white.opacity(0.74)) }
                 }
             }
         }

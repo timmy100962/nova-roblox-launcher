@@ -42,16 +42,32 @@ struct Eyebrow: View {
     }
 }
 
-struct NovaGlass: ViewModifier {
-    var radius: CGFloat
-    func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: radius))
-        } else {
-            content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius))
-        }
+extension View {
+    /// Apple's Liquid Glass on macOS 26 and later, and frosted glass before that. For panels and bars.
+    @ViewBuilder func novaGlass(_ shape: some InsettableShape) -> some View {
+        if #available(macOS 26.0, *) { glassEffect(.regular, in: shape).novaRim(shape) }
+        else { background(.regularMaterial, in: shape).novaRim(shape) }
+    }
+    /// A drawn glass look for the small things on a panel. Real glass on glass looks muddy and costs more.
+    func novaButtonGlass(_ shape: some InsettableShape, bright: Bool = false) -> some View {
+        background(LinearGradient(colors: [.white.opacity(bright ? 0.27 : 0.17), .white.opacity(bright ? 0.15 : 0.07)],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing), in: shape).novaRim(shape)
+    }
+    /// Light caught on the top left and bottom right edges.
+    func novaRim(_ shape: some InsettableShape) -> some View {
+        overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.28)],
+                                                  startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).allowsHitTesting(false))
     }
 }
+
+struct NovaFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration.textFieldStyle(.plain).padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.black.opacity(0.26), in: RoundedRectangle(cornerRadius: 17))
+            .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(.white.opacity(0.18)))
+    }
+}
+extension TextFieldStyle where Self == NovaFieldStyle { static var nova: NovaFieldStyle { .init() } }
 
 struct Panel<Content: View>: View {
     @EnvironmentObject var store: LauncherStore
@@ -60,11 +76,7 @@ struct Panel<Content: View>: View {
         content
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .modifier(NovaGlass(radius: 22))
-            .background(store.surface.opacity(0.18), in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(
-                LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.045), .white.opacity(0.12)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).allowsHitTesting(false))
+            .novaGlass(RoundedRectangle(cornerRadius: 26))
     }
 }
 
@@ -82,12 +94,9 @@ struct NovaButton: View {
                 Text(title).font(store.font(13,.semibold))
             }
             .foregroundStyle(primary ? Color(hex: "#10121E") : .white.opacity(0.90))
-            .padding(.horizontal,15).padding(.vertical,10)
-            .background {
-                RoundedRectangle(cornerRadius: 11)
-                    .fill(primary ? AnyShapeStyle(LinearGradient(colors: [store.accent,store.secondary.opacity(0.85)], startPoint: .topLeading,endPoint: .bottomTrailing)) : AnyShapeStyle(.white.opacity(hovering ? 0.13 : 0.075)))
-            }
-            .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(primary ? .white.opacity(0.15) : .white.opacity(0.09),lineWidth: 1))
+            .padding(.horizontal,16).padding(.vertical,10)
+            .background(LinearGradient(colors: primary ? [store.accent,store.secondary.opacity(0.85)] : [], startPoint: .topLeading,endPoint: .bottomTrailing), in: Capsule())
+            .novaButtonGlass(Capsule(), bright: hovering)
             .shadow(color: primary ? store.accent.opacity(store.theme.glow * 0.30) : .clear, radius: 10, y: 4)
         }
         .buttonStyle(.plain)
@@ -105,8 +114,7 @@ struct RoundIcon: View {
         Button(action: action) {
             Image(systemName: icon).font(.system(size: 14,weight: .semibold))
                 .foregroundStyle(.white.opacity(hover ? 1 : 0.8))
-                .frame(width: 34,height: 34)
-                .background(.white.opacity(hover ? 0.15 : 0.07), in: RoundedRectangle(cornerRadius: 10))
+                .frame(width: 34,height: 34).novaButtonGlass(Circle(), bright: hover)
         }.buttonStyle(.plain).onHover { hover = $0 }.help(label).accessibilityLabel(label)
     }
 }
@@ -137,7 +145,13 @@ struct WorkspaceBackdrop: View {
                 }.opacity(0.42)
                 store.background.opacity(0.45)
             }
-            RadialGradient(colors: [store.accent.opacity(0.13),.clear], center: .topTrailing, startRadius: 5,endRadius: 650)
+            // Color for the glass to pick up. A picture brings its own.
+            let color = store.theme.backgroundImage == nil ? 1 : 0.3
+            RadialGradient(colors: [store.accent.opacity(0.5 * color),.clear], center: .topTrailing, startRadius: 5,endRadius: 720)
+            RadialGradient(colors: [store.secondary.opacity(0.36 * color),.clear], center: .bottomLeading, startRadius: 5,endRadius: 640)
+            LinearGradient(stops: [.init(color: .clear,location: 0.34),.init(color: store.secondary.opacity(0.14 * color),location: 0.47),
+                                   .init(color: store.accent.opacity(0.3 * color),location: 0.58),.init(color: .clear,location: 0.74)],
+                           startPoint: .topLeading,endPoint: .bottomTrailing)
             Canvas { context, size in
                 guard size.width > 0 && size.height > 0 else { return }
                 for y in stride(from: 0.0, through: size.height, by: 27) {
@@ -213,7 +227,7 @@ struct LaunchHero: View {
                 Text("Your launchpad.")
                     .font(store.font(34,.bold)).tracking(-1.4).foregroundStyle(.white)
                 Text("Your Roblox collection, ready when you are.")
-                    .font(store.font(14)).foregroundStyle(.white.opacity(0.66))
+                    .font(store.font(14)).foregroundStyle(.white.opacity(0.74))
                 HStack(spacing: 9) {
                     NovaButton(title: "Add a game",icon: "plus",primary: true) { store.showAdd = true }
                     NovaButton(title: "Themes",icon: "paintpalette") { store.navigate(.themes) }
@@ -230,8 +244,7 @@ struct LaunchHero: View {
                 RadialGradient(colors: [store.accent.opacity(store.theme.glow * 0.35),.clear],center: .trailing,startRadius: 5,endRadius: 250)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(store.accent.opacity(0.30),lineWidth: 1).allowsHitTesting(false))
+        .clipShape(RoundedRectangle(cornerRadius: 28)).novaRim(RoundedRectangle(cornerRadius: 28))
     }
 }
 
@@ -255,7 +268,7 @@ struct GameArtwork: View {
                             ctx.stroke(p,with: .color(.white.opacity(0.11)),lineWidth: 1)
                         }
                     }
-                    Image(systemName: "cube.transparent").font(.system(size: 50,weight: .light)).foregroundStyle(.white.opacity(0.45))
+                    Image(systemName: "cube.transparent").font(.system(size: 50,weight: .light)).foregroundStyle(.white.opacity(0.74))
                 }
                 LinearGradient(colors: [.clear,.black.opacity(0.18)],startPoint: .top,endPoint: .bottom)
             }.clipped()
@@ -324,7 +337,7 @@ struct GameCard: View {
     var body: some View {
         VStack(alignment: .leading,spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                GameArtwork(placeID: game.placeID).frame(height: 138)
+                GameArtwork(placeID: game.placeID).frame(height: 138).clipShape(RoundedRectangle(cornerRadius: 16))
                 Button { store.toggleFavorite(game) } label: {
                     Image(systemName: game.favorite ? "star.fill" : "star")
                         .font(.system(size: 13,weight: .semibold))
@@ -336,7 +349,7 @@ struct GameCard: View {
             VStack(alignment: .leading,spacing: 5) {
                 Text(game.name).font(store.font(17,.bold)).foregroundStyle(.white).lineLimit(1)
                 Text("PLACE  \(game.placeID)").font(.system(size: 10,weight: .medium,design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.46)).lineLimit(1)
+                    .foregroundStyle(.white.opacity(0.74)).lineLimit(1)
                 HStack {
                     NovaButton(title: "Play",icon: "play.fill",primary: true) { store.launch(game) }
                     Spacer()
@@ -348,12 +361,10 @@ struct GameCard: View {
                     } label: { Image(systemName: "ellipsis").frame(width: 30,height: 28) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 }.padding(.top,6)
-            }.padding(14)
+            }.padding(.horizontal,6).padding(.top,12).padding(.bottom,6)
         }
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 17))
-        .background(store.surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 17))
-        .clipShape(RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(hover ? store.accent.opacity(0.55) : .white.opacity(0.09),lineWidth: 1).allowsHitTesting(false))
+        .padding(8).novaGlass(RoundedRectangle(cornerRadius: 24))
+        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(hover ? store.accent.opacity(0.55) : .clear,lineWidth: 1).allowsHitTesting(false))
         .onHover { hover = $0 }
     }
 }

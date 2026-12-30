@@ -80,7 +80,7 @@ struct ShaderPresetGallery: View {
             VStack(alignment: .leading,spacing: 14) {
                 Label("Shader presets",systemImage: "sparkles").font(store.font(20,.bold))
                 Text("Apply a GPU background and color palette to Nova. Crimson Terminal also uses the dot-matrix font.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 if store.appearance.backgroundKind != .theme {
                     NovaButton(title: "Show shader background",icon: "rectangle") {
                         var a = store.appearance; a.backgroundKind = .theme; store.state.appearance = a
@@ -92,7 +92,7 @@ struct ShaderPresetGallery: View {
                         VStack(alignment: .leading,spacing: 8) {
                             ShaderLookPreview(look: look)
                             Text(look.name).font(store.font(14,.bold))
-                            Text(look.mode.rawValue).font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                            Text(look.mode.rawValue).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                             NovaButton(title: "Apply",icon: "checkmark") {
                                 var t = store.theme
                                 t.shader = look.mode; t.accent = look.accent; t.secondary = look.secondary
@@ -105,7 +105,7 @@ struct ShaderPresetGallery: View {
                     }
                 }
                 Text("These shaders change Nova’s window. To change how Roblox looks, use Game shaders in Roblox Mods. Roblox Studio lighting presets are available in Game HUD → Export Studio scripts.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
     }
@@ -135,7 +135,7 @@ struct GameShaderPanel: View {
             VStack(alignment: .leading,spacing: 14) {
                 Label("Game shaders",systemImage: "camera.filters").font(store.font(20,.bold))
                 Text("Pick a look for Roblox. It works in every game, and you don't need to build a copy.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 165,maximum: 260),spacing: 12,alignment: .top)],spacing: 12) {
                     ForEach(GameShader.allCases) { shader in
                         let on = store.gameShader.shader == shader
@@ -143,7 +143,7 @@ struct GameShaderPanel: View {
                             VStack(alignment: .leading,spacing: 6) {
                                 GameShaderPreview(shader: shader)
                                 Text(shader.rawValue).font(store.font(14,.bold))
-                                Text(shader.detail).font(store.font(11)).foregroundStyle(.white.opacity(0.6))
+                                Text(shader.detail).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                             }.padding(10).frame(maxWidth: .infinity,alignment: .leading)
                                 .background(.black.opacity(0.14),in: RoundedRectangle(cornerRadius: 14))
                                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(on ? store.accent : .white.opacity(0.08),lineWidth: on ? 2 : 1))
@@ -153,7 +153,7 @@ struct GameShaderPanel: View {
                 if store.gameShader.shader != .off { GameShaderStrength() }
                 if !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(store.accent) }
                 Text("Nova records only the Roblox window and draws the look on top, so Roblox itself isn't changed. Nothing is saved or sent. Your Mac shows a recording icon while a shader is on. Shaders stay off on the Roblox home page. In a game, a look starts once you move or look around, because Nova finds menus by watching what stays still. A big menu can still look a little different while it's open. Shaders use more battery and add a tiny delay.")
-                    .fixedSize(horizontal: false,vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                    .fixedSize(horizontal: false,vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
     }
@@ -180,7 +180,7 @@ struct RobloxHomePanel: View {
             VStack(alignment: .leading,spacing: 13) {
                 Label("Roblox background",systemImage: "photo.artframe").font(store.font(19,.bold))
                 Text("Changes the color behind your games and friends in the Roblox app. You don't need to build a copy.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 Picker("Background",selection: Binding(get: { home.style },set: { style in
                     if style == .image && home.image == nil { store.importHomeImage() } else { store.setRobloxHome { $0.style = style } }
                 })) { ForEach(RobloxLoadingStyle.allCases) { Text($0.rawValue).tag($0) } }
@@ -193,7 +193,7 @@ struct RobloxHomePanel: View {
                     }
                     if !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(store.accent) }
                     Text("Nova draws this on top of the Roblox window, so Roblox itself isn't changed. Nothing is saved or sent. Your Mac shows a recording icon while it's on. Very bright pictures are darkened so you can still read the text.")
-                        .font(store.font(11)).foregroundStyle(.white.opacity(0.56))
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                 }
             }
         }
@@ -227,8 +227,8 @@ struct FontGallery: View {
             VStack(alignment: .leading,spacing: 14) {
                 Label("Font gallery",systemImage: "textformat").font(store.font(20,.bold))
                 Text("\(BuiltInAssets.fonts.count) original display fonts. Use them in Nova or select one for the Roblox mod copy.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
-                TextField("Search fonts",text: $query).textFieldStyle(.roundedBorder)
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                TextField("Search fonts",text: $query).textFieldStyle(.nova)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 190,maximum: 280),spacing: 10)],spacing: 10) {
                     ForEach(fonts) { font in
                         let ps = ((font.file as NSString).lastPathComponent as NSString).deletingPathExtension
@@ -245,9 +245,9 @@ struct FontGallery: View {
                             .background(.black.opacity(0.14),in: RoundedRectangle(cornerRadius: 13))
                     }
                 }
-                if fonts.isEmpty { Text("No matching fonts.").font(store.font(13)).foregroundStyle(.white.opacity(0.6)) }
+                if fonts.isEmpty { Text("No matching fonts.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
                 Text("Display fonts cover basic Latin. Roblox changes require building the copy.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
     }

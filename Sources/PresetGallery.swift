@@ -104,7 +104,7 @@ struct PresetGallery: View {
             VStack(alignment: .leading, spacing: 14) {
                 Label("Preset Gallery",systemImage: "sparkles").font(store.font(20,.bold))
                 Text("Pick a ready-made setup or customize one category at a time.")
-                    .font(store.font(13)).foregroundStyle(.white.opacity(0.60))
+                    .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(categories,id: \.self) { name in
@@ -127,7 +127,7 @@ struct PresetGallery: View {
                                     .overlay(alignment: .leading) { Image(systemName: "square.stack.3d.up.fill").padding(12) }
                                 Text(setup.name).font(store.font(14,.bold))
                                 Text("Font, cursor, sound, texture and flag draft")
-                                    .font(store.font(11)).foregroundStyle(.white.opacity(0.57))
+                                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                                 NovaButton(title: "Load setup") { pending = setup }
                             }.padding(11).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(.black.opacity(0.15),in: RoundedRectangle(cornerRadius: 13))
@@ -138,7 +138,7 @@ struct PresetGallery: View {
                                 Image(systemName: "slider.horizontal.3").font(.system(size: 24)).foregroundStyle(Color(hex: setup.color))
                                 Text(setup.name).font(store.font(14,.bold))
                                 Text("Texture \(setup.flags.texture) · MSAA \(setup.flags.msaa == 0 ? "default" : "\(setup.flags.msaa)x")")
-                                    .font(store.font(11)).foregroundStyle(.white.opacity(0.57))
+                                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                                 NovaButton(title: "Load draft") {
                                     store.state.robloxFlags = setup.flags
                                     store.modBuildMessage = "Graphics draft loaded. Use Apply flags below to save it."
@@ -152,7 +152,7 @@ struct PresetGallery: View {
                             VStack(alignment: .leading,spacing: 8) {
                                 preview(item)
                                 Text(item.name).font(store.font(14,.bold))
-                                Text(item.detail).font(store.font(11)).foregroundStyle(.white.opacity(0.57))
+                                Text(item.detail).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                                 HStack(spacing: 5) {
                                     NovaButton(title: "Use") { store.chooseBuiltIn(category, item.id) }
                                     if category == "Sounds" {
@@ -170,7 +170,7 @@ struct PresetGallery: View {
                     }
                 }
                 Text("Presets change selected assets. Build the copy to use them. Graphics flags require Apply flags.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.53))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
         .onAppear { _ = BuiltInAssets.registeredFonts }

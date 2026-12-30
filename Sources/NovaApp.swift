@@ -48,7 +48,9 @@ struct NovaRoot: View {
     @State private var didAppear = false
     var body: some View {
         ZStack {
-            WorkspaceBackdrop().ignoresSafeArea()
+            // Home can have its own background. It fills the window, so the glass sidebar floats on it too.
+            if store.section == .home, let home = store.state.homeAppearance { CustomBackdrop(appearance: home).ignoresSafeArea() }
+            else { WorkspaceBackdrop().ignoresSafeArea() }
             HStack(spacing: 0) {
                 if store.appearance.navigation == .sidebar { Sidebar() }
                 else if store.appearance.navigation == .rail { IconRail() }
@@ -85,15 +87,14 @@ struct NovaRoot: View {
                 }.transition(.opacity).allowsHitTesting(false)
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(.white).toggleStyle(.switch).controlSize(.large).tint(store.accent)
         .overlay(alignment: .bottom) {
             if let notice = store.notice {
                 HStack(spacing: 9) {
                     Image(systemName: "info.circle.fill").foregroundStyle(store.accent)
                     Text(notice).font(store.font(13,.medium))
                 }.padding(.horizontal,16).padding(.vertical,11)
-                    .background(.regularMaterial,in: Capsule())
-                    .overlay(Capsule().strokeBorder(.white.opacity(0.12)))
+                    .novaGlass(Capsule())
                     .padding(.bottom,18).allowsHitTesting(false)
             }
         }
@@ -116,18 +117,18 @@ struct NovaRoot: View {
             VStack(alignment: .leading,spacing: 5) {
                 Eyebrow(text: "Nova workspace / \(store.section.rawValue)")
                 Text(store.section.rawValue).font(store.font(30,.bold)).tracking(-1)
-                Text(store.section.subtitle).font(store.font(13)).foregroundStyle(.white.opacity(0.56))
+                Text(store.section.subtitle).font(store.font(13)).foregroundStyle(.white.opacity(0.74))
             }
             Spacer()
             HStack(spacing: 6) {
                 Circle().fill(Color(hex: "#52E3AE")).frame(width: 6,height: 6)
                 Text("LOCAL").font(.system(size: 10,weight: .semibold,design: .monospaced)).tracking(1)
             }
-            .foregroundStyle(.white.opacity(0.67))
+            .foregroundStyle(.white.opacity(0.74))
             .padding(.horizontal,11).padding(.vertical,7)
-            .background(.white.opacity(0.045),in: Capsule())
+            .novaButtonGlass(Capsule())
         }
-        .padding(.horizontal,28).padding(.top,store.appearance.navigation == .top ? 14 : 43).padding(.bottom,17)
+        .padding(.horizontal,28).padding(.top,store.appearance.navigation == .top ? 14 : 22).padding(.bottom,17)
         .overlay(alignment: .bottom) { Rectangle().fill(.white.opacity(0.07)).frame(height: 1) }
     }
 }

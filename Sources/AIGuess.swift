@@ -215,14 +215,14 @@ struct AIGuessStudio: View {
                                 Label(AppleGuessModel.status, systemImage: AppleGuessModel.ready ? "checkmark.circle" : "info.circle")
                                     .font(store.font(13)).foregroundStyle(AppleGuessModel.ready ? Color(hex: "#52E3AE") : .white.opacity(0.7))
                                 Text("Free on-device text guesses. No API key or cloud requests. Nova counts each attempted guess toward your daily limit.")
-                                    .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                                 Stepper("Daily limit: \(store.aiPreferences.localLimit) guesses", value: Binding(
                                     get: { store.aiPreferences.localLimit },
                                     set: { var p = store.aiPreferences; p.dailyLimit = $0; store.state.aiGuess = p }
                                 ), in: 1...100)
                                 TimelineView(.periodic(from: .now, by: 60)) { _ in
                                     Text("\(store.localRequestsToday) used · \(store.localRequestsRemaining) remaining · resets at local midnight")
-                                        .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                                        .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                                 }
                                 if !AppleGuessModel.ready {
                                     NovaButton(title: "Open Apple Intelligence settings", icon: "gearshape") {
@@ -232,9 +232,9 @@ struct AIGuessStudio: View {
                             }
                         } else {
                         if store.aiPreferences.provider == .openAI {
-                            TextField("Model ID",text: store.aiBinding(\.openAIModel)).textFieldStyle(.roundedBorder)
+                            TextField("Model ID",text: store.aiBinding(\.openAIModel)).textFieldStyle(.nova)
                         } else {
-                            TextField("Model ID",text: store.aiBinding(\.claudeModel)).textFieldStyle(.roundedBorder)
+                            TextField("Model ID",text: store.aiBinding(\.claudeModel)).textFieldStyle(.nova)
                         }
                         Text(saved ? "Key saved in macOS Keychain" : "No key saved for this provider")
                             .font(store.font(12)).foregroundStyle(saved ? Color(hex: "#52E3AE") : .white.opacity(0.6))
@@ -245,9 +245,9 @@ struct AIGuessStudio: View {
                             Link("Get an API key",destination: URL(string: store.aiPreferences.provider == .openAI ?
                                 "https://platform.openai.com/api-keys" : "https://platform.claude.com/settings/keys")!)
                         }
-                        if !keyMessage.isEmpty { Text(keyMessage).font(store.font(12)).foregroundStyle(.white.opacity(0.65)) }
+                        if !keyMessage.isEmpty { Text(keyMessage).font(store.font(12)).foregroundStyle(.white.opacity(0.74)) }
                         Text("API usage may cost money. Your key is sent only to the selected provider. Clues and any image you attach are sent when you request a guess.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.6))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         }
                     }
                 }
@@ -297,9 +297,9 @@ struct AIGuessClueView: View {
                 Text(store.aiPreferences.provider == .apple
                      ? "Enter a text clue. Mark wrong answers so the AI can try again."
                      : "Enter a clue or attach a picture. Mark wrong answers so the AI can try again.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 TextField("Enter the game’s clue",text: $clue,axis: .vertical)
-                    .textFieldStyle(.roundedBorder).lineLimit(2...5)
+                    .textFieldStyle(.nova).lineLimit(2...5)
                     .disabled(busy)
                 if !compact && store.aiPreferences.provider != .apple {
                   HStack {
@@ -318,7 +318,7 @@ struct AIGuessClueView: View {
                 }
                 if let reply {
                     Text(reply.guess).font(store.font(22,.bold)).textSelection(.enabled)
-                    if let reason = reply.reason { Text(reason).font(store.font(12)).foregroundStyle(.white.opacity(0.66)) }
+                    if let reason = reply.reason { Text(reason).font(store.font(12)).foregroundStyle(.white.opacity(0.74)) }
                     HStack {
                         NovaButton(title: "Copy",icon: "doc.on.doc") {
                             NSPasteboard.general.clearContents()
@@ -337,13 +337,13 @@ struct AIGuessClueView: View {
                 }
                 if !misses.isEmpty {
                     Text("Previous misses · " + misses.joined(separator: ", "))
-                        .font(store.font(11)).foregroundStyle(.white.opacity(0.55)).textSelection(.enabled)
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.74)).textSelection(.enabled)
                 }
                 if !message.isEmpty { Text(message).font(store.font(12)).foregroundStyle(.white.opacity(0.7)) }
                 Text(store.aiPreferences.provider == .apple
                      ? "Text clues stay on this Mac. \(store.localRequestsRemaining) guesses remaining today."
                      : "Ask AI sends the clue, attached image and previous misses to \(store.aiPreferences.provider.rawValue).")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.53))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }.onDisappear { task?.cancel() }
             .onChange(of: store.aiPreferences.provider) { _, provider in
@@ -404,9 +404,9 @@ struct AINumberGame: View {
             VStack(alignment: .leading,spacing: 12) {
                 Label("AI plays number guessing",systemImage: "number.circle").font(store.font(19,.bold))
                 Text("Pick a secret number from 1 to 100. Nova checks each AI guess locally and sends only the remaining range and feedback.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 TextField("Secret number (1–100)",text: $secret)
-                    .textFieldStyle(.roundedBorder).disabled(busy)
+                    .textFieldStyle(.nova).disabled(busy)
                 NovaButton(title: busy ? "Stop game" : "Play for me · up to 8 calls",icon: "play.fill",primary: true) {
                     if busy { task?.cancel() } else { play() }
                 }.disabled(!busy && !(Int(secret).map { (1...100).contains($0) } ?? false))
@@ -415,7 +415,7 @@ struct AINumberGame: View {
                 }
                 if !message.isEmpty { Text(message).font(store.font(12)).foregroundStyle(store.accent) }
                 Text(store.aiPreferences.provider == .apple ? "Each turn uses one daily on-device guess." : "Each guess uses your selected provider’s API and may incur a charge.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }.onDisappear { task?.cancel() }
     }
@@ -466,7 +466,7 @@ struct AIWordGame: View {
             VStack(alignment: .leading,spacing: 12) {
                 Label("AI plays hangman",systemImage: "textformat.abc").font(store.font(19,.bold))
                 Text("Enter a secret English word. The AI guesses letters using the visible pattern and previous guesses.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.64))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 SecureField("Secret word · 3–16 letters",text: $secret)
                     .textFieldStyle(.roundedBorder).disabled(busy)
                 NovaButton(title: busy ? "Stop game" : "Play hangman · up to 12 calls",icon: "play.fill",primary: true) {
@@ -478,7 +478,7 @@ struct AIWordGame: View {
                 }
                 if !message.isEmpty { Text(message).font(store.font(12)).foregroundStyle(store.accent) }
                 Text(store.aiPreferences.provider == .apple ? "Each letter uses one daily on-device guess. The secret word stays on this Mac." : "Each letter uses an API call. The secret word stays on this Mac.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                    .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }.onDisappear { task?.cancel() }
     }

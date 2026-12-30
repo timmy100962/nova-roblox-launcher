@@ -241,8 +241,8 @@ struct SocialHub: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Run your own chat server").font(store.font(15,.bold))
                     Text("Most people can skip this. Put the setup files on your own free Supabase project, then enter its address and publishable key. Only people using the same server can chat with each other.")
-                        .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
-                    TextField("https://your-project.supabase.co", text: $draft).textFieldStyle(.roundedBorder)
+                        .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                    TextField("https://your-project.supabase.co", text: $draft).textFieldStyle(.nova)
                     SecureField("Publishable or anon key", text: $publicKey).textFieldStyle(.roundedBorder)
                     HStack {
                         NovaButton(title: "Save", icon: "checkmark", primary: true) {
@@ -262,7 +262,7 @@ struct SocialHub: View {
             }
             if let service = store.socialService, error == nil {
                 SocialWebView(service: service, error: $error).id(service.origin.absoluteString + service.key + reload.uuidString + (store.socialFocusID ?? ""))
-                    .clipShape(RoundedRectangle(cornerRadius: 14)).padding(.horizontal, 20).padding(.bottom, 14)
+                    .clipShape(RoundedRectangle(cornerRadius: 26)).padding(.horizontal, 20).padding(.bottom, 14)
             } else {
                 Text(error ?? "Nova Chat isn't online yet.").font(store.font(15,.semibold)).frame(maxWidth: .infinity, maxHeight: .infinity)
             }

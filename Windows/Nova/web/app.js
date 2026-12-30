@@ -117,7 +117,8 @@ const pages={
   },
   chat(){return el('iframe',{src:state.live.chat,title:'Nova Chat',allow:'microphone; clipboard-write'});},
   shaders(){
-    const strength=el('input',{type:'range',min:0,max:1,step:.05,value:state.shader.strength,'aria-label':'Strength',onchange(){act('shader',{strength:+this.value});}});
+    const strength=el('input',{type:'range',min:0,max:1,step:.05,value:state.shader.strength,'aria-label':'Strength',oninput(){fill();},onchange(){act('shader',{strength:+this.value});}});
+    const fill=()=>strength.style.setProperty('--fill',strength.value*100+'%');fill();
     const color=(key)=>el('input',{type:'color',value:state.home[key].toLowerCase(),onchange(){act('home',{[key]:this.value});}});
     const details={'Off':'Roblox as it is','Deep Shadows':'Dark corners and edges','Everything Glass':'Smooth and polished with bright edges','Cinematic':'Movie colors and contrast','Golden Hour':'Warm sunset glow','Moonlight':'Cool, dark night','Vivid':'Sharper with stronger colors'};
     return [el('h1',{},'Shaders'),

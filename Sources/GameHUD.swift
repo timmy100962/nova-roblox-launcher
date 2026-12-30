@@ -308,10 +308,12 @@ struct GameHUDPanel: View {
                 if store.hud.useMedia && [.image,.video].contains(store.appearance.backgroundKind) {
                     CustomBackdrop(appearance: store.appearance).opacity(0.7)
                 }
+                // Drawn, not real glass, so nothing has to blur a moving game.
+                LinearGradient(colors: [.white.opacity(0.15),.white.opacity(0.02),Color(hex: store.hud.accent).opacity(0.2)],
+                               startPoint: .topLeading,endPoint: .bottomTrailing)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 15))
-        .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.22)).allowsHitTesting(false)) // Or it takes clicks meant for the buttons.
+        .clipShape(RoundedRectangle(cornerRadius: 20)).novaRim(RoundedRectangle(cornerRadius: 20))
         .preferredColorScheme(.dark)
         .onAppear { tab = store.hud.initialTab }
         .onChange(of: store.hud.tabs) { _, tabs in if !tabs.contains(tab) { tab = .quick } }
@@ -342,8 +344,8 @@ struct GameHUDPanel: View {
                 Image(systemName: item.icon).font(.system(size: 12))
                 Text(item.rawValue).font(store.font(11,.semibold))
             }.frame(minWidth: 46, maxWidth: store.hud.layout == .sidebar ? .infinity : nil).padding(7)
-                .background(tab == item ? Color(hex: store.hud.accent).opacity(0.25) : .white.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: 9))
+                .background(tab == item ? Color(hex: store.hud.accent).opacity(0.45) : .white.opacity(0.07),
+                            in: RoundedRectangle(cornerRadius: 14))
         }.buttonStyle(.plain)
     }
 }
@@ -378,7 +380,7 @@ struct HUDQuickJoin: View {
                 }.pickerStyle(.segmented)
                 TextField("Search games", text: $query).textFieldStyle(.roundedBorder)
                 if games.isEmpty {
-                    Text("No games here yet. Add favorites in Nova’s Library.").font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                    Text("No games here yet. Add favorites in Nova’s Library.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 }
                 ForEach(Array(games.prefix(10))) { game in
                     HStack {
@@ -481,7 +483,7 @@ struct HUDNotesEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Local notes", systemImage: "note.text").font(store.font(18,.bold))
             Text("Keep a checklist or save game codes on this Mac.")
-                .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             TextField("New note or task", text: $draft, axis: .vertical)
                 .textFieldStyle(.roundedBorder).lineLimit(1...3)
                 .onSubmit { add() }
@@ -526,7 +528,7 @@ struct HUDServerBookmarkRow: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.name).font(store.font(13,.medium)).lineLimit(1)
-                Text(String(server.serverID.prefix(8))).font(store.font(10)).foregroundStyle(.white.opacity(0.55))
+                Text(String(server.serverID.prefix(8))).font(store.font(10)).foregroundStyle(.white.opacity(0.74))
             }
             Spacer()
             Button { store.toggleSavedServer(server) } label: {
@@ -557,7 +559,7 @@ private struct HUDTabSettings: View {
                 NovaButton(title: "Explorer") { applyProfile([.quick, .servers, .tools, .notes], compact: false) }
                 NovaButton(title: "All tabs") { applyProfile(HUDTab.allCases, compact: false) }
             }
-            Text("Show or reorder tabs. Quick is always available.").font(store.font(11)).foregroundStyle(.white.opacity(0.6))
+            Text("Show or reorder tabs. Quick is always available.").font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             ForEach(HUDTab.allCases) { tab in
                 HStack {
                     Toggle(tab.rawValue, isOn: Binding(
@@ -623,7 +625,7 @@ struct HUDServerFinder: View {
                 let bookmarks = list == "Saved" ? (store.state.savedServers ?? []) : (store.state.serverHistory ?? [])
                 if bookmarks.isEmpty {
                     Text(list == "Saved" ? "Star a server to save it here." : "Joined servers will appear here.")
-                        .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                 }
                 ForEach(bookmarks) { server in HUDServerBookmarkRow(server: server) }
                 Divider()
@@ -633,7 +635,7 @@ struct HUDServerFinder: View {
                 }
                 if region != .all && store.state.regionLookupConsent != true {
                     Text("Region lookup shares the place ID and location request with RoValra.")
-                        .font(store.font(11)).foregroundStyle(.white.opacity(0.65))
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                     NovaButton(title: "Enable lookup") { consent = true }
                 }
                 NovaButton(title: busy ? "Searching…" : "Find servers",icon: "magnifyingglass",primary: true) { search(more: false) }
@@ -644,7 +646,7 @@ struct HUDServerFinder: View {
                         VStack(alignment: .leading,spacing: 3) {
                             Text(server.location ?? "Public server").font(store.font(13,.semibold))
                             Text("\(server.playing)/\(server.maxPlayers) · \(server.id.prefix(8))")
-                                .font(store.font(10)).foregroundStyle(.white.opacity(0.6))
+                                .font(store.font(10)).foregroundStyle(.white.opacity(0.74))
                         }
                         Spacer()
                         let bookmark = ServerBookmark(placeID: resultPlace, serverID: server.id, name: "Place \(resultPlace)", date: Date())
@@ -701,7 +703,7 @@ struct GameHUDStudio: View {
                     VStack(alignment: .leading,spacing: 12) {
                         Label("Game window overlay",systemImage: "rectangle.on.rectangle").font(store.font(21,.bold))
                         Text("Nova keeps watching for Roblox while Nova is open. The panel returns when you rejoin or reopen Roblox, even if you launch it outside Nova.")
-                            .font(store.font(13)).foregroundStyle(.white.opacity(0.68))
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                         Toggle("Show HUD whenever Roblox is open",isOn: store.hudBinding(\.enabled)).tint(store.accent)
                         HUDMonitorStatus(controller: store.gameOverlay)
                         HUDLayoutPreview()
@@ -731,7 +733,7 @@ struct GameHUDStudio: View {
                         SettingSlider(label: "Background opacity",value: store.hudBinding(\.opacity),range: 0.35...1,format: { "\(Int($0 * 100))%" })
                         Toggle("Use Nova’s image or video background",isOn: store.hudBinding(\.useMedia)).tint(store.accent)
                         Text("Choose media in Appearance. The HUD uses Nova’s font from Theme Studio.")
-                            .font(store.font(11)).foregroundStyle(.white.opacity(0.6))
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                     }
                 }
                 Panel { HUDNotesEditor() }
@@ -739,7 +741,7 @@ struct GameHUDStudio: View {
                     VStack(alignment: .leading,spacing: 12) {
                         Label("Inside your own Roblox game",systemImage: "hammer").font(store.font(18,.bold))
                         Text("For real in-game UI, use Roblox Studio to add Nova’s editable HUD scripts to an experience you own. The overlay cannot rearrange Roblox’s built-in menus or another creator’s game UI.")
-                            .font(store.font(13)).foregroundStyle(.white.opacity(0.67))
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                         Picker("Studio lighting preset",selection: Binding(
                             get: { store.hud.studioLighting ?? .original },
                             set: { store.hudBinding(\.studioLighting).wrappedValue = $0 }
@@ -747,7 +749,7 @@ struct GameHUDStudio: View {
                             ForEach(StudioLightingPreset.allCases) { Text($0.rawValue).tag($0) }
                         }
                         Text("The export includes an optional lighting script for your own experience.")
-                            .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                         TextField("Death audio asset ID · optional",text: Binding(
                             get: { store.hud.studioDeathID ?? "" },
                             set: { store.hudBinding(\.studioDeathID).wrappedValue = $0 }
@@ -769,9 +771,9 @@ struct GameHUDStudio: View {
                             NovaButton(title: "Save Brick Clatter WAV",icon: "waveform") { store.saveBrickAudio() }
                         }
                         Text("To use Brick Clatter in your game, upload the WAV to Roblox and enter its permitted audio asset ID above.")
-                            .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                         Text("Export includes layout, quick join, a server directory and optional death audio. Follow the included setup guide.")
-                            .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                            .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                     }
                 }
             }.padding(28)

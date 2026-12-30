@@ -187,7 +187,7 @@ struct AppearanceStudio: View {
                         Label("Live workspace preview",systemImage: "eye").font(store.font(20,.bold))
                         WorkspacePreview(appearance: draft)
                         Text("This preview changes as you edit. Apply to update Nova’s window.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.63))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         HStack {
                             NovaButton(title: "Apply appearance",icon: "checkmark",primary: true) {
                                 store.state.appearance = draft
@@ -222,15 +222,15 @@ struct AppearanceStudio: View {
                             HexEditor(label: "Second color",value: $draft.secondColor)
                         }
                         if draft.backgroundKind == .image || draft.backgroundKind == .video {
-                            if !canApply { Text("Choose a matching local file to apply this background.").font(store.font(12)).foregroundStyle(.white.opacity(0.6)) }
+                            if !canApply { Text("Choose a matching local file to apply this background.").font(store.font(12)).foregroundStyle(.white.opacity(0.74)) }
                             NovaButton(title: draft.mediaFile == nil ? "Choose local file" : "Change local file",icon: "folder") {
                                 if let name = store.importBackdrop(video: draft.backgroundKind == .video) {
                                     imported.insert(name); draft.mediaFile = name
                                 }
                             }
-                            if let file = draft.mediaFile { Text(file).font(store.font(11)).foregroundStyle(.white.opacity(0.5)).lineLimit(1) }
+                            if let file = draft.mediaFile { Text(file).font(store.font(11)).foregroundStyle(.white.opacity(0.74)).lineLimit(1) }
                             Text("Files are copied to Nova’s local settings folder. Videos loop silently.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.6))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         }
                         if draft.backgroundKind != .theme {
                             SettingSlider(label: "Dark overlay",value: $draft.dim,range: 0...0.8,format: { "\(Int($0 * 100))%" })
@@ -259,11 +259,11 @@ struct TopNavigation: View {
                     Button { store.navigate(section) } label: {
                         Label(section.rawValue,systemImage: section.icon)
                             .font(store.font(12,.semibold)).padding(.horizontal,10).padding(.vertical,8)
-                            .background(store.section == section ? store.accent.opacity(0.22) : .white.opacity(0.06),in: Capsule())
+                            .background(store.section == section ? store.accent.opacity(0.45) : .clear,in: Capsule())
                     }.buttonStyle(.plain)
                 }
-            }.padding(.horizontal,20).padding(.top,36).padding(.bottom,10)
-        }.background(.thinMaterial)
+            }.padding(.horizontal,12).padding(.vertical,8)
+        }.clipShape(Capsule()).novaGlass(Capsule()).padding(.horizontal,16).padding(.top,6)
     }
 }
 
@@ -277,7 +277,7 @@ struct GameListRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 10))
             VStack(alignment: .leading,spacing: 4) {
                 Text(game.name).font(store.font(16,.bold))
-                Text("Place \(game.placeID)").font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                Text("Place \(game.placeID)").font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
             Spacer()
             RoundIcon(icon: game.favorite ? "star.fill" : "star",label: "Toggle favorite") { store.toggleFavorite(game) }
@@ -286,8 +286,7 @@ struct GameListRow: View {
                 Button("Edit") { store.editingGame = game }
                 Button("Remove",role: .destructive,action: onRemove)
             } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).fixedSize()
-        }.padding(12).background(.regularMaterial,in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.12)))
+        }.padding(12).novaGlass(RoundedRectangle(cornerRadius: 22))
     }
 }
 
@@ -295,7 +294,7 @@ struct IconRail: View {
     @EnvironmentObject var store: LauncherStore
     var body: some View {
         VStack(spacing: 12) {
-            BrandMark(size: 36).padding(.top,42)
+            BrandMark(size: 36).padding(.top,14)
             ScrollView(.vertical,showsIndicators: false) {
                 VStack(spacing: 7) {
                     ForEach(Section.allCases) { item in
@@ -307,13 +306,12 @@ struct IconRail: View {
                             }.frame(width: 72,height: 49)
                                 .foregroundStyle(store.section == item ? store.accent : .white.opacity(0.72))
                                 .background(store.section == item ? store.accent.opacity(0.18) : .clear,
-                                            in: RoundedRectangle(cornerRadius: 11))
+                                            in: RoundedRectangle(cornerRadius: 16))
                         }.buttonStyle(.plain).help(item.rawValue)
                     }
                 }
             }.padding(.bottom,12)
         }.frame(width: 86).frame(maxHeight: .infinity)
-            .background(.regularMaterial)
-            .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.10)).frame(width: 1) }
+            .novaGlass(RoundedRectangle(cornerRadius: 26)).padding([.leading,.bottom],10)
     }
 }

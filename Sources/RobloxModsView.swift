@@ -200,7 +200,7 @@ struct RobloxModsView: View {
                         Eyebrow(text: "Roblox client")
                         Text("Mod Studio").font(store.font(25,.bold))
                         Text("Choose assets for a separate Roblox copy. Quit Roblox before launching the copy here or from your library.")
-                            .font(store.font(14)).foregroundStyle(.white.opacity(0.68))
+                            .font(store.font(14)).foregroundStyle(.white.opacity(0.74))
                         Text("Roblox warns that modified clients can lead to account action. Use Studio for supported in-game UI changes.")
                             .font(store.font(12)).foregroundStyle(Color(hex: "#FFD078"))
                         HStack {
@@ -216,7 +216,7 @@ struct RobloxModsView: View {
                         if !store.mods.hasEnabledMods {
                             NovaButton(title: "Enable colored cursor",icon: "cursorarrow") { store.enableGeneratedCursor() }
                             Text("Choose a font, sound or pack, or enable the colored cursor to start.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.62))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         }
                         if let message = store.modBuildMessage {
                             Text(message).font(store.font(13,.medium))
@@ -237,7 +237,7 @@ struct RobloxModsView: View {
                             Label("Roblox font",systemImage: "textformat").font(store.font(17,.bold))
                             Toggle("Replace UI fonts",isOn: store.modBinding(\.fontEnabled)).tint(store.accent)
                             Text(store.mods.fontLabel.isEmpty ? "No font selected" : store.mods.fontLabel)
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.58)).lineLimit(2)
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(2)
                             NovaButton(title: "Choose TTF / OTF",icon: "folder") { store.importRobloxAsset("font") }
                         }
                     }
@@ -251,7 +251,7 @@ struct RobloxModsView: View {
                                 }
                             }),supportsOpacity: false)
                             Text(store.mods.cursorPresetName ?? (store.mods.cursorData == nil ? "Generated arrow" : "Custom PNG selected"))
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.58))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                             HStack {
                                 NovaButton(title: "Choose PNG",icon: "photo") { store.importRobloxAsset("cursor") }
                                 if store.mods.cursorData != nil {
@@ -274,9 +274,9 @@ struct RobloxModsView: View {
                                 Text("Legacy death · oof").tag("oof.ogg")
                             }
                             Text("Try Brick Clatter in the preset gallery. Games may use their own sounds.")
-                                .font(store.font(11)).foregroundStyle(.white.opacity(0.56))
+                                .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                             Text(store.mods.soundLabel.isEmpty ? "No sound selected" : store.mods.soundLabel)
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.58)).lineLimit(2)
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(2)
                             NovaButton(title: "Choose OGG",icon: "folder") { store.importRobloxAsset("sound") }
                         }
                     }
@@ -284,7 +284,7 @@ struct RobloxModsView: View {
                         VStack(alignment: .leading, spacing: 13) {
                             Label("Managed copies",systemImage: "folder").font(store.font(17,.bold))
                             Text("Your original Roblox installation is left alone. Building a new copy deletes the older ones. A copy that's open goes the next time you build.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.58))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                             NovaButton(title: "Open copies folder",icon: "folder") { store.revealManaged() }
                         }
                     }
@@ -304,7 +304,7 @@ struct RobloxModsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Mod packs",systemImage: "square.stack.3d.up").font(store.font(17,.bold))
                         Text("Import a folder with content/textures PNGs or content/sounds OGG/MP3 files. Paths must already exist in Roblox. Built-in choices take priority.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.58))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         NovaButton(title: "Import mod folder",icon: "folder.badge.plus") { store.importPack() }
                         ForEach(RobloxPacks.list(store.directory)) { pack in
                             Toggle("\(pack.name) · \(pack.files.count) files",isOn: Binding(
@@ -318,7 +318,7 @@ struct RobloxModsView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         Label("Graphics Fast Flags",systemImage: "slider.horizontal.3").font(store.font(17,.bold))
                         Text("These optional settings apply to all Roblox launches on this Mac. Roblox may ignore unsupported flags.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.58))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         Picker("Texture quality",selection: store.flagBinding(\.texture)) {
                             Text("Default").tag(-1)
                             Text("Level 0").tag(0); Text("Level 1").tag(1); Text("Level 2").tag(2); Text("Level 3").tag(3)
@@ -336,7 +336,7 @@ struct RobloxModsView: View {
                     }
                 }
                 Text("Roblox updates can change asset paths. Nova only builds from a verified, ad-hoc-signed installation and does not patch Roblox game code. Some Roblox UI elements use game-provided fonts and cursors.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.55))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
             }.padding(28)
         }
         .alert(item: $dialog) { item in
@@ -379,7 +379,7 @@ struct LoadingScreenStudio: View {
             VStack(alignment: .leading,spacing: 13) {
                 Label("Roblox loading screen",systemImage: "photo.on.rectangle").font(store.font(19,.bold))
                 Text("This replaces the local loading background texture in the built copy. Games may supply their own loading screen.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 Picker("Loading background",selection: style) {
                     ForEach(RobloxLoadingStyle.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -398,7 +398,7 @@ struct LoadingScreenStudio: View {
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                     }
                     Text("Build the copy to apply. Custom loading art takes priority over preset textures.")
-                        .font(store.font(11)).foregroundStyle(.white.opacity(0.56))
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                 }
             }
         }

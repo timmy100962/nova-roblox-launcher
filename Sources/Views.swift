@@ -9,9 +9,9 @@ struct Sidebar: View {
                 BrandMark(size: 43)
                 VStack(alignment: .leading,spacing: 1) {
                     Text("NOVA").font(.system(size: 23,weight: .heavy,design: .rounded)).tracking(2.5)
-                    Text("LAUNCHER").font(.system(size: 9,weight: .semibold,design: .monospaced)).tracking(2.2).foregroundStyle(.white.opacity(0.46))
+                    Text("LAUNCHER").font(.system(size: 9,weight: .semibold,design: .monospaced)).tracking(2.2).foregroundStyle(.white.opacity(0.74))
                 }
-            }.padding(.horizontal,20).padding(.top,45).padding(.bottom,38)
+            }.padding(.horizontal,18).padding(.top,18).padding(.bottom,24)
             Eyebrow(text: "Workspace").padding(.horizontal,23).padding(.bottom,12)
             ScrollView(.vertical,showsIndicators: false) {
               VStack(spacing: 5) {
@@ -28,10 +28,12 @@ struct Sidebar: View {
                                     .shadow(color: store.accent,radius: 5)
                             }
                         }
-                        .foregroundStyle(store.section == item ? .white : .white.opacity(0.64))
+                        .foregroundStyle(store.section == item ? .white : .white.opacity(0.82))
                         .padding(.horizontal,14).frame(height: 43)
-                        .background(store.section == item ? store.accent.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 11))
-                        .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(store.section == item ? store.accent.opacity(0.30) : .clear,lineWidth: 1))
+                        .background {
+                            if store.section == item { Capsule().fill(store.accent.opacity(0.42)).novaRim(Capsule()) }
+                        }
+                        .contentShape(Capsule())
                     }.buttonStyle(.plain)
                 }
               }
@@ -43,20 +45,17 @@ struct Sidebar: View {
                     Text("LOCAL WORKSPACE").font(.system(size: 9,weight: .semibold,design: .monospaced)).tracking(0.7)
                 }.foregroundStyle(.white.opacity(0.78))
                 Text("Preferences stay on this Mac.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.47))
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 Text("NOVA  /  3.5").font(.system(size: 9,weight: .medium,design: .monospaced))
                     .tracking(1).foregroundStyle(store.accent.opacity(0.75))
             }
             .padding(14).frame(maxWidth: .infinity,alignment: .leading)
-            .background(.white.opacity(0.035),in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.07)))
-            .padding(.horizontal,15).padding(.bottom,19)
+            .background(.black.opacity(0.16),in: RoundedRectangle(cornerRadius: 18))
+            .padding(.horizontal,10).padding(.bottom,10)
         }
         .frame(width: 211)
         .frame(maxHeight: .infinity)
-        .background(.regularMaterial)
-        .background(Color(hex: "#10111C").opacity(0.34))
-        .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.08)).frame(width: 1) }
+        .novaGlass(RoundedRectangle(cornerRadius: 28)).padding([.leading,.bottom],10)
     }
 }
 
@@ -95,15 +94,15 @@ struct LibraryView: View {
                                 Button { filter = name } label: {
                                     Text(name).font(store.font(12,.semibold))
                                         .padding(.horizontal,12).padding(.vertical,7)
-                                        .background(filter == name ? store.accent.opacity(0.20) : .clear,in: Capsule())
-                                        .foregroundStyle(filter == name ? store.accent : .white.opacity(0.56))
+                                        .background(filter == name ? store.accent.opacity(0.45) : .clear,in: Capsule())
+                                        .foregroundStyle(.white.opacity(filter == name ? 1 : 0.72))
                                 }.buttonStyle(.plain)
                             }
                         }
-                        .padding(3).background(.white.opacity(0.045),in: Capsule())
+                        .padding(3).background(.black.opacity(0.24),in: Capsule())
                         Spacer(minLength: 4)
                         HStack(spacing: 7) {
-                            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.50))
+                            Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.74))
                             TextField("Search games",text: $query).textFieldStyle(.plain).font(store.font(13))
                                 .focused($searchFocused)
                             if !query.isEmpty {
@@ -111,8 +110,8 @@ struct LibraryView: View {
                             }
                         }
                         .padding(.horizontal,11).padding(.vertical,9).frame(width: 185)
-                        .background(.black.opacity(0.18),in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.white.opacity(0.09)))
+                        .background(.black.opacity(0.24),in: Capsule())
+                        .overlay(Capsule().strokeBorder(.white.opacity(0.14)))
                     }
                     if games.isEmpty {
                         Panel {
@@ -122,7 +121,7 @@ struct LibraryView: View {
                                 Text(filter == "Recent" ? "No launches yet" : "No games found")
                                     .font(store.font(17,.semibold))
                                 Text("Try another filter or add a game using its Roblox link.")
-                                    .font(store.font(13)).foregroundStyle(.white.opacity(0.55))
+                                    .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                                 NovaButton(title: "Add a game",icon: "plus") { store.showAdd = true }.padding(.top,4)
                             }
                         }
@@ -171,7 +170,7 @@ struct GameEditor: View {
             Eyebrow(text: "Game library")
             Text(game == nil ? "Add a game" : "Edit game").font(store.font(25,.bold))
             Text("Save a Roblox experience to your launch deck.")
-                .font(store.font(13)).foregroundStyle(.white.opacity(0.58))
+                .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
             field("Game name",text: $title,placeholder: "Optional display name")
             field("Roblox game link or place ID",text: $link,placeholder: "https://www.roblox.com/games/…")
             field("Private server link · optional",text: $privateLink,placeholder: "https://www.roblox.com/share?…")
@@ -187,7 +186,7 @@ struct GameEditor: View {
     private func field(_ label: String,text: Binding<String>,placeholder: String) -> some View {
         VStack(alignment: .leading,spacing: 6) {
             Text(label).font(store.font(12,.semibold)).foregroundStyle(.white.opacity(0.75))
-            TextField(placeholder,text: text).textFieldStyle(.roundedBorder)
+            TextField(placeholder,text: text).textFieldStyle(.nova)
         }
     }
     private func save() {
@@ -322,7 +321,7 @@ struct ThemeStudio: View {
         .sheet(isPresented: $saving) {
             VStack(alignment: .leading,spacing: 14) {
                 Text("Save theme preset").font(store.font(21,.bold))
-                TextField("Preset name",text: $saveName).textFieldStyle(.roundedBorder)
+                TextField("Preset name",text: $saveName).textFieldStyle(.nova)
                 HStack {
                     Spacer()
                     NovaButton(title: "Cancel") { saving = false }
@@ -400,7 +399,7 @@ struct CursorLab: View {
                             Toggle("Rainbow cursor",isOn: $store.state.theme.rainbowCursor).tint(store.accent)
                             Toggle("Click ripples",isOn: $store.state.theme.clickRipples).tint(store.accent)
                             Text("Cursor customization only applies inside Nova Launcher.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.55))
+                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         }
                     }
                 }
@@ -420,7 +419,7 @@ struct PreferencesView: View {
                         Label("Experience",systemImage: "slider.horizontal.3").font(store.font(17,.bold))
                         Toggle("Show Roblox game thumbnails",isOn: $store.state.showThumbnails).tint(store.accent)
                         Text("Thumbnails are fetched from Roblox when visible. Turn this off to use generated artwork.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.55))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         Toggle("Menu sounds",isOn: $store.state.theme.sounds).tint(store.accent)
                         SettingSlider(label: "Sound volume",value: $store.state.theme.volume,range: 0...1) { "\(Int($0*100))%" }
                         NovaButton(title: "Preview sound",icon: "speaker.wave.2") {
@@ -434,9 +433,9 @@ struct PreferencesView: View {
                     VStack(alignment: .leading,spacing: 12) {
                         Label("About Nova",systemImage: "info.circle").font(store.font(17,.bold))
                         Text("Nova Launcher 3.5 · Independent macOS launcher")
-                            .font(store.font(13)).foregroundStyle(.white.opacity(0.65))
+                            .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                         Text("Nova opens games using Roblox links and the official Roblox client. Your library and themes are stored locally.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.55))
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         NovaButton(title: "Reset preferences",icon: "arrow.counterclockwise") { reset = true }
                     }
                 }
