@@ -54,7 +54,7 @@ private final class SocialNoRedirect: NSObject, URLSessionTaskDelegate {
 final class SocialHomeClient: ObservableObject {
     @Published private(set) var me: SocialPerson?
     @Published private(set) var friends: [SocialPerson] = []
-    @Published private(set) var message = "Pick your Roblox name in Social to chat."
+    @Published private(set) var message = "Add your Roblox account in Social to chat."
     private let delegate = SocialNoRedirect()
     private lazy var session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
@@ -62,12 +62,14 @@ final class SocialHomeClient: ObservableObject {
         c.timeoutIntervalForRequest = 12
         return URLSession(configuration: c, delegate: delegate, delegateQueue: nil)
     }()
+    /// The bio code someone is in the middle of using, so changing page doesn't give them a new one.
+    var claims: [URL: String] = [:]
     private var generation = UUID()
     func refresh(_ service: SocialService?) async {
         let id = UUID(); generation = id
         let token = service.map { SocialKeychain.read($0.origin) } ?? ""
         guard let service, !token.isEmpty else {
-            me = nil; friends = []; message = "Pick your Roblox name in Social to chat."; return
+            me = nil; friends = []; message = "Add your Roblox account in Social to chat."; return
         }
         do {
             var req = URLRequest(url: service.origin.appendingPathComponent("functions/v1/nova-social/api/home"))
@@ -179,7 +181,9 @@ struct SocialWebView: NSViewRepresentable {
             switch action {
             case "config":
                 replyHandler(["base": service.origin.appendingPathComponent("functions/v1/nova-social").absoluteString,
-                              "key": service.key, "compact": compact, "profile": compact ? "" : store?.socialFocusID ?? ""], nil)
+                              "key": service.key, "compact": compact, "profile": compact ? "" : store?.socialFocusID ?? "",
+                              "claim": store?.socialClient.claims[service.origin] ?? ""], nil)
+            case "saveClaim": store?.socialClient.claims[service.origin] = body["claim"] as? String; replyHandler(true, nil)
             case "avatars":
                 let ids = body["ids"] as? [String] ?? []
                 Task { replyHandler(await ThumbnailService.shared.avatars(for: ids), nil) }

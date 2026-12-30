@@ -67,18 +67,27 @@ extension LauncherStore {
         modBuildMessage = "Colored cursor enabled. You can now build the copy."
         modBuildFailed = false
     }
-    func importLoadingImage() {
+    private func chooseArt() -> Data? {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.png,.jpeg,.heic]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return nil }
         do {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size > 0, size <= 8_000_000 else { notify("Choose an image under 8 MB."); return }
+            guard size > 0, size <= 8_000_000 else { notify("Choose an image under 8 MB."); return nil }
             let data = try Data(contentsOf: url)
-            guard RobloxLoadingArt.validImage(data) else { notify("Choose an image up to 8192 pixels per side."); return }
-            var p = mods; p.loadingImage = data; p.loadingStyle = .image; state.robloxMods = p
-            notify("Loading image selected. Rebuild the copy to apply.")
-        } catch { notify("Could not read the image.") }
+            guard RobloxLoadingArt.validImage(data) else { notify("Choose an image up to 8192 pixels per side."); return nil }
+            return data
+        } catch { notify("Could not read the image."); return nil }
+    }
+    func importLoadingImage() {
+        guard let data = chooseArt() else { return }
+        var p = mods; p.loadingImage = data; p.loadingStyle = .image; state.robloxMods = p
+        notify("Loading image selected. Rebuild the copy to apply.")
+    }
+    func importHomeImage() {
+        guard let data = chooseArt() else { return }
+        setRobloxHome { $0.image = data; $0.style = .image }
+        notify("Your Roblox background is set.")
     }
     func importRobloxAsset(_ kind: String) {
         let panel = NSOpenPanel()
@@ -219,6 +228,7 @@ struct RobloxModsView: View {
                     }
                 }
                 GameShaderPanel(controller: store.gameShaders)
+                RobloxHomePanel(controller: store.gameShaders)
                 PresetGallery()
                 LoadingScreenStudio()
                 LazyVGrid(columns: [GridItem(.flexible(),alignment: .top),GridItem(.flexible(),alignment: .top)],spacing: 15) {

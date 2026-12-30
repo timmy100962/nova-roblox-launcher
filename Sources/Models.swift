@@ -232,7 +232,7 @@ enum HUDLayout: String, Codable, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 enum HUDTab: String, Codable, CaseIterable, Identifiable {
-    case quick = "Quick", servers = "Servers", ai = "AI", afk = "AFK", tools = "Tools", notes = "Notes", social = "Social"
+    case quick = "Quick", servers = "Servers", ai = "AI", afk = "AFK", shaders = "Shaders", tools = "Tools", notes = "Notes", social = "Social"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -240,6 +240,7 @@ enum HUDTab: String, Codable, CaseIterable, Identifiable {
         case .servers: return "network"
         case .ai: return "sparkles"
         case .afk: return "arrow.trianglehead.clockwise"
+        case .shaders: return "camera.filters"
         case .tools: return "timer"
         case .notes: return "note.text"
         case .social: return "bubble.left.and.bubble.right"
@@ -374,7 +375,7 @@ enum GameShader: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .off: return "Roblox as it is"
         case .shadows: return "Dark corners and edges"
-        case .glass: return "Bent, shiny, see-through look"
+        case .glass: return "Smooth and polished with bright edges"
         case .cinematic: return "Movie colors and contrast"
         case .golden: return "Warm sunset glow"
         case .moonlight: return "Cool, dark night"
@@ -386,7 +387,14 @@ struct GameShaderPreferences: Codable, Equatable {
     var shader: GameShader = .off
     var strength: Double = 1
 }
+/// What Nova puts behind the games and friends in the Roblox app.
+struct RobloxHomePreferences: Codable, Equatable {
+    var style: RobloxLoadingStyle = .original
+    var color = "#10121E", second = "#34245A"
+    var image: Data? = nil
+}
 struct LauncherState: Codable {
+    var robloxHome: RobloxHomePreferences? = nil
     var gameShader: GameShaderPreferences? = nil
     var aiGuess: AIGuessPreferences? = nil
     var localAIUsage: LocalAIUsage? = nil

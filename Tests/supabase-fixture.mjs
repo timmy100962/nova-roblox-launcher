@@ -18,13 +18,20 @@ export async function createFake({PGlite},roblox){
   await db.exec(`create role anon; create role authenticated; create role service_role;
     alter default privileges in schema public grant execute on functions to anon,authenticated,service_role;`);
   for(const f of readdirSync(migrations).sort())await db.exec(readFileSync(new URL(f,migrations),'utf8'));
-  const env={SUPABASE_URL:'https://project.test',SUPABASE_SECRET_KEYS:JSON.stringify({default:secret})};
+  const env={ROBLOX_API_KEY:'roblox_key_test',SUPABASE_URL:'https://project.test',SUPABASE_SECRET_KEYS:JSON.stringify({default:secret})};
   const json=(status,data)=>new Response(JSON.stringify(data),{status});
   async function fetcher(url,init){
     const byID=url.match(/^https:\/\/users\.roblox\.com\/v1\/users\/([0-9]+)$/);
     if(byID){
       const p=Object.values(roblox).find(p=>String(p.id)===byID[1]);
       return p?json(200,p):json(404,{errors:[{code:3}]});
+    }
+    const bio=url.match(/^https:\/\/apis\.roblox\.com\/cloud\/v2\/users\/([0-9]+)$/);
+    if(bio){
+      if(init.headers['x-api-key']!=='roblox_key_test')return json(401,{errors:[{message:'Invalid API Key'}]});
+      const p=Object.values(roblox).find(p=>String(p.id)===bio[1]);
+      // Roblox leaves "about" out when it is empty or hidden from everyone.
+      return p?json(200,{id:bio[1],name:p.name,displayName:p.displayName,...(p.about?{about:p.about}:{})}):json(404,{});
     }
     const body=JSON.parse(init.body);
     if(url==='https://users.roblox.com/v1/usernames/users'){

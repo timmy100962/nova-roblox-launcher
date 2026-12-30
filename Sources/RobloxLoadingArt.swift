@@ -16,22 +16,28 @@ enum RobloxLoadingArt {
                        blue: CGFloat(n & 255)/255,alpha: 1)
     }
     static func render(_ profile: RobloxModProfile) throws -> Data {
-        let width = 648, height = 360
+        let image = try draw(profile.loadingStyle ?? .original,color: profile.loadingColor,second: profile.loadingAccent,
+                             picture: profile.loadingImage,width: 648,height: 360)
+        guard let data = NSBitmapImageRep(cgImage: image).representation(using: .png,properties: [:]) else {
+            throw RobloxModError.message("Could not encode loading artwork.")
+        }
+        return data
+    }
+    static func draw(_ style: RobloxLoadingStyle,color first: String?,second: String?,picture: Data?,width: Int,height: Int) throws -> CGImage {
         guard let ctx = CGContext(data: nil,width: width,height: height,bitsPerComponent: 8,
             bytesPerRow: width*4,space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
             throw RobloxModError.message("Could not create loading artwork.")
         }
-        let rect = CGRect(x: 0,y: 0,width: width,height: height)
-        ctx.setFillColor(color(profile.loadingColor)); ctx.fill(rect)
-        if profile.loadingStyle == .gradient {
-            let colors = [color(profile.loadingColor),color(profile.loadingAccent ?? "#34245A")] as CFArray
+        ctx.setFillColor(color(first)); ctx.fill(CGRect(x: 0,y: 0,width: width,height: height))
+        if style == .gradient {
+            let colors = [color(first),color(second ?? "#34245A")] as CFArray
             if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),colors: colors,locations: [0,1]) {
                 ctx.drawLinearGradient(gradient,start: CGPoint(x: 0,y: height),end: CGPoint(x: width,y: 0),options: [])
             }
-        } else if profile.loadingStyle == .image {
-            guard let data = profile.loadingImage, validImage(data),
-                  let source = CGImageSourceCreateWithData(data as CFData,nil),
+        } else if style == .image {
+            guard let picture, validImage(picture),
+                  let source = CGImageSourceCreateWithData(picture as CFData,nil),
                   let image = CGImageSourceCreateImageAtIndex(source,0,nil) else {
                 throw RobloxModError.message("Choose a valid loading image.")
             }
@@ -40,10 +46,7 @@ enum RobloxLoadingArt {
             ctx.interpolationQuality = .high
             ctx.draw(image,in: CGRect(x: (CGFloat(width)-w)/2,y: (CGFloat(height)-h)/2,width: w,height: h))
         }
-        guard let image = ctx.makeImage(),
-              let data = NSBitmapImageRep(cgImage: image).representation(using: .png,properties: [:]) else {
-            throw RobloxModError.message("Could not encode loading artwork.")
-        }
-        return data
+        guard let image = ctx.makeImage() else { throw RobloxModError.message("Could not create loading artwork.") }
+        return image
     }
 }

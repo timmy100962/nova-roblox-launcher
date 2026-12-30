@@ -150,26 +150,64 @@ struct GameShaderPanel: View {
                         }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                     }
                 }
-                if store.gameShader.shader != .off {
-                    SettingSlider(label: "Strength",value: Binding(get: { store.gameShader.strength },set: { value in store.setGameShader { $0.strength = value } }),
-                                  range: 0.2...1,format: { "\(Int($0 * 100))%" })
-                }
+                if store.gameShader.shader != .off { GameShaderStrength() }
                 if !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(store.accent) }
-                Text("Nova records only the Roblox window and draws the look on top, so Roblox itself isn't changed. Nothing is saved or sent. Your Mac shows a recording icon while a shader is on. Menus and text in the game change too. Shaders use more battery and add a tiny delay.")
-                    .font(store.font(11)).foregroundStyle(.white.opacity(0.55))
+                Text("Nova records only the Roblox window and draws the look on top, so Roblox itself isn't changed. Nothing is saved or sent. Your Mac shows a recording icon while a shader is on. Shaders stay off on the Roblox home page. In a game, a look starts once you move or look around, because Nova finds menus by watching what stays still. A big menu can still look a little different while it's open. Shaders use more battery and add a tiny delay.")
+                    .fixedSize(horizontal: false,vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.55))
             }
         }
     }
 }
 
-private struct GameShaderPreview: View {
+struct GameShaderStrength: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        SettingSlider(label: "Strength",value: Binding(get: { store.gameShader.strength },set: { value in store.setGameShader { $0.strength = value } }),
+                      range: 0.2...1,format: { "\(Int($0 * 100))%" })
+    }
+}
+
+/// Picks what shows behind the games and friends in the Roblox app.
+struct RobloxHomePanel: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameShaderController
+    private func value(_ key: WritableKeyPath<RobloxHomePreferences, String>) -> Binding<String> {
+        Binding(get: { store.robloxHome[keyPath: key] },set: { new in store.setRobloxHome { $0[keyPath: key] = new } })
+    }
+    var body: some View {
+        let home = store.robloxHome
+        Panel {
+            VStack(alignment: .leading,spacing: 13) {
+                Label("Roblox background",systemImage: "photo.artframe").font(store.font(19,.bold))
+                Text("Changes the color behind your games and friends in the Roblox app. You don't need to build a copy.")
+                    .font(store.font(12)).foregroundStyle(.white.opacity(0.65))
+                Picker("Background",selection: Binding(get: { home.style },set: { style in
+                    if style == .image && home.image == nil { store.importHomeImage() } else { store.setRobloxHome { $0.style = style } }
+                })) { ForEach(RobloxLoadingStyle.allCases) { Text($0.rawValue).tag($0) } }
+                if home.style == .solid || home.style == .gradient { HexEditor(label: "Color",value: value(\.color)) }
+                if home.style == .gradient { HexEditor(label: "Second color",value: value(\.second)) }
+                if home.style == .image { NovaButton(title: "Choose image",icon: "photo") { store.importHomeImage() } }
+                if home.style != .original {
+                    if let art = try? RobloxLoadingArt.draw(home.style,color: home.color,second: home.second,picture: home.image,width: 480,height: 270) {
+                        Image(decorative: art,scale: 1).resizable().scaledToFit().frame(maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    if !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(store.accent) }
+                    Text("Nova draws this on top of the Roblox window, so Roblox itself isn't changed. Nothing is saved or sent. Your Mac shows a recording icon while it's on. Very bright pictures are darkened so you can still read the text.")
+                        .font(store.font(11)).foregroundStyle(.white.opacity(0.56))
+                }
+            }
+        }
+    }
+}
+
+struct GameShaderPreview: View {
     let shader: GameShader
+    var height: CGFloat = 92
     @State private var image: CGImage?
     var body: some View {
-        ZStack {
-            Color.black.opacity(0.3)
-            if let image { Image(decorative: image,scale: 1).resizable().scaledToFill() }
-        }.frame(height: 92).clipShape(RoundedRectangle(cornerRadius: 9))
+        Color.black.opacity(0.3).frame(height: height)
+            .overlay { if let image { Image(decorative: image,scale: 1).resizable().scaledToFill() } }
+            .clipShape(RoundedRectangle(cornerRadius: 9))
             .onAppear {
                 if image == nil, let scene = GameShaderScene.image() {
                     image = GameShaderGPU.shared?.image(scene,look: GameShaderPreferences(shader: shader)) ?? scene

@@ -2,8 +2,9 @@
 const $=id=>document.getElementById(id);
 const native=()=>window.webkit?.messageHandlers?.nova;
 let backend={};
-const state={token:'',me:null,sync:null,room:null,people:[],peopleAt:0,search:'',pictures:new Map(),read:null,cursor:0,
-  view:null,messages:[],drafts:new Map(),call:null,pc:null,stream:null,ice:null,pending:[],busy:false,voiceReady:false};
+const GLOBAL='00000000-0000-4000-8000-000000000001';
+const state={token:'',me:null,sync:null,room:GLOBAL,open:null,people:[],peopleAt:0,search:'',pictures:new Map(),read:null,cursor:0,
+  view:null,drafts:new Map(),call:null,joining:false,ignored:new Set(),busy:false};
 function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined&&txt!==null)n.textContent=txt;if(cls)n.className=cls;return n;}
 function button(label,fn,cls){const b=el('button',label,cls);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(err=>notice(err.message));return b;}
 function row(...items){const n=el('div',null,'row');n.append(...items.filter(Boolean));return n;}
@@ -17,44 +18,75 @@ async function api(path,body,auth=true){
   if(body!==undefined)headers['Content-Type']='application/json';
   const r=await fetch(backend.base+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'})
     .catch(()=>{throw Error('Could not reach Nova Social. Check your internet connection and try again.');});
-  const data=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&auth){await clearSession();renderLogin();}throw Error(data.error||data.message||'Request failed.');}return data;
+  const data=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&auth){await clearSession();renderLogin();}throw Object.assign(Error(data.error||data.message||'Request failed.'),{status:r.status});}return data;
 }
 async function saveSession(t){state.token=t;await bridge('saveSession',{token:t});}
-async function clearSession(){Object.assign(state,{token:'',me:null,sync:null,room:null,people:[],peopleAt:0,search:'',read:null,cursor:0,view:null,messages:[],loaded:null});
-  state.drafts.clear();await bridge('saveSession',{token:''});closePeer();}
+async function clearSession(){Object.assign(state,{token:'',me:null,sync:null,room:GLOBAL,open:null,people:[],peopleAt:0,search:'',read:null,cursor:0,view:null});
+  state.drafts.clear();closeCall();await bridge('saveSession',{token:''});}
 function avatar(p){const fallback=el('div',String(p?.display||p?.username||'?').slice(0,1).toUpperCase(),'avatar');
   const picture=state.pictures.get(p?.roblox);if(!picture)return fallback;
   try{const u=new URL(picture);if(u.protocol!=='https:'||u.hostname!=='tr.rbxcdn.com')return fallback;
     const img=el('img',null,'avatar');img.alt='';img.src=u.href;img.onerror=()=>img.replaceWith(fallback);return img;}catch{return fallback;}}
-function person(p,fn){const b=button('',fn,'person'),name=stack(el('strong',p.display||p.username),el('small','@'+p.username+(p.online?' · online':'')));
+function entry(p,title,sub,fn){const b=button('',fn,'person'),name=stack(el('strong',title),el('small',sub));
   name.classList.add('grow');b.append(avatar(p),name);return b;}
+const person=(p,fn)=>entry(p,p.display||p.username,'@'+p.username+(p.online?' · online':''),fn);
+// Someone's picture and name on what they wrote. Clicking it opens a private chat with them.
+function who(p){
+  const mine=!p||p.id===state.me.id,n=mine?el('div',null,'who'):button('',()=>openChat(p),'who');
+  if(!mine)n.title='Chat privately with @'+p.username;
+  n.append(avatar(p),el('strong',p?.display||'Nova user'));if(p)n.append(el('small','@'+p.username+(mine?' · you':'')));return n;
+}
+const roomOf=id=>state.sync&&[state.sync.global,...state.sync.rooms].find(r=>r.id===id);
+const others=r=>r.people.filter(p=>p.id!==state.me.id);
+const title=r=>r.kind==='dm'&&others(r)[0]?.display||r.name;
+const names=people=>people.map(p=>p.display||p.username).join(', ');
 // Nova asks Roblox for avatar pictures, because Roblox's picture links expire.
 async function loadPictures(){
-  const everyone=[state.me,...state.people,...state.sync.friends,...state.sync.requests,...state.sync.rooms.flatMap(r=>r.people)];
+  const everyone=[state.me,...state.people,...state.sync.friends,...state.sync.requests,...state.sync.rooms.flatMap(r=>r.people),...(state.open?.people||[])];
   const ids=[...new Set(everyone.map(p=>p?.roblox))].filter(id=>id&&!state.pictures.has(id)).slice(0,100);
   if(!ids.length)return;
   for(const id of ids)state.pictures.set(id,'');
   const found=await bridge('avatars',{ids}).catch(()=>({}));
   for(const [id,url] of Object.entries(found||{}))state.pictures.set(id,url);
 }
+// Nova holds on to the code while you go and edit your bio.
+async function setClaim(claim){state.claim=claim;await bridge('saveClaim',{claim:claim?JSON.stringify(claim):''});}
+function codePanel(){
+  const {username,code,ticket}=state.claim,box=el('input',null,'code'),steps=el('ol');
+  box.value=code;box.readOnly=true;box.setAttribute('aria-label','Your code');box.onfocus=()=>box.select();
+  for(const step of ['Copy the code.','On Roblox, open your profile, edit your bio, paste the code and save.','Come back here and press Check.'])steps.append(el('li',step));
+  const check=button('Check',async()=>{
+    check.disabled=true;notice('Checking your Roblox bio…');
+    try{await saveSession((await api('/api/auth/check',{ticket},false)).token);}
+    catch(e){if(e.status===410){await setClaim(null);renderLogin();}throw e;}
+    finally{check.disabled=false;}
+    await setClaim(null);await refresh();render();notice('Verified! You can take the code out of your bio now.');
+  },'primary');
+  return panel(el('h1','Put this code in your Roblox bio'),el('p','This shows that @'+username+' is really you.','muted'),box,
+    row(button('Copy code',()=>{box.select();notice(document.execCommand('copy')?'Copied.':'Press Command-C to copy it.');}),check,
+      button('Use another name',async()=>{await setClaim(null);notice('');renderLogin();})),steps,
+    el('small',"Everyone has to be able to see your bio while Nova checks it. If the check can't see it, change that in Roblox's privacy settings."));
+}
 function login(){
+  if(state.claim)return codePanel();
   const name=el('input');name.placeholder='Your Roblox username or ID';name.maxLength=21;name.autocomplete='off';name.spellcheck=false;
-  const join=button('Start chatting',async()=>{
-    join.disabled=true;notice('Finding your Roblox avatar…');
-    try{await saveSession((await api('/api/auth/join',{name:name.value},false)).token);notice('');await refresh();render();}
+  const join=button('Get my code',async()=>{
+    join.disabled=true;notice('Finding you on Roblox…');
+    try{await setClaim(await api('/api/auth/start',{name:name.value},false));notice('');renderLogin();}
     finally{join.disabled=false;}
   },'primary');
   name.onkeydown=e=>{if(e.key==='Enter')join.click();};
-  return panel(el('h1','Nova Chat'),el('p','Type your Roblox username or ID. Nova finds your avatar, and that is your profile. No password or sign-in.','muted'),name,join,
-    el('small','Everyone using Nova Chat can see your name and message you. Names are not checked, so someone could be using a name that is not theirs. Never share passwords or where you live.'),
+  return panel(el('h1','Nova Chat'),el('p','Type your Roblox username or ID. Nova gives you a code to put in your Roblox bio, to check the account is yours. No password needed.','muted'),name,join,
+    el('small','Everyone using Nova Chat can see your name and message you. Never share passwords or where you live.'),
     el('small','The person who runs Nova Chat can read messages and reports. Signing out deletes your chat profile and messages.'));
 }
 function renderLogin(){$('account').replaceChildren();$('callbar').replaceChildren();callSignature='';$('app').replaceChildren(login());}
-async function logout(){if(!confirm('Sign out? This deletes your chat profile and your messages.'))return;if(state.call)await endCall();try{await api('/api/logout',{});}finally{await clearSession();renderLogin();notice('Signed out.');}}
-async function openChat(p){const have=state.sync.rooms.find(r=>r.kind==='dm'&&r.people.some(x=>x.id===p.id));
+async function logout(){if(!confirm('Sign out? This deletes your chat profile and your messages.'))return;closeCall();try{await api('/api/logout',{});}finally{await clearSession();renderLogin();notice('Signed out.');}}
+async function openChat(p){
+  const have=state.sync.rooms.find(r=>r.kind==='dm'&&r.people.some(x=>x.id===p.id));
   if(have)await showRoom(have.id);else await openRoom([p.id],'dm');}
-async function showRoom(id){state.room=id;state.view=null;await loadMessages();state.read.set(id,roomLast(id));render();}
-async function openRoom(ids,kind,name){const r=await api('/api/room/create',{ids,kind,name});state.room=r.id;state.view=null;await refresh();render();}
+async function showRoom(id){state.room=id;state.view=null;await loadMessages();render();}
+async function openRoom(ids,kind,name){const r=await api('/api/room/create',{ids,kind,name});notice('');state.room=r.id;state.view=null;await refresh();render();}
 async function respondFriend(id,accept){await api('/api/friend/respond',{id,accept});await refresh();}
 function personActions(p){
   const isFriend=state.sync.friends.some(f=>f.id===p.id),asked=state.sync.requests.some(f=>f.id===p.id);
@@ -62,37 +94,37 @@ function personActions(p){
       button(isFriend?'Remove friend':'Add friend',async()=>{
         if(!isFriend){await api('/api/friend/request',{id:p.id});notice('Friend request sent.');return;}
         if(!confirm('Remove this friend? This also deletes your chat with them.'))return;
-        await api('/api/friend/remove',{id:p.id});state.room=null;await refresh();render();}),
-    p.voice&&state.me.voice&&state.sync.voiceAvailable?button('Call',()=>startCall(p.id)):null,
-    button('Report',async()=>{const reason=prompt('What happened? Their recent messages to you are sent with the report.');
+        await api('/api/friend/remove',{id:p.id});state.room=GLOBAL;await refresh();render();}),
+    button('Report',async()=>{const reason=prompt('What happened? Their recent messages are sent with the report.');
       if(reason){await api('/api/report',{id:p.id,reason});notice('Report sent.');}}),
     button('Block',async()=>{if(!confirm('Block @'+p.username+'? You will not see each other any more.'))return;
-      await api('/api/block',{id:p.id});state.room=null;state.peopleAt=0;await refresh();render();},'danger'));
+      await api('/api/block',{id:p.id});state.room=GLOBAL;state.peopleAt=0;await refresh();render();},'danger'));
 }
 async function invitePrompt(){
   let preset='';try{preset=(await bridge('context')).invite||'';}catch{}
   const link=prompt('Roblox game or server link to share:',preset);if(!link)return;
-  if(!state.room)throw Error('Open a conversation first.');
   await api('/api/message',{room:state.room,text:'Game invite',invite:link});await loadMessages();render();notice('Invite sent.');
 }
-async function loadMessages(){if(!state.room){state.messages=[];return;}
-  const room=state.room,last=roomLast(room);const r=await api('/api/messages',{room});state.messages=r.messages;state.loaded={room,last};}
-const roomLast=id=>state.sync?.rooms.find(r=>r.id===id)?.last;
+async function loadMessages(){const room=state.room,open=await api('/api/messages',{room});
+  state.read?.set(room,open.last);if(room===state.room)state.open=open;}
+const roomLast=id=>roomOf(id)?.last;
 let callSignature='';
 function renderCallBar(){
-  const sig=JSON.stringify([state.sync?.calls||[],state.call?.id,state.call?.status]);
+  const live=(state.sync?.rooms||[]).filter(r=>r.call.length),me=state.me?.id;
+  for(const id of state.ignored)if(!live.some(r=>r.id===id))state.ignored.delete(id);
+  const sig=JSON.stringify([live.map(r=>[r.id,r.call]),state.call?.room,state.call?.muted,[...state.ignored],state.sync?.voiceAvailable]);
   if(sig===callSignature)return;callSignature=sig;
-  const bar=$('callbar');bar.replaceChildren();
-  if(!state.sync)return;
-  const content=stack();
-  for(const c of state.sync.calls){
-    if(!c.initiator&&c.status==='ringing')content.append(panel(el('h3','Incoming call from '+(state.sync.friends.find(p=>p.id===c.peer)?.display||'friend')),
-      row(button('Accept call',()=>acceptCall(c.id),'primary'),button('Decline',async()=>{await api('/api/call/respond',{id:c.id,accept:false});await refresh();}))));
+  const inCall=r=>names(r.people.filter(p=>p.id!==me&&r.call.includes(p.id))),content=stack();
+  for(const r of live){
+    if(!state.sync.voiceAvailable||r.call.includes(me)||state.ignored.has(r.id))continue;
+    content.append(panel(el('strong',r.kind==='dm'?inCall(r)+' is calling you':'Call in '+r.name+': '+inCall(r)),
+      row(button('Join call',()=>joinCall(r.id),'primary'),button('Ignore',()=>{state.ignored.add(r.id);renderCallBar();}))));
   }
-  if(state.call)content.append(panel(el('strong','Call · '+(state.call.status||'connecting')),
-    row(button('Mute / unmute',()=>{if(state.stream)for(const t of state.stream.getAudioTracks())t.enabled=!t.enabled;}),
-      button('End call',endCall,'danger'))));
-  if(content.childElementCount)bar.append(panel(content));
+  const mine=state.call&&roomOf(state.call.room);
+  if(mine)content.append(panel(el('strong','In a call: '+title(mine)),el('small',inCall(mine)?'With '+inCall(mine):'Waiting for someone to join.'),
+    row(button(state.call.muted?'Unmute':'Mute',()=>{const c=state.call;c.muted=!c.muted;for(const t of c.stream.getAudioTracks())t.enabled=!c.muted;renderCallBar();}),
+      button('Leave call',leaveCall,'danger')),el('small','Stay on this page while you talk. Opening another Nova page leaves the call.')));
+  $('callbar').replaceChildren(...(content.childElementCount?[content]:[]));
 }
 let searching;
 async function loadPeople(){
@@ -101,191 +133,200 @@ async function loadPeople(){
   const {people}=await api('/api/people',{name});if(name===state.search.trim())state.people=people;
   await loadPictures();
 }
-function render(){
-  // Keep the cursor in the search box while its results change.
-  const typing=document.activeElement?.id==='search'?document.activeElement.selectionStart:null;
-  if(!state.me||!state.sync){renderLogin();return;}
-  $('account').replaceChildren(row(avatar(state.me),stack(el('strong',state.me.display),el('small','@'+state.me.username)),button('Sign out',logout)));
+function sidebar(){
   const side=stack();side.classList.add('sidebar');
   const input=el('input');input.placeholder='Find someone';input.value=state.search;input.maxLength=21;input.spellcheck=false;input.id='search';
   input.oninput=()=>{state.search=input.value;clearTimeout(searching);searching=setTimeout(()=>loadPeople().then(render).catch(x=>notice(x.message)),350);};
   side.append(input);
+  const chat=(r,b)=>{
+    if(state.room===r.id&&!state.view)b.classList.add('selected');
+    else if(r.call.length)b.append(el('span','In call','badge'));
+    else if(r.last&&state.read.get(r.id)!==r.last)b.append(el('span','New','badge'));
+    side.append(b);
+  };
+  const g=state.sync.global;chat(g,entry({display:g.name},g.name,'Everyone in Nova Chat',()=>showRoom(g.id)));
   for(const i of state.sync.invites||[])side.append(panel(el('small','Game invite · @'+i.username),row(
     button('Open invite',async()=>{const r=await api('/api/invite/respond',{id:i.id,accept:true});if(r.link)await openInvite(r.link);await refresh();}),
     button('Dismiss',async()=>{await api('/api/invite/respond',{id:i.id,accept:false});await refresh();}))));
   for(const p of state.sync.requests)side.append(panel(el('small','Friend request · @'+p.username),
     row(button('Accept',()=>respondFriend(p.id,true)),button('Decline',()=>respondFriend(p.id,false)))));
-  const chats=state.sync.rooms.filter(r=>r.kind!=='dm'||r.last||r.id===state.room);
+  const chats=state.sync.rooms.filter(r=>r.kind!=='dm'||r.last||r.call.length||r.id===state.room);
   if(chats.length)side.append(el('h3','Chats'));
   for(const r of chats){
     if(r.status==='pending'){
-      side.append(panel(el('small','Group invitation · '+r.name),row(
-        button('Join',async()=>{await api('/api/room/respond',{room:r.id,accept:true});await refresh();}),
+      side.append(panel(el('small','Group invitation · '+r.name+' · with '+names(r.people)),row(
+        button('Join',async()=>{await api('/api/room/respond',{room:r.id,accept:true});await refresh();await showRoom(r.id);}),
         button('Decline',async()=>{await api('/api/room/respond',{room:r.id,accept:false});await refresh();}))));continue;
     }
-    const other=r.kind==='dm'&&r.people.find(p=>p.id!==state.me.id),open=()=>showRoom(r.id);
-    const b=other?person(other,open):button(r.name,open,'room');
-    if(state.room===r.id)b.classList.add('selected');
-    else if(r.last&&state.read.get(r.id)!==r.last)b.append(el('span','New','badge'));
-    side.append(b);
+    const open=()=>showRoom(r.id),other=r.kind==='dm'&&others(r)[0];
+    chat(r,other?person(other,open):entry({display:r.name},r.name,names(others(r))||'Nobody has joined yet',open));
   }
+  side.append(button('New group',()=>groupForm()));
   const friend=new Set(state.sync.friends.map(p=>p.id));
   if(friend.size)side.append(el('h3','Friends'));
   for(const p of state.sync.friends)side.append(person(p,()=>openChat(p)));
   // A search shows every match. Otherwise leave out people already listed above.
   const searched=state.search.trim(),listed=new Set([...friend,...chats.flatMap(r=>r.kind==='dm'?r.people.map(p=>p.id):[])]);
-  const others=state.people.filter(p=>searched||!listed.has(p.id));
-  if(searched||others.length||!listed.size)side.append(el('h3',searched?'Found':'People'));
-  for(const p of others)side.append(person(p,()=>openChat(p)));
-  if(!others.length&&(searched||!listed.size))side.append(el('small',searched?'Nobody here has a name starting with that.':'Nobody else is here yet.'));
-  if(state.sync.friends.length)side.append(button('Create group',groupForm));
+  const found=state.people.filter(p=>searched||!listed.has(p.id));
+  if(searched||found.length||!listed.size)side.append(el('h3',searched?'Found':'People'));
+  for(const p of found)side.append(person(p,()=>openChat(p)));
+  if(!found.length&&(searched||!listed.size))side.append(el('small',searched?'Nobody here has a name starting with that.':'Nobody else is here yet.'));
   if(state.sync.blocks?.length){
     side.append(el('h3','Blocked accounts'));
     for(const p of state.sync.blocks)side.append(row(el('small','@'+p.username),button('Unblock',async()=>{
       await api('/api/unblock',{id:p.id});await refresh();
     })));
   }
-  const content=stack();
-  if(state.view==='group')content.append(groupFormView());
-  else if(state.room){
-    const room=state.sync.rooms.find(r=>r.id===state.room);
-    if(!room){state.room=null;content.append(el('p','Conversation unavailable.','muted'));}
-    else{
-      const other=room.kind==='dm'?room.people.find(p=>p.id!==state.me.id):null;
-      content.append(row(other?avatar(other):null,el('h2',other?.display||room.name),other?el('small','@'+other.username):null,
-        button('Invite to server',invitePrompt)));
-      if(other)content.append(personActions(other));
-      const msgs=el('div',null,'messages');msgs.id='messages';
-      fillMessages(msgs,room);
-      const roomID=state.room;
-      const text=el('textarea');text.placeholder='Write a message';text.maxLength=500;text.rows=2;
-      text.value=state.drafts.get(roomID)||'';text.oninput=()=>state.drafts.set(roomID,text.value);
-      const send=async()=>{if(!text.value.trim())return;await api('/api/message',{room:roomID,text:text.value});
-        state.drafts.delete(roomID);text.value='';await loadMessages();render();};
-      text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send().catch(x=>notice(x.message));}};
-      content.append(msgs,text,button('Send',send,'primary'));
-    }
-  }else content.append(panel(el('h2','Nova Chat'),el('p','Click someone to start a private chat.','muted'),
-      el('small','Names are not checked, so be careful who you trust. You can block or report anyone from the chat.')));
-  const layout=el('div',null,'layout');layout.append(side,panel(content));$('app').replaceChildren(layout);
+  return side;
+}
+function chatView(room){
+  const content=stack(),other=room.kind==='dm'?others(room)[0]:null;
+  content.append(row(other?avatar(other):null,el('h2',title(room)),other?el('small','@'+other.username):null,
+    room.kind!=='global'&&state.sync.voiceAvailable&&state.call?.room!==room.id?button(room.call.length?'Join call':'Call',()=>joinCall(room.id),'primary'):null,
+    button('Invite to server',invitePrompt),
+    other?button('Make a group',()=>groupForm(other.id)):null,
+    room.kind==='group'?button('Leave group',async()=>{if(!confirm('Leave '+room.name+'?'))return;
+      if(state.call?.room===room.id)closeCall();
+      await api('/api/room/leave',{room:room.id});state.room=GLOBAL;await refresh();render();},'danger'):null));
+  if(other)content.append(personActions(other));
+  if(room.kind==='group')content.append(row(...others(room).map(who)));
+  if(room.kind==='global')content.append(el('small','Everyone here can read this. Click a name to chat privately, or to block or report them. Never share passwords or where you live.'));
+  const box=el('div',null,'messages');box.id='messages';fillMessages(box);
+  const text=el('textarea');text.placeholder='Message '+title(room);text.setAttribute('aria-label',text.placeholder);text.maxLength=500;text.rows=2;
+  text.value=state.drafts.get(room.id)||'';text.oninput=()=>state.drafts.set(room.id,text.value);
+  const send=async()=>{const words=text.value;if(!words.trim())return;await api('/api/message',{room:room.id,text:words});
+    if(text.value===words){text.value='';state.drafts.delete(room.id);}await loadMessages();drawMessages(true);};
+  text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send().catch(x=>notice(x.message));}};
+  content.append(box,text,button('Send',send,'primary'));return content;
+}
+const atBottom=box=>box.scrollHeight-box.scrollTop-box.clientHeight<30;
+let drawn;
+function render(){
+  if(!state.me||!state.sync){renderLogin();return;}
+  // Keep the cursor in the search box while its results change.
+  const typing=document.activeElement?.id==='search'?document.activeElement.selectionStart:null;
+  const old=$('messages'),place=old&&drawn===state.room&&!atBottom(old)?old.scrollTop:null;
+  $('account').replaceChildren(row(avatar(state.me),stack(el('strong',state.me.display),el('small','@'+state.me.username)),button('Sign out',logout)));
+  if(!roomOf(state.room)){state.room=GLOBAL;state.open=null;loadMessages().then(()=>drawMessages(true)).catch(x=>notice(x.message));}
+  const layout=el('div',null,'layout');
+  layout.append(sidebar(),panel(state.view==='group'?groupFormView():chatView(roomOf(state.room))));$('app').replaceChildren(layout);
+  const box=$('messages');drawn=box&&state.room;if(box)box.scrollTop=place??box.scrollHeight;
   if(typing!==null){const box=$('search');box.focus();box.setSelectionRange(typing,typing);}
 }
-function fillMessages(box,room){
-  box.replaceChildren();
-  for(const m of state.messages){
-    const sender=room.people.find(p=>p.id===m.sender);
-    const bubble=el('div',null,'bubble');bubble.append(el('strong',sender?.display||'Nova user'),el('div',m.body));
+function fillMessages(box){
+  const {messages,people}=state.open?.room===state.room?state.open:{messages:[],people:[]};
+  box.replaceChildren(...messages.map(m=>{
+    const bubble=el('div',null,'bubble');bubble.append(who(people.find(p=>p.id===m.sender)),el('div',m.body));
     if(m.invite)bubble.append(button('Open Roblox invite',()=>openInvite(m.invite),'primary'));
-    box.append(bubble);
-  }
+    return bubble;
+  }));
+  if(!messages.length)box.append(el('small','No messages yet.'));
 }
-function drawMessages(){
-  const box=$('messages'),room=state.sync?.rooms.find(r=>r.id===state.room);
-  if(!box||!room)return;
-  const atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<30;
-  fillMessages(box,room);if(atBottom)box.scrollTop=box.scrollHeight;
+function drawMessages(down){
+  const box=$('messages');if(!box)return;
+  const place=down||atBottom(box)?null:box.scrollTop;fillMessages(box);box.scrollTop=place??box.scrollHeight;
 }
-function groupForm(){state.view='group';render();}
+function groupForm(...ids){state.view='group';state.picked=new Set(ids);render();}
 function groupFormView(){
-  const name=el('input');name.placeholder='Group name';name.maxLength=40;
-  const chosen=new Set(),box=stack(el('h2','Invite friends to a group'),name);
-  for(const p of state.sync.friends){
-    const check=el('input');check.type='checkbox';check.onchange=()=>check.checked?chosen.add(p.id):chosen.delete(p.id);
-    const label=el('label',null,'check');label.append(check,el('span',p.display+' @'+p.username));box.append(label);
+  const name=el('input');name.placeholder='Group name';name.maxLength=40;name.setAttribute('aria-label',name.placeholder);
+  const box=stack(el('h2','New group'),el('p','Pick at least two people. Your private chats stay as they are, and old messages are not copied. Everyone you pick gets an invitation.','muted'),name);
+  const people=[...new Map([...state.sync.rooms.filter(r=>r.kind==='dm').flatMap(others),...state.sync.friends].map(p=>[p.id,p])).values()];
+  for(const p of people){
+    const check=el('input');check.type='checkbox';check.checked=state.picked.has(p.id);
+    check.onchange=()=>check.checked?state.picked.add(p.id):state.picked.delete(p.id);
+    const label=el('label',null,'check');label.append(check,avatar(p),el('span',p.display+' @'+p.username));box.append(label);
   }
-  box.append(button('Send group invitations',async()=>{if(!chosen.size)throw Error('Choose at least one friend.');
-    const ids=[...chosen],title=name.value||'Nova group';state.view=null;await openRoom(ids,'group',title);},'primary'),
-    button('Cancel',()=>{state.view=null;render();}));return box;
+  if(people.length<2)box.append(el('small','People show up here once you have a private chat with them.'));
+  box.append(row(button('Make group',async()=>{const ids=[...state.picked];if(ids.length<2)throw Error('Pick at least two people.');
+    if(ids.length>9)throw Error('A group can have you and up to 9 others.');
+    await openRoom(ids,'group',name.value.trim()||'Nova group');},'primary'),
+    button('Cancel',()=>{state.view=null;render();})));return box;
 }
 async function openInvite(url){await bridge('openInvite',{url});}
-async function prepareVoice(){
-  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw Error('Voice is unavailable in this browser.');
-  const ice=await api('/api/ice',{});
-  const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
-  state.stream=stream;state.ice=ice;
+// Each person in a call connects to each other person. Whoever joins offers, and those already there answer.
+async function joinCall(room){
+  if(state.joining||state.call?.room===room)return;
+  if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection)throw Error('Calls do not work in this window.');
+  state.joining=true;let stream;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true}).catch(()=>{
+      throw Error('Nova needs your microphone for calls. Turn it on for Nova in System Settings, under Privacy & Security, Microphone.');});
+    // A check already on its way would not know about this call yet.
+    await idle();state.busy=true;closeCall();
+    const {others,ice}=await api('/api/call/join',{room}).finally(()=>{state.busy=false;});
+    state.call={room,ice,stream,muted:false,peers:new Map(),at:Date.now()};
+    for(const id of others)offer(id).catch(x=>notice(x.message));
+  }catch(e){for(const t of stream?.getTracks()||[])t.stop();throw e;}
+  finally{state.joining=false;}
+  notice('');await refresh();render();poll();
 }
-async function startCall(id){
-  if(state.call)throw Error('End the current call first.');
-  await prepareVoice();
-  try{const r=await api('/api/call/start',{id});state.call={id:r.id,initiator:true,status:'ringing'};await refresh();}
-  catch(e){closePeer();throw e;}
+function closeCall(){
+  const c=state.call;if(!c)return;state.call=null;
+  for(const id of c.peers.keys())hangUp(c,id);
+  for(const t of c.stream.getTracks())t.stop();
 }
-async function acceptCall(id){
-  if(state.call)throw Error('End the current call first.');
-  await prepareVoice();
-  try{await api('/api/call/respond',{id,accept:true});state.call={id,initiator:false,status:'connecting'};await refresh();}
-  catch(e){closePeer();throw e;}
-}
-function closePeer(){
-  if(state.pc){state.pc.onicecandidate=null;state.pc.close();state.pc=null;}
-  if(state.stream)for(const t of state.stream.getTracks())t.stop();
-  state.stream=null;state.ice=null;state.pending=[];state.call=null;
-  $('remoteAudio').srcObject=null;
-}
-async function endCall(){const id=state.call?.id;closePeer();if(id)await api('/api/call/end',{id});render();}
-async function signal(type,data){if(state.call)await api('/api/call/signal',{id:state.call.id,signal:{type,data}});}
-async function peer(initiator){
-  if(state.pc)return state.pc;
-  if(!state.stream||!state.ice||!state.call)throw Error('Voice was not started.');
-  const ice=state.ice;
-  const pc=new RTCPeerConnection({iceTransportPolicy:'relay',iceServers:[{urls:ice.urls,username:ice.username,credential:ice.credential}]});
-  state.pc=pc;
-  for(const t of state.stream.getTracks())pc.addTrack(t,state.stream);
-  pc.onicecandidate=e=>{if(e.candidate)signal('candidate',JSON.stringify(e.candidate.toJSON())).catch(x=>notice(x.message));};
-  pc.ontrack=e=>{const a=$('remoteAudio');a.srcObject=e.streams[0];a.play().catch(()=>notice('Click the audio control to hear the call.'));a.controls=true;};
-  pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')notice('Voice connection failed. End the call and try again.');};
-  if(initiator){await pc.setLocalDescription(await pc.createOffer());await signal('offer',JSON.stringify(pc.localDescription));}
+async function leaveCall(){closeCall();await api('/api/call/leave',{});await refresh();render();}
+function hangUp(c,id){const pc=c.peers.get(id);if(!pc)return;c.peers.delete(id);pc.close();pc.audio.remove();}
+function connect(id){
+  const c=state.call;hangUp(c,id);
+  const pc=new RTCPeerConnection({iceTransportPolicy:'relay',iceServers:[c.ice]});c.peers.set(id,pc);
+  pc.audio=el('audio');pc.audio.autoplay=true;$('voices').append(pc.audio);
+  for(const t of c.stream.getTracks())pc.addTrack(t,c.stream);
+  pc.ontrack=e=>{pc.audio.srcObject=e.streams[0];pc.audio.play().catch(()=>notice('Click anywhere on this page to hear the call.'));};
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&c.peers.get(id)===pc)
+    notice('Could not connect to '+(names(roomOf(c.room)?.people.filter(p=>p.id===id)||[])||'someone')+'. Leave the call and join it again.');};
   return pc;
 }
-async function handleSignal(s){
-  const pc=await peer(false);
-  if(s.type==='offer'||s.type==='answer'){
-    await pc.setRemoteDescription(JSON.parse(s.data));
-    for(const c of state.pending.splice(0))await pc.addIceCandidate(c);
-    if(s.type==='offer'){await pc.setLocalDescription(await pc.createAnswer());await signal('answer',JSON.stringify(pc.localDescription));}
-  }else{
-    const c=JSON.parse(s.data);if(pc.remoteDescription)await pc.addIceCandidate(c);else state.pending.push(c);
-  }
+// Sends the whole connection description at once, when its relay addresses are in it.
+async function describe(id,pc,type){
+  await pc.setLocalDescription();
+  await new Promise(done=>{const check=()=>{if(pc.iceGatheringState==='complete')done();};pc.addEventListener('icegatheringstatechange',check);setTimeout(done,5000);check();});
+  if(state.call?.peers.get(id)===pc)await api('/api/call/signal',{id,signal:{type,data:JSON.stringify({key:pc.key,sdp:pc.localDescription.sdp})}});
 }
+async function offer(id){const pc=connect(id);pc.key=String(Math.random());await describe(id,pc,'offer');}
+async function onSignal(id,{type,data}){
+  const {key,sdp}=JSON.parse(data);
+  if(type==='offer'){const pc=connect(id);pc.key=key;await pc.setRemoteDescription({type,sdp});await describe(id,pc,'answer');return;}
+  const pc=state.call.peers.get(id);if(pc?.key===key&&pc.signalingState==='have-local-offer')await pc.setRemoteDescription({type,sdp});
+}
+async function idle(){while(state.busy)await new Promise(done=>setTimeout(done,50));}
 async function refresh(){
-  while(state.busy)await new Promise(done=>setTimeout(done,50));
+  await idle();
   if(!state.token)return;state.busy=true;
   try{
     if(!state.me)state.me=await api('/api/me');
-    const sync=await api('/api/sync?since='+state.cursor);state.sync=sync;
-    for(const e of sync.events){
-      if(e.type==='call-end'&&state.call?.id===e.id){closePeer();notice('Call ended.');}
-      if(e.type==='signal'&&state.call?.id===e.id)await handleSignal(e.signal);
-    }
-    state.cursor=sync.cursor;
+    const have=state.open?.room===state.room?state.open.last:'';
+    const sync=await api('/api/sync?since='+state.cursor+'&room='+state.room+'&have='+have+(state.call?'&call=1':''));
+    if(!sync.global)throw Error('This chat server needs the newest setup files.');
+    state.sync=sync;state.cursor=sync.cursor;
+    if(sync.open?.room===state.room)state.open=sync.open;
     if(state.call){
-      const c=sync.calls.find(c=>c.id===state.call.id);
-      if(!c){closePeer();notice('Call ended.');}
-      else{state.call.status=c.status;if(c.status==='active'&&state.call.initiator&&!state.pc)await peer(true);}
+      for(const e of sync.events)if(e.type==='signal')onSignal(e.from,e.signal).catch(x=>notice(x.message));
+      const there=roomOf(state.call.room)?.call||[];
+      if(!there.includes(state.me.id)){closeCall();notice('Call ended.');}
+      else for(const id of state.call.peers.keys())if(!there.includes(id))hangUp(state.call,id);
     }
-    const last=roomLast(state.room);
-    if(state.room&&(state.loaded?.room!==state.room||state.loaded.last!==last))await loadMessages();
     // Whatever was there when Nova opened counts as read.
-    state.read||=new Map(sync.rooms.map(r=>[r.id,r.last]));
-    if(state.room)state.read.set(state.room,last);
+    state.read||=new Map([sync.global,...sync.rooms].map(r=>[r.id,r.last]));
+    if(!state.view)state.read.set(state.room,roomLast(state.room));
     if(Date.now()-state.peopleAt>60000)await loadPeople();else await loadPictures();
     renderCallBar();
     if(backend.profile){const p=sync.friends.find(p=>p.id===backend.profile);backend.profile='';if(p){state.busy=false;await openChat(p);return;}}
-    // Avoid replacing an active message draft during polling.
-    const focused=document.activeElement;
-    if(focused?.tagName==='TEXTAREA'&&$('messages'))drawMessages();
-    if(!state.view && (!focused||!['INPUT','TEXTAREA','SELECT'].includes(focused.tagName))){
-      const old=$('messages'),atBottom=!old||old.scrollHeight-old.scrollTop-old.clientHeight<30;
-      render();const box=$('messages');if(box&&atBottom)box.scrollTop=box.scrollHeight;
-    }
+    if(state.view)return;
+    // Leave the box someone is typing in alone.
+    const focused=document.activeElement?.tagName;
+    if(focused==='TEXTAREA'&&$('messages')&&roomOf(state.room)){
+      const old=document.querySelector('.sidebar'),side=sidebar(),place=old.scrollTop;old.replaceWith(side);side.scrollTop=place;drawMessages();
+    }else if(!['INPUT','TEXTAREA','SELECT'].includes(focused))render();
   }finally{state.busy=false;}
 }
-window.addEventListener('beforeunload',()=>{if(state.call&&state.token)fetch(backend.base+'/api/call/end',{method:'POST',
-  headers:{'Content-Type':'application/json',...sessionHeader(),apikey:backend.key},body:JSON.stringify({id:state.call.id}),keepalive:true}).catch(()=>{});closePeer();});
+window.addEventListener('beforeunload',()=>{if(state.call&&state.token)fetch(backend.base+'/api/call/leave',{method:'POST',
+  headers:{'Content-Type':'application/json',...sessionHeader(),apikey:backend.key},body:'{}',keepalive:true}).catch(()=>{});closeCall();});
+document.addEventListener('click',()=>{for(const pc of state.call?.peers.values()||[])if(pc.audio.paused)pc.audio.play().catch(()=>{});});
 // Supabase's free plan allows 500,000 calls a month, so check less often when nobody is looking.
-// A call rings for a minute, so stay under that.
+// In a call, stay well under the 45 seconds after which the server drops someone. Right after joining, connect quickly.
 let lastInput=Date.now(),timer;
-const pollDelay=()=>state.call?3000:document.hidden?45000:Date.now()-lastInput>300000?20000:8000;
+const pollDelay=()=>state.call?(Date.now()-state.call.at<15000?1000:3000):document.hidden?45000:Date.now()-lastInput>300000?20000:8000;
 function poll(delay=pollDelay()){
   clearTimeout(timer);timer=setTimeout(async()=>{await refresh().catch(e=>notice(e.message));poll();},delay);
 }
@@ -297,6 +338,7 @@ function poll(delay=pollDelay()){
   try{
     backend=await bridge('config');
     if(backend.compact)document.body.classList.add('compact');
+    state.claim=backend.claim?JSON.parse(backend.claim):null;
     state.token=(await bridge('readSession')).token||'';
     if(state.token)await refresh();else renderLogin();
   }catch(e){notice(e.message);renderLogin();}

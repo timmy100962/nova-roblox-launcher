@@ -1,4 +1,4 @@
-# Nova Launcher 3.4
+# Nova Launcher 3.5
 
 Nova is a native macOS Roblox launcher and workspace. This build targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -113,11 +113,22 @@ Those looks change the launcher window. To change how Roblox looks, open Roblox
 Mods > Game shaders and pick Deep Shadows, Everything Glass, Cinematic, Golden
 Hour, Moonlight or Vivid. Nova records only the Roblox window and draws the look
 on top of it while Roblox is in front. It needs macOS Screen Recording
-permission. Nothing is saved or sent, and Roblox itself is not changed.
+permission. Nothing is saved or sent, and Roblox itself is not changed. You can
+also switch looks in game from the HUD's Shaders tab.
 
 Because these work on the finished picture, they can't add real light, real
-shadows or real reflections, and they also change menus and text. They use more
-battery, add a small delay and run at up to 60 frames a second.
+shadows or real reflections. They stay off on the Roblox home page. In a game,
+Nova finds menus and text by watching what stays still while the game moves, and
+leaves those parts alone, so a look starts once you move or look around. It can
+miss some, mostly big menus that open over the whole game. They use more battery, add a small delay and run at up to 60 frames a second.
+
+Roblox Mods > Roblox background changes the flat color behind the games and
+friends in the Roblox app to a color, a gradient or your own picture. It is drawn
+the same way, on top of the window. Very bright choices are darkened so the text
+stays readable. Very dark game pictures can let some of it show through.
+
+To know whether a game or the home page is showing, Nova reads the newest Roblox
+log in ~/Library/Logs/Roblox. It only looks for that and doesn't keep or send it.
 
 For an experience you own, Game HUD
 can export an optional Roblox Studio lighting script with eight looks. These
@@ -170,15 +181,26 @@ video behind the feed. These settings do not change Roblox's official app or
 website.
 
 Social is Nova Chat, also available from the HUD's Social tab. Type your Roblox
-username or ID and Nova finds your avatar and makes your profile. There is no
-password, sign-in or invite. Click anyone in the list to start a private chat.
-You can also add friends, make groups and send game invites. Voice calls need a
-TURN relay and are off unless the person running the server turns them on.
+username or ID and Nova gives you a code. Put it in your Roblox bio, press Check,
+and Nova makes your profile. You can take the code out again afterwards. There is
+no password or invite.
 
-Names are not checked, so a name is not proof of who someone is. Your chats
-belong to a private key that Nova keeps in your Mac's Keychain, not to your
-name, so someone who types your username can't read them. It also means your
-chats don't follow you to another Mac. Signing out deletes your chat profile
+Everyone starts in Global chat, where each message shows who wrote it. Click a name
+to chat privately instead. New group makes a group from people you already chat with:
+they get an invitation, old messages are not copied, and your private chats stay as
+they are. You can also add friends and send game invites.
+
+Private chats and groups can have voice calls. They go through a relay, so players
+never see each other's internet address. The Call button is hidden until the person
+running the server adds a relay. Keep Social open to see a call come in, and stay on
+that page while you talk. If you block someone, you stop seeing each other's messages,
+and neither of you sees groups you were both in.
+
+The code shows that you own the Roblox account. Roblox lets Nova read your bio
+only while everyone can see it, so if the check can't find it, change who can see
+your bio in Roblox's privacy settings. Codes last 30 minutes. Your chats belong to
+a private key that Nova keeps in your Mac's Keychain, so they don't follow you to
+another Mac. Signing out deletes your chat profile
 and messages.
 
 Everyone shares Nova's own free server, so there is nothing to set up. It has a

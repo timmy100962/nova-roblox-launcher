@@ -109,6 +109,11 @@ final class LauncherStore: ObservableObject {
         var look = gameShader; change(&look); state.gameShader = look
         gameShaders.refresh(askForPermission: true)
     }
+    var robloxHome: RobloxHomePreferences { state.robloxHome ?? RobloxHomePreferences() }
+    func setRobloxHome(_ change: (inout RobloxHomePreferences) -> Void) {
+        var home = robloxHome; change(&home); state.robloxHome = home
+        gameShaders.refresh(askForPermission: true)
+    }
     lazy var circleWalk = CircleWalkController()
     lazy var socialClient = SocialHomeClient()
     var circlePreferences: CircleWalkPreferences { state.circleWalk ?? CircleWalkPreferences() }

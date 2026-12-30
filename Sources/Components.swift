@@ -64,7 +64,7 @@ struct Panel<Content: View>: View {
             .background(store.surface.opacity(0.18), in: RoundedRectangle(cornerRadius: 22))
             .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(
                 LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.045), .white.opacity(0.12)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1).allowsHitTesting(false))
     }
 }
 
@@ -231,7 +231,7 @@ struct LaunchHero: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(store.accent.opacity(0.30),lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(store.accent.opacity(0.30),lineWidth: 1).allowsHitTesting(false))
     }
 }
 
@@ -353,7 +353,7 @@ struct GameCard: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 17))
         .background(store.surface.opacity(0.32), in: RoundedRectangle(cornerRadius: 17))
         .clipShape(RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(hover ? store.accent.opacity(0.55) : .white.opacity(0.09),lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(hover ? store.accent.opacity(0.55) : .white.opacity(0.09),lineWidth: 1).allowsHitTesting(false))
         .onHover { hover = $0 }
     }
 }

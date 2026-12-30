@@ -81,7 +81,7 @@ check(CircleWalkPreferences(minutes: 999).duration == 180, "invalid walk duratio
 print("Passed \(count) checks including circle paths.")
 
 var hud = GameHUDPreferences()
-check(hud.tabs.count == 7 && hud.initialTab == .quick, "default HUD tabs")
+check(hud.tabs.count == 8 && hud.initialTab == .quick, "default HUD tabs")
 hud.enabledTabs = [.tools, .tools, .servers]
 hud.startTab = .servers
 check(hud.tabs == [.quick, .tools, .servers], "HUD tabs deduplicate and retain Quick")

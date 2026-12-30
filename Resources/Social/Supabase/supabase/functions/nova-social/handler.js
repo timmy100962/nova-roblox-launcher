@@ -8,6 +8,19 @@ const token = () => btoa(String.fromCharCode(...bytes(32))).replaceAll('+','-').
 // A random account id, in the same form as the Roblox ids that older accounts use.
 const newID = () => String(1000000000000000000n+new DataView(bytes(8).buffer).getBigUint64(0)%9000000000000000000n);
 const hash = async s => hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))));
+// Everyday words, because Roblox's text filter can hide random letters and numbers in a bio.
+export const codeWords=(
+  'acorn almond anchor apple arrow autumn badge bagel bakery balloon bamboo basket beach berry bicycle bird blanket blossom boat book bottle bread '+
+  'breeze bridge bubble bucket butter button cabin cactus camera candle canoe carpet carrot castle clover comet cookie copper coral cotton crayon crystal '+
+  'cupcake daisy desert diamond dolphin dragon drum eagle engine feather field flower forest fountain galaxy garden guitar hammock harbor helmet hill honey '+
+  'island jacket jungle kettle kite ladder lantern leaf lemon library lizard lobster marble meadow mirror mitten moon mountain muffin notebook ocean olive '+
+  'orange orchid otter paint panda paper parrot pebble pencil piano pillow pirate planet pocket potato puzzle rabbit rainbow river robot rocket sailor '+
+  'sandwich shell spoon stone sunset tiger tomato tulip turtle violin waffle window winter wagon walnut willow yogurt zebra').split(' ');
+// The code depends on a secret and on the caller's own ticket, so a code read from someone's public bio only works for them.
+const bioCode = async (secret,ticket) => {
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode('nova-bio:'+secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(ticket)))].slice(0,5).map(b=>codeWords[b%128]).join(' ');
+};
 class Problem extends Error { constructor(status,message){super(message);this.status=status;} }
 const fail = (s,m) => {throw new Problem(s,m);};
 export function cleanText(value,max=500){
@@ -46,18 +59,37 @@ export function validInvite(value){
   }catch{}
   return null;
 }
+async function askRoblox(fetcher,url,init){
+  const r=await fetcher(url,{...init,redirect:'error',signal:AbortSignal.timeout(12000)});
+  if(r.status===400||r.status===404)return null;
+  if(!r.ok)fail(503,'Roblox lookup is unavailable. Try again later.');
+  return r.json();
+}
 async function findRoblox(text,fetcher){
-  const ask=async(url,init)=>{
-    const r=await fetcher(url,{...init,redirect:'error',signal:AbortSignal.timeout(12000)});
-    if(r.status===400||r.status===404)return null;
-    if(!r.ok)fail(503,'Roblox lookup is unavailable. Try again later.');
-    return r.json();
-  };
+  const ask=(url,init)=>askRoblox(fetcher,url,init);
   let p=idOK(text)?await ask('https://users.roblox.com/v1/users/'+text):null;
   if(!p||p.isBanned)p=nameOK(text)?(await ask('https://users.roblox.com/v1/usernames/users',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({usernames:[text],excludeBannedUsers:true})}))?.data?.[0]:null;
   if(!p||!idOK(String(p.id))||!nameOK(p.name))fail(404,'No Roblox account has that username or ID.');
-  return {roblox:String(p.id),username:p.name,display:String(p.displayName||p.name).slice(0,50)};
+  return {roblox:String(p.id),username:p.name};
+}
+// Roblox only shows bios to services with a Roblox key, and only when the player lets everyone see theirs.
+async function readBio(roblox,key,fetcher){
+  const p=await askRoblox(fetcher,'https://apis.roblox.com/cloud/v2/users/'+roblox,{headers:{'x-api-key':key}});
+  if(!p||!nameOK(p.name))fail(404,'No Roblox account has that username or ID.');
+  return {username:p.name,display:String(p.displayName||p.name).slice(0,50),bio:typeof p.about==='string'?p.about:''};
+}
+const globalRoom='00000000-0000-4000-8000-000000000001';
+// Calls only go through a relay, because a direct call shows each player the other's internet address.
+const hasRelay=env=>!!(env.TURN_URLS&&(env.TURN_SHARED_SECRET||env.TURN_USERNAME&&env.TURN_PASSWORD));
+async function relay(env,id){
+  const urls=env.TURN_URLS.split(',').map(x=>x.trim()).filter(x=>/^turns?:[^\s]+$/.test(x));
+  if(!urls.length)fail(503,'Voice relay is not configured.');
+  if(!env.TURN_SHARED_SECRET)return {urls,username:env.TURN_USERNAME,credential:env.TURN_PASSWORD};
+  const username=(Math.floor(Date.now()/1000)+4*3600)+':'+id;
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.TURN_SHARED_SECRET),{name:'HMAC',hash:'SHA-1'},false,['sign']);
+  const sig=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(username));
+  return {urls,username,credential:btoa(String.fromCharCode(...new Uint8Array(sig)))};
 }
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'x-nova-session, apikey, content-type',
   'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Cache-Control':'no-store','Content-Type':'application/json; charset=utf-8',
@@ -99,12 +131,26 @@ export async function handle(req,env,fetcher=fetch){
       try{d=JSON.parse(new TextDecoder().decode(all));}catch{fail(400,'Invalid JSON.');}
       if(!d||typeof d!=='object'||Array.isArray(d))fail(400,'Invalid JSON.');
     }
-    if(action==='auth/join'){
+    if(action==='auth/join')fail(410,'Update Nova to use chat.');
+    if(['auth/start','auth/check'].includes(action)&&!env.ROBLOX_API_KEY)fail(503,'Joining is not set up on this server yet.');
+    if(action==='auth/start'){
       const name=typeof d.name==='string'?d.name.trim().replace(/^@/,''):'';
       if(!nameOK(name)&&!idOK(name))fail(400,'Enter your Roblox username or ID.');
       await rate('join:'+ip,20,600);
+      const {roblox,username}=await findRoblox(name,fetcher), ticket=[Date.now()+30*60000,roblox,token()].join('.');
+      return response(200,{ticket,username,code:await bioCode(key,ticket)});
+    }
+    if(action==='auth/check'){
+      const [until,roblox,secret]=String(d.ticket).split('.');
+      if(!idOK(until)||!idOK(roblox)||!tokenOK(secret))fail(400,'Get a new code.');
+      if(Date.now()>Number(until))fail(410,'That code has expired. Get a new one.');
+      await rate('check:'+ip,60,600);
+      const {bio,...who}=await readBio(roblox,env.ROBLOX_API_KEY,fetcher);
+      if(!bio.trim())fail(400,"Roblox isn't showing your bio. Save the code in it, and set who can see your bio to Everyone in Roblox's privacy settings.");
+      if(!(' '+bio.toLowerCase().replace(/[^a-z]+/g,' ')+' ').includes(' '+await bioCode(key,d.ticket)+' '))
+        fail(400,'The code is not in your Roblox bio yet. Save your bio, wait a few seconds and press Check again.');
       const session=token();
-      await call('nova_signin',{p_data:{...await findRoblox(name,fetcher),id:newID(),tokenHash:await hash(session)}});
+      await call('nova_signin',{p_data:{...who,roblox,id:newID(),tokenHash:await hash(session)}});
       return response(200,{token:session});
     }
     // Not Authorization: Supabase's gateway treats that header as a JWT.
@@ -112,32 +158,26 @@ export async function handle(req,env,fetcher=fetch){
     if(!tokenOK(session))fail(401,'Sign in to Nova Social.');
     const tokenHash=await hash(session), {id}=await rpc('auth',tokenHash);
     await rate('user:'+id,180);
-    const voiceReady=!!(env.TURN_URLS&&env.TURN_SHARED_SECRET);
-    if(action==='ice'){
-      const me=await rpc('me',id);
-      if(!me.voice||!voiceReady)fail(403,'Voice relay is unavailable.');
-      const username=(Math.floor(Date.now()/1000)+600)+':'+id;
-      const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.TURN_SHARED_SECRET),{name:'HMAC',hash:'SHA-1'},false,['sign']);
-      const sig=await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(username));
-      const urls=env.TURN_URLS.split(',').map(x=>x.trim()).filter(x=>/^turns?:[^\s]+$/.test(x));
-      if(!urls.length)fail(503,'Voice relay is not configured.');
-      return response(200,{urls,username,credential:btoa(String.fromCharCode(...new Uint8Array(sig)))});
-    }
+    const voiceReady=hasRelay(env);
     const allowed=['me','home','sync','logout','people','friend/request','friend/respond','friend/remove','block','unblock','report',
-      'invite/request','invite/respond','room/create','room/respond','messages','message','call/start','call/respond','call/signal','call/end'];
+      'invite/request','invite/respond','room/create','room/respond','room/leave','messages','message','call/join','call/leave','call/signal'];
     if(!allowed.includes(action))fail(404,'Not found.');
     if(action==='logout')d={tokenHash};
-    if(action==='sync')d={since:Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(Number(url.searchParams.get('since'))||0)))};
+    if(action==='sync'){
+      const q=url.searchParams,room=q.get('room');
+      d={since:Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.floor(Number(q.get('since'))||0))),call:q.get('call')==='1',
+        ...(uuidOK(room)?{room,have:q.get('have')||''}:{})};
+    }
     if(action==='people'){
       const name=typeof d.name==='string'?d.name.trim().replace(/^@/,''):'';
       if(name&&!nameOK(name))fail(400,'Enter a Roblox username.');
       return response(200,await call('nova_people',{p_actor:id,p_name:name||null}));
     }
-    if(['friend/request','friend/respond','friend/remove','block','unblock','report','invite/request','call/start'].includes(action)&&!idOK(d.id))fail(400,'Invalid account.');
-    if(['invite/respond','call/respond','call/signal','call/end'].includes(action)&&!uuidOK(d.id))fail(400,'Invalid identifier.');
-    if(['messages','message','room/respond'].includes(action)&&!uuidOK(d.room))fail(400,'Invalid room.');
+    if(['friend/request','friend/respond','friend/remove','block','unblock','report','invite/request','call/signal'].includes(action)&&!idOK(d.id))fail(400,'Invalid account.');
+    if(action==='invite/respond'&&!uuidOK(d.id))fail(400,'Invalid identifier.');
+    if(['messages','message','room/respond','room/leave','call/join'].includes(action)&&!uuidOK(d.room))fail(400,'Invalid room.');
     if(action==='message'){
-      await rate('messages:'+id,20);d.text=cleanText(d.text||'Game invite');
+      await rate('messages:'+id,20);if(d.room===globalRoom)await rate('global:'+id,10);d.text=cleanText(d.text||'Game invite');
       if(d.invite){d.invite=validInvite(d.invite);if(!d.invite)fail(400,'Use a valid Roblox game or server link.');}
     }
     if(action==='room/create'){
@@ -150,10 +190,11 @@ export async function handle(req,env,fetcher=fetch){
     }
     if(action==='friend/request')await rate('requests:'+id,20);
     if(action==='report'){await rate('reports:'+id,10);d.reason=String(d.reason||'').trim().slice(0,500);if(!d.reason)fail(400,'Add a reason.');}
-    if(action==='call/start'&&!voiceReady)fail(403,'Voice relay is unavailable.');
-    if(action==='call/signal'&&(!['offer','answer','candidate'].includes(d.signal?.type)||typeof d.signal?.data!=='string'||d.signal.data.length>30000))fail(400,'Invalid signal.');
+    if(action==='call/join'){if(!voiceReady)fail(403,'Calls are not set up on this server yet.');await rate('calls:'+id,20);}
+    if(action==='call/signal'&&(!['offer','answer'].includes(d.signal?.type)||typeof d.signal?.data!=='string'||d.signal.data.length>30000))fail(400,'Invalid signal.');
     const result=await rpc(action,id,d);
     if(action==='sync'||action==='home')result.voiceAvailable=voiceReady;
+    if(action==='call/join')result.ice=await relay(env,id);
     return response(200,result);
   }catch(e){
     if(e instanceof Problem)return response(e.status,{error:e.message});
