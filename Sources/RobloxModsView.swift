@@ -45,7 +45,6 @@ extension LauncherStore {
     var modBuildIssue: String? {
         let p = mods
         guard p.hasEnabledMods else { return "Choose a mod first, like a sky below." }
-        guard RobloxModBuilder.canMod() else { return RobloxModBuilder.officialNote }
         if p.fontEnabled && (p.fontData == nil || !["ttf", "otf"].contains(p.fontExtension)) {
             return "Choose a TTF or OTF font, or turn off Replace UI fonts."
         }
@@ -150,7 +149,7 @@ extension LauncherStore {
     private var moddedApp: URL? { managedReady ? managedRecord.map { RobloxModBuilder.appURL(directory, $0.versionID) } : nil }
     /// False when nothing was opened, so callers don't cover the reason with a success message.
     func openRoblox(_ link: URL) -> Bool {
-        let running = RobloxModBuilder.running.first, modded = mods.hasEnabledMods && RobloxModBuilder.canMod() // The official Roblox opens without mods.
+        let running = RobloxModBuilder.running.first, modded = mods.hasEnabledMods
         if modded, running == nil, moddedApp == nil {
             navigate(.mods); notify("Build the current Roblox mods first."); return false
         }
@@ -205,9 +204,6 @@ struct RobloxModsView: View {
                             .font(store.font(14)).foregroundStyle(.white.opacity(0.74))
                         Text("Roblox warns that modified clients can lead to account action. Use Studio for supported in-game UI changes.")
                             .font(store.font(12)).foregroundStyle(Color(hex: "#FFD078"))
-                        if !RobloxModBuilder.canMod() {
-                            Text(RobloxModBuilder.officialNote).font(store.font(13,.medium)).foregroundStyle(Color(hex: "#FFD078")).fixedSize(horizontal: false,vertical: true)
-                        }
                         HStack {
                             NovaButton(title: store.modBusy ? "Building…" : "Build modded copy",icon: "shippingbox",primary: true) {
                                 if let issue = store.modBuildIssue {
@@ -350,7 +346,7 @@ struct RobloxModsView: View {
                         }
                     }
                 }
-                Text("Roblox updates can change asset paths. Nova only builds from a verified, ad-hoc-signed installation and does not patch Roblox game code. Some Roblox UI elements use game-provided fonts and cursors.")
+                Text("Roblox updates can change asset paths. Nova checks the signature of your Roblox before copying it and does not patch Roblox game code. Some Roblox UI elements use game-provided fonts and cursors.")
                     .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
             }.padding(28)
         }
@@ -362,7 +358,7 @@ struct RobloxModsView: View {
             case .build:
                 return Alert(
                     title: Text("Build a separate Roblox copy?"),
-                    message: Text("Nova will copy Roblox and replace selected assets. Roblox warns that modified clients may lead to account action. Studio is the supported option for your own games."),
+                    message: Text("Nova will copy Roblox and replace selected assets. The copy loses Roblox's own signature, and your installed Roblox stays as it is. Roblox warns that modified clients may lead to account action. Studio is the supported option for your own games."),
                     primaryButton: .default(Text("Build copy")) { store.buildManagedRoblox() },
                     secondaryButton: .cancel()
                 )

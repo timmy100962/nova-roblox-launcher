@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import ImageIO
-import Security
 import UniformTypeIdentifiers
 
 struct ManagedRobloxRecord: Codable {
@@ -23,19 +22,10 @@ enum RobloxModBuilder {
     static func appURL(_ directory: URL, _ id: UUID) -> URL {
         root(directory).appendingPathComponent(id.uuidString, isDirectory: true).appendingPathComponent("Roblox.app", isDirectory: true)
     }
-    static let officialNote = "You have the official Roblox. It is signed by Roblox, and Nova never breaks that signature, so it can't build a modded copy. Skies, FPS mode, cursors, fonts, sounds and downloaded mods need that copy. The crosshair, game shaders and the Roblox background work without it."
-    /// False for the official Roblox, because a changed copy would lose Roblox's signature.
-    static func canMod(_ app: URL = installed) -> Bool {
-        var code: SecStaticCode?, info: CFDictionary?
-        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code, SecCodeCopySigningInformation(code, [], &info) == errSecSuccess,
-              let flags = (info as? [CFString: Any])?[kSecCodeInfoFlags] as? UInt32 else { return true } // build() says what is wrong.
-        return SecCodeSignatureFlags(rawValue: flags).contains(.adhoc)
-    }
-    /// A copy only opens next to the Roblox it was made from, and Roblox turns old versions away.
+    /// Roblox turns old versions away, so a copy has to be made again after an update.
     static func isCurrent(_ copy: URL, source: URL = installed) -> Bool {
         func version(_ app: URL) -> String? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["CFBundleVersion"] as? String }
-        guard let made = version(copy) else { return false }
-        return made == version(source) && canMod(source)
+        return version(copy).map { $0 == version(source) } ?? false
     }
     static var running: [URL] { NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").compactMap(\.bundleURL) }
     /// Deletes earlier copies, which Nova names with a UUID. Copies that are open are left for next time.
@@ -148,8 +138,10 @@ enum RobloxModBuilder {
         guard fm.fileExists(atPath: source.path) else { throw RobloxModError.message("Install Roblox in Applications first.") }
         _ = try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", source.path])
         let signature = try run("/usr/bin/codesign", ["-dv", "--verbose=2", source.path])
-        guard signature.contains("Signature=adhoc") else {
-            throw RobloxModError.message(officialNote)
+        // Roblox's own, or one that was already signed again on this Mac. The copy gets a local signature, and the installed one keeps its own.
+        let official = (try? run("/usr/bin/codesign", ["--verify", "-R=anchor apple generic and certificate leaf[subject.OU] = \"2CFABCH843\"", source.path])) != nil
+        guard official || signature.contains("Signature=adhoc") else {
+            throw RobloxModError.message("The Roblox in Applications isn't signed by Roblox, so Nova won't copy it. Get it again from roblox.com.")
         }
         guard profile.hasEnabledMods else {
             throw RobloxModError.message("Enable at least one Roblox mod first.")
