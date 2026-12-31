@@ -426,7 +426,8 @@ final class SkyMatcher: @unchecked Sendable {
     func take(_ s: Squares, _ found: SkyMatch, marks: UnsafeMutablePointer<UInt8>) -> SkyMatch? {
         gather(s, part: found.part)
         var m = fit(fit(found, rounds: 6, soft: 4, loose: true), rounds: 16, soft: 0, loose: false)
-        return clear(&m, s, marks) ? m : nil
+        if clear(&m, s, marks) { return m }
+        Self.log.notice("Not kept: sky \(m.sky.names[0].prefix(4), privacy: .public), score \(m.score)"); return nil
     }
     /// Whether a spot is surely the sky. In 206 real pictures and 168 made-up ones of a game like RIVALS, wrong spots that explained enough of the picture scored up to 1.73,
     /// and up to 1.93 with a made-up sky that has large plain clouds. Right ones that could be told apart scored over 2.2 and explained 30 or more.

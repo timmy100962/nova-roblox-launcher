@@ -38,6 +38,7 @@ final class SkyFinder {
     private let matcher = SkyMatcher(), seeker = SkyMatcher()
     /// For tests: waits for a search instead of going on with the next picture.
     var waits = false
+    var searching: Bool { !seeker.free }
     private var searched = 0, tries = 0, lost: SkyMatch?, asked = SkyCamera()
     /// Whether a known sky was in the picture since the game was joined.
     private(set) var matched = false
@@ -59,6 +60,14 @@ final class SkyFinder {
             swap(&fine, &lastFine); swap(&rough, &lastRough); followed = true
             let squares = SkyMatcher.Squares(mean: mean.at, range: range.at, wide: wide, high: high, top: Float(top))
             if var last = match { last.camera = camera; match = matcher.follow(squares, last, marks: marks.at); lost = last }
+            // Before a new search starts, because that one throws the last answer away.
+            func pick() {
+                guard match == nil, var found = seeker.result else { return }
+                // The camera went on turning during the search.
+                found.camera.yaw += camera.yaw - asked.yaw; found.camera.pitch += camera.pitch - asked.pitch
+                match = matcher.take(squares, found, marks: marks.at)
+            }
+            pick()
             if match == nil {
                 // Right after a cut or a very quick turn it's the same sky with the same colors, so that is tried first, and every other time after that.
                 // It's rarer when there hasn't been a sky for long, because then the game is probably indoors.
@@ -67,13 +76,9 @@ final class SkyFinder {
                     // A game can have more than one sky, like for day and night, so the others get a turn too.
                     let only = tries % 4 == 1 ? lost?.sky : nil
                     seeker.search(squares, last: tries % 2 == 0 || searched < 6 ? lost : nil, known: only.map { [$0] } ?? known, turn: tries / (lost == nil ? 1 : 4), wait: waits); tries += 1
+                    if waits { pick() }
                 }
                 searched += 1
-                if var found = seeker.result {
-                    // The camera went on turning during the search.
-                    found.camera.yaw += camera.yaw - asked.yaw; found.camera.pitch += camera.pitch - asked.pitch
-                    match = matcher.take(squares, found, marks: marks.at)
-                }
             }
             if let match { camera = match.camera; matched = true; searched = 0; tries = 0; surround(); return true }
             marks.clear(); around.clear()

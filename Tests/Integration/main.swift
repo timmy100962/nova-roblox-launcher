@@ -528,6 +528,11 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
     let knowing = SkyPainter(faces: red); knowing.finder.known = skies.all; knowing.finder.waits = true
     let swapped = gpu.image(scene, look: .init(), sky: knowing), spot = knowing.finder.camera
     require(knowing.finder.match != nil && abs(remainder(spot.yaw - 0.8, 2 * .pi)) < 0.02 && abs(spot.pitch - 0.2) < 0.02, "The camera is found from the sky's pictures: \(spot)")
+    // In a game nothing waits for the search, so its answer has to be there for the next picture. It used to be thrown away.
+    let playing = SkyPainter(faces: red); playing.finder.known = skies.all
+    _ = gpu.image(scene, look: .init(), sky: playing); while playing.finder.searching { usleep(2000) }
+    _ = gpu.image(scene, look: .init(), sky: playing)
+    require(playing.finder.match != nil, "A sky that was found shows in the next picture.")
     var swaps = 0, seen = 0, grays = 0
     for y in stride(from: 10, to: high, by: 12) { for x in stride(from: 10, to: 640, by: 16) {
         let a = color(scene, x, y), b = color(swapped, x, y), changed = b[0] > 230 && b[1] < 30, floor = (x > 526 && y > 66) || y > 295
