@@ -100,13 +100,19 @@ sealed class Overlay : NativeWindow, IDisposable {
 /// Decides when to show a look or a background, and on what.
 sealed class ShaderController(Launcher nova, string folder, string logs) : IDisposable {
     readonly RobloxStage stage = new(logs);
-    Gpu? gpu; Gpu.Picture? art; Overlay? overlay; string drawn = ""; DateTime looked, retry; bool inGame = true, broken; Task<Gpu>? starting;
+    Gpu? gpu; Gpu.Picture? art; Overlay? overlay; string drawn = ""; DateTime looked, retry; bool broken; Task<Gpu>? starting;
     public string Message { get; private set; } = "";
     public Overlay? Current => overlay;
     /// Draws without a graphics card, for tests.
     public bool Software;
 
-    public void Tick((nint Window, Rectangle Client)? roblox, nint hud) {
+    /// Roblox shows a game, not its home page. Without a log Nova can't tell, so then it says yes.
+    public bool InGame() {
+        if (DateTime.UtcNow - looked > TimeSpan.FromSeconds(3)) { stage.Look(); looked = DateTime.UtcNow; }
+        return stage.Read() is null or "UGCGame";
+    }
+    /// The look goes right under the window `below`.
+    public void Tick((nint Window, Rectangle Client)? roblox, nint below) {
         var state = nova.State;
         if (state.Shader.Look == "Off" && state.Home.Style == "Original") { Stop(); Message = ""; return; }
         if (broken) return;
@@ -118,15 +124,14 @@ sealed class ShaderController(Launcher nova, string folder, string logs) : IDisp
         }
         if (overlay?.Problem is { } problem) { Fail(problem); return; }
         if (roblox is not { } r) { Stop(); if (DateTime.UtcNow >= retry) Message = "Ready. It shows when Roblox is in front."; return; }
-        if (DateTime.UtcNow - looked > TimeSpan.FromSeconds(3)) { stage.Look(); looked = DateTime.UtcNow; }
-        inGame = stage.Read() is null or "UGCGame"; // Without a log, Nova can't tell, so shaders stay on.
+        var inGame = InGame();
         try {
             Paint(state.Home);
             if (inGame ? state.Shader.Look == "Off" : art == null) { Stop(); Message = inGame ? "Ready. It shows on the Roblox home page." : "Ready. Shaders start when you join a game."; return; }
             if (overlay != null && (overlay.Target != r.Window || overlay.Client.Size != r.Client.Size)) Stop();
             if (DateTime.UtcNow < retry) return;
             if (overlay == null) {
-                overlay = new(gpu, r.Window, r.Client, hud);
+                overlay = new(gpu, r.Window, r.Client, below);
                 overlay.Use(state.Shader.Look, state.Shader.Strength, inGame ? null : art); overlay.Start();
             } else {
                 if (overlay.Client != r.Client) overlay.Move(r.Client);

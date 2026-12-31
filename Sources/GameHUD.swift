@@ -13,6 +13,7 @@ final class HUDPanel: NSPanel {
 @MainActor
 final class GameOverlayController: ObservableObject {
     @Published var expanded = false { didSet { reposition() } }
+    @Published var chatOpen = false { didSet { if chatOpen != oldValue { chatChanged() } } }
     @Published private(set) var watching = false
     @Published private(set) var visible = false
     @Published private(set) var now = Date()
@@ -27,7 +28,7 @@ final class GameOverlayController: ObservableObject {
     private var timer: Timer?
     private var sessionPID: pid_t?
     private var lastBounds: CGRect?
-    private var dragged: HUDSpot?
+    private var dragged: HUDSpot?, chatDragged: HUDSpot?
     private var homeButton: HUDPanel?, chat: HUDPanel?
     private var stage = RobloxStage(), lastLook = Date.distantPast
     init(store: LauncherStore) { self.store = store }
@@ -47,7 +48,7 @@ final class GameOverlayController: ObservableObject {
     func stop() {
         timer?.invalidate(); timer = nil
         panel?.orderOut(nil); panel?.close(); panel = nil
-        homeButton?.orderOut(nil); homeButton = nil
+        homeButton?.orderOut(nil); homeButton = nil; closeChat()
         lastBounds = nil; sessionPID = nil; sessionStarted = nil
         visible = false; watching = false
         countdownEnd = nil; countdownFinished = false
@@ -58,7 +59,7 @@ final class GameOverlayController: ObservableObject {
         if timer == nil { arm() } else { tick() }
     }
     private func hidePanel() {
-        panel?.orderOut(nil); homeButton?.orderOut(nil); lastBounds = nil
+        panel?.orderOut(nil); homeButton?.orderOut(nil); chat?.orderOut(nil); lastBounds = nil
         if visible { visible = false }
     }
     private func tick() {
@@ -81,7 +82,7 @@ final class GameOverlayController: ObservableObject {
             sessionPID = pid; sessionStarted = date
         }
         guard apps.contains(where: { $0.processIdentifier == foreground?.processIdentifier }) ||
-                (foreground?.processIdentifier == ProcessInfo.processInfo.processIdentifier && panel?.isKeyWindow == true),
+                (foreground?.processIdentifier == ProcessInfo.processInfo.processIdentifier && (panel?.isKeyWindow == true || chat?.isKeyWindow == true || NSApp.modalWindow != nil)), // A question from the chat counts too.
               let bounds = RobloxWindow.largest(of: Set(apps.map(\.processIdentifier)))?.bounds else {
             hidePanel(); return
         }
@@ -102,21 +103,18 @@ final class GameOverlayController: ObservableObject {
         if homeButton?.frame != frame { homeButton?.setFrame(frame, display: true) }
         if homeButton?.isVisible != true { homeButton?.orderFrontRegardless() }
     }
-    /// Nova Chat in its own window. It stays over the game, and typing in it doesn't leave Roblox.
-    func openChat() {
-        guard let store else { return }
-        if chat == nil {
-            let p = HUDPanel(contentRect: CGRect(x: 0, y: 0, width: 400, height: 560), styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
-            p.title = "Nova Chat"; p.level = .floating; p.isFloatingPanel = true; p.hidesOnDeactivate = false; p.isReleasedWhenClosed = false
-            p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; p.contentMinSize = CGSize(width: 320, height: 360)
-            p.appearance = NSAppearance(named: .darkAqua); p.center(); p.setFrameAutosaveName("NovaChat")
-            chat = p
-        }
-        guard let chat else { return }
-        if !chat.isVisible { chat.contentView = NSHostingView(rootView: ChatWindowView().environmentObject(store)) } // A closed window still has the old page.
-        chat.makeKeyAndOrderFront(nil)
+    /// Opens Nova Chat on the game, or closes it when it is open.
+    func toggleChat() {
+        if store?.hud.chatButton == false, var p = store?.hud { p.chatButton = nil; store?.state.gameHUD = p; if let bounds = lastBounds { show(over: bounds) } }
+        chatOpen.toggle()
     }
-    func closeChat() { chat?.close(); chat?.contentView = nil }
+    private func chatChanged() {
+        reposition()
+        guard let chat, chat.isVisible else { return }
+        chat.becomesKeyOnlyIfNeeded = !chatOpen
+        if chatOpen { chat.makeKeyAndOrderFront(nil) } else { chat.orderOut(nil); chat.orderFrontRegardless() } // Closing gives the keyboard back to the game.
+    }
+    func closeChat() { chatOpen = false; chat?.close(); chat?.contentView = nil; chat = nil }
     private func floating(_ view: some View, shadow: Bool) -> HUDPanel {
         let p = HUDPanel(contentRect: .zero,styleMask: [.borderless,.nonactivatingPanel],backing: .buffered,defer: false)
         p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = shadow
@@ -132,6 +130,11 @@ final class GameOverlayController: ObservableObject {
         lastBounds = bounds
         reposition()
         if panel?.isVisible != true { panel?.orderFrontRegardless() }
+        if store.hud.chatButton == false { if chat != nil { closeChat() } }
+        else {
+            if chat == nil { chat = floating(GameChatPanel(controller: self).environmentObject(store), shadow: true); reposition() }
+            if chat?.isVisible != true { chat?.orderFrontRegardless() }
+        }
         if !visible { visible = true }
     }
     private func reposition() {
@@ -143,6 +146,14 @@ final class GameOverlayController: ObservableObject {
         let size = CGSize(width: width,height: height)
         let frame = CGRect(origin: (dragged ?? prefs.place).origin(in: bounds,size),size: size)
         if panel.frame != frame { panel.setFrame(frame,display: true) }
+        guard let chat else { return }
+        let room = CGSize(width: min(bounds.width - 24, chatOpen ? 340 : 42), height: min(bounds.height - 48, chatOpen ? 480 : 42))
+        let place = CGRect(origin: (chatDragged ?? prefs.chatSpot ?? Self.beside(frame, room, in: bounds)).origin(in: bounds, room), size: room)
+        if chat.frame != place { chat.setFrame(place, display: true) }
+    }
+    /// Next to the HUD, on the side with more room, and level with its outer edge.
+    static func beside(_ hud: CGRect, _ size: CGSize, in bounds: CGRect) -> HUDSpot {
+        HUDSpot(origin: CGPoint(x: hud.midX > bounds.midX ? hud.minX - 8 - size.width : hud.maxX + 8, y: hud.midY > bounds.midY ? hud.maxY - size.height : hud.minY), in: bounds, size)
     }
     func drag(to origin: CGPoint) {
         guard let bounds = lastBounds, let panel else { return }
@@ -153,6 +164,16 @@ final class GameOverlayController: ObservableObject {
         guard let spot = dragged, let store else { return }
         var p = store.hud; p.spot = spot; store.state.gameHUD = p
         dragged = nil
+    }
+    func dragChat(to origin: CGPoint) {
+        guard let bounds = lastBounds, let chat else { return }
+        chatDragged = HUDSpot(origin: origin, in: bounds, chat.frame.size)
+        reposition()
+    }
+    func endChatDrag() {
+        guard let spot = chatDragged, let store else { return }
+        var p = store.hud; p.chatSpot = spot; store.state.gameHUD = p
+        chatDragged = nil
     }
     func openSettings(_ section: Section = .hud) {
         store?.navigate(section)
@@ -204,21 +225,24 @@ struct RobloxSideButton: View {
 /// The empty part of a floating panel's top bar. Dragging it moves the panel.
 struct PanelDragArea: NSViewRepresentable {
     let drag: (CGPoint) -> Void, end: () -> Void
+    var click: () -> Void = {}
     final class Grip: NSView {
-        var drag: (CGPoint) -> Void = { _ in }, end: () -> Void = {}
-        private var grab: CGPoint?
+        var drag: (CGPoint) -> Void = { _ in }, end: () -> Void = {}, click: () -> Void = {}
+        private var grab: CGPoint?, moved = false
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
-        override func mouseDown(with event: NSEvent) { grab = event.locationInWindow }
+        override func mouseDown(with event: NSEvent) { grab = event.locationInWindow; moved = false }
         override func mouseDragged(with event: NSEvent) {
             // The place on screen, because the place in the window changes as the window moves.
             guard let grab, let point = event.cgEvent?.location, let top = NSScreen.screens.first?.frame.maxY else { return }
-            drag(CGPoint(x: point.x - grab.x, y: top - point.y - grab.y))
+            let to = CGPoint(x: point.x - grab.x, y: top - point.y - grab.y), from = window?.frame.origin ?? to
+            guard moved || hypot(to.x - from.x, to.y - from.y) > 4 else { return } // A small move is still a click.
+            moved = true; drag(to)
         }
-        override func mouseUp(with event: NSEvent) { grab = nil; end() }
+        override func mouseUp(with event: NSEvent) { grab = nil; if moved { end() } else { click() } }
     }
     func makeNSView(context: Context) -> Grip { Grip() }
-    func updateNSView(_ view: Grip, context: Context) { view.drag = drag; view.end = end }
+    func updateNSView(_ view: Grip, context: Context) { view.drag = drag; view.end = end; view.click = click }
 }
 
 /// Draws the chosen shader over a game, or the chosen background over the Roblox home page, in a click-through window while Roblox is in front.
@@ -433,18 +457,63 @@ struct GameHUDPanel: View {
         case .notes: ScrollView { HUDNotesEditor().padding(13) }
         case .skies: HUDSkies(controller: store.gameShaders)
         case .cursors: HUDCursors()
-        case .social: EmptyView() // A button that opens its own window.
+        case .social: EmptyView() // A button that opens the chat next to the HUD.
         }
     }
     private func tabButton(_ item: HUDTab) -> some View {
-        Button { if item == .social { controller.openChat() } else { tab = item } } label: {
+        Button { if item == .social { controller.toggleChat() } else { tab = item } } label: {
             VStack(spacing: 3) {
                 Image(systemName: item.icon).font(.system(size: 12))
                 Text(item.title).font(store.font(11,.semibold))
             }.frame(minWidth: 46, maxWidth: store.hud.layout == .sidebar ? .infinity : nil).padding(7)
                 .background(tab == item ? Color(hex: store.hud.accent).opacity(0.45) : .white.opacity(0.07),
                             in: RoundedRectangle(cornerRadius: 14))
-        }.buttonStyle(.plain).help(item == .social ? "Open Nova Chat in its own window" : item.title)
+        }.buttonStyle(.plain).help(item == .social ? "Open Nova Chat" : item.title)
+    }
+}
+
+/// The chat on the game: a round button next to the HUD that opens into the chat. The page keeps running while it is closed.
+struct GameChatPanel: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var controller: GameOverlayController
+    @State private var started = false
+    @State private var error: String?
+    @State private var reload = UUID()
+    var body: some View {
+        let open = controller.chatOpen, shape = RoundedRectangle(cornerRadius: open ? 20 : 21)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Image(systemName: "bubble.left.and.bubble.right.fill").font(.system(size: open ? 13 : 16)).foregroundStyle(Color(hex: store.hud.accent))
+                if open {
+                    Text("Nova Chat").font(store.font(13, .bold))
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.up").frame(width: 28)
+                }
+            }.padding(.leading, open ? 13 : 0).padding(.trailing, open ? 5 : 0).frame(maxWidth: .infinity).frame(height: open ? 38 : 42).allowsHitTesting(false)
+                .background(PanelDragArea(drag: controller.dragChat, end: controller.endChatDrag, click: controller.toggleChat).help(open ? "Close the chat, or drag to move it" : "Open Nova Chat, or drag to move it"))
+                .accessibilityElement().accessibilityLabel(open ? "Close Nova Chat" : "Open Nova Chat").accessibilityAddTraits(.isButton).accessibilityAction { controller.toggleChat() }
+            if started {
+                Group {
+                    if let service = store.socialService, error == nil {
+                        SocialWebView(service: service, compact: true, error: $error).id(service.origin.absoluteString + service.key + reload.uuidString)
+                    } else {
+                        VStack(spacing: 10) {
+                            Text(error ?? "Nova Chat isn't online yet.").font(store.font(13))
+                            if error != nil { NovaButton(title: "Try again", icon: "arrow.clockwise") { error = nil; reload = UUID() } }
+                        }.padding(10)
+                    }
+                }.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).foregroundStyle(.white)
+        .background {
+            ZStack {
+                Color(hex: store.hud.background).opacity(store.hud.opacity)
+                LinearGradient(colors: [.white.opacity(0.15), .white.opacity(0.02), Color(hex: store.hud.accent).opacity(0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+        }
+        .clipShape(shape).novaRim(shape).preferredColorScheme(.dark)
+        .onChange(of: open) { _, open in if open { started = true } }
     }
 }
 
@@ -883,6 +952,10 @@ struct GameHUDStudio: View {
                         HUDTabSettings()
                         Toggle("Compact panel",isOn: store.hudBinding(\.compact)).tint(store.accent)
                         Toggle("Start expanded",isOn: store.hudBinding(\.initiallyExpanded)).tint(store.accent)
+                        Toggle("Show the chat button next to the HUD",isOn: Binding(get: { store.hud.chatButton != false }, set: { store.hudBinding(\.chatButton).wrappedValue = $0 })).tint(store.accent)
+                        if store.hud.chatSpot != nil {
+                            NovaButton(title: "Put the chat back next to the HUD", icon: "arrow.uturn.backward") { store.hudBinding(\.chatSpot).wrappedValue = nil }
+                        }
                         HexEditor(label: "HUD accent",value: store.hudBinding(\.accent))
                         HexEditor(label: "HUD background",value: store.hudBinding(\.background))
                         SettingSlider(label: "Background opacity",value: store.hudBinding(\.opacity),range: 0.35...1,format: { "\(Int($0 * 100))%" })

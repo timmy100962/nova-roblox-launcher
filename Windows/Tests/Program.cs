@@ -141,16 +141,97 @@ Check(await Refused("saveSession", new { token = "bad token" }) != "", "bad sess
 await Ask("saveSession", new { token = "" }); Check(host.Secret == "", "signing out clears it");
 Check(!File.ReadAllText(Path.Combine(data, "state.json")).Contains(token), "session is not in the settings file");
 
+// Crosshair, skies and other mods.
+await Ask("circle", new { minutes = 0 }); Check(nova.State.Circle.Minutes == 0, "AFK Circle can walk until it's turned off");
+await Ask("hud", new { corner = "topLeft" }); Check(nova.State.Hud is { Corner: "topLeft", X: null }, "a corner puts the HUD back");
+await Ask("crosshair", new { enabled = true, shape = "Heart", color = "ff0000", size = 900, nudge = -5 });
+Check(nova.State.Crosshair is { Enabled: true, Shape: "Heart", Color: "#FF0000", Size: 60, Nudge: -5, Outline: true } && await Refused("crosshair", new { shape = "Bow" }) != "" && await Refused("crosshair", new { color = "red" }) != "", "crosshair settings");
+await Ask("mods", new { shiftLock = true, fps = true, sky = "Black Hole", font = "Bangers" }); await Ask("crosshair", new { shape = "Dot" });
+Check(nova.State.Mods is { ShiftLock.Shape: "Heart", Fps: true, Sky: "Black Hole", Font: "Bangers", Any: true } && await Refused("mods", new { sky = "Cheese" }) != "" && await Refused("mods", new { sky = "My file" }) != "", "mods for the copy");
+foreach (var shape in Crosshair.Shapes) {
+    var look = new Crosshair { Shape = shape, Color = "#FF8000", Size = 40, Thickness = 3 }; var dots = look.Pixels(64, 1); var bare = (look with { Outline = false }).Pixels(64, 1); uint At(uint[] all, int x, int y) => all[y * 64 + x];
+    Check(dots.Any(p => p == 0xFFFF8000) && dots.Count(p => p >> 24 > 0) > bare.Count(p => p >> 24 > 0) && dots.All(p => (p >> 16 & 255) <= p >> 24) && At(dots, 0, 0) == 0 && At(dots, 63, 32) == 0, "crosshair: " + shape);
+    Check(Enumerable.Range(0, 64 * 32).All(i => { var (x, y) = (i % 64 / 2, i / 64 * 2); return Math.Abs((int)(At(bare, x, y) >> 24) - (int)(At(bare, 63 - x, y) >> 24)) < 3; }), "the same on both sides: " + shape);
+}
+Check(new Crosshair().Pixels(80, 1)[40 * 80 + 40] == 0xFFFFFFFF && new Crosshair().Png().AsSpan(1, 3).SequenceEqual("PNG"u8), "its middle is the middle");
+Check(Mods.Choices["font"].Length == 73 && Mods.Choices["cursor"].Length == 20 && Mods.Choices["sky"].Length == 12 && Crosshair.Shapes.Length == 16, "as many as on the Mac");
+var presets = Directory.GetFiles("Resources/Presets", "*.*", SearchOption.AllDirectories).Select(Path.GetFileNameWithoutExtension).ToList();
+Check(Mods.Choices["font"].All(f => presets.Any(p => Mods.FontFile(f, p!))) && Mods.Choices["cursor"].All(c => presets.Contains(c.Replace(" ", ""))) && Mods.Choices["sky"].All(s => File.Exists($"Windows/Nova/web/skies/{s.ToLowerInvariant().Replace(' ', '-')}.jpg")), "every choice has its file");
+
+// Skies as Roblox's textures.
+var sunny = Dds.Make(16, side => [.. Enumerable.Range(0, side * side).SelectMany(i => new byte[] { 255, (byte)(i % side * 255 / Math.Max(1, side - 1)), 0, 255 })]);
+Check(sunny.Length == 128 + (16 + 4 + 1 + 1 + 1) * 8 && Dds.Is(sunny) && Dds.Width(sunny) == 16, "a texture with all its smaller copies");
+Check((sunny[129] & 0xF8) == 0xF8 && sunny[128 + 4] != 0, "its colors"); // The first color of a block keeps all of its red.
+var flat = Dds.Flat(sunny)!; Check(flat.Length == sunny.Length && flat.AsSpan(128, 8).SequenceEqual(sunny.AsSpan(sunny.Length - 8)) && flat.AsSpan(200, 8).SequenceEqual(sunny.AsSpan(sunny.Length - 8)) && Dds.Flat([1, 2, 3]) == null, "FPS mode makes a texture one color");
+Check(Dds.Make([.. Enumerable.Repeat((byte)100, 8 * 8 * 4)], 8).Length == 128 + (4 + 1 + 1 + 1) * 8, "smaller copies of a picture");
+
+// Mods from GameBanana.
+Check(GameBanana.ModId(" gamebanana.com/mods/566572 ") == 566572 && GameBanana.ModId("https://www.gamebanana.com/mods/download/12#x") == 12, "mod links");
+Check(GameBanana.ModId("https://gamebanana.com.evil.example/mods/1") == null && GameBanana.ModId("https://gamebanana.com/tools/1") == null && GameBanana.ModId("x") == null && GameBanana.PageId("A by B · gamebanana.com/mods/7") == 7, "other links refused");
+string Site(string game = "2879", string scan = "clean", string more = "") => $$"""{"_sName":"Skies","_aGame":{"_idRow":{{game}}},"_aSubmitter":{"_sName":"Maker"},"_aFiles":[{"_idRow":5,"_sFile":"a.zip","_nFilesize":10,"_sMd5Checksum":"AB","_sAvResult":"{{scan}}","_sAnalysisResult":"ok"}]{{more}}}""";
+bool No(string json) { try { GameBanana.Page(json, 3); return false; } catch (NovaException) { return true; } }
+Check(GameBanana.Page(Site(), 3) is { Credit: "Skies by Maker · gamebanana.com/mods/3", Files: [{ Id: 5, Name: "a.zip" }] } && No(Site(game: "1")) && No(Site(scan: "infected")) && No(Site(more: ",\"_aContentRatings\":{\"xx\":\"x\"}")) && No("[]") && No("oops"), "only clean Roblox mods");
+Check(ModFiles.Place("Night/PlatformContent/pc/textures/sky/sky512_bk.tex") == ("Night", "PlatformContent/pc/textures/sky/sky512_bk.tex") && ModFiles.Place("A/sky512_up (2).png") == ("A 2", "PlatformContent/pc/textures/sky/sky512_up.tex"), "skies find their place");
+Check(ModFiles.Place("x/night_bk.tex") == ("x/night", "PlatformContent/pc/textures/sky/sky512_bk.tex") && ModFiles.Place("content/textures/ArrowCursor.png") == ("", "content/textures/ArrowCursor.png") && ModFiles.Place("a/OUCH.ogg") == ("a", "content/sounds/ouch.ogg"), "loose files too");
+Check(ModFiles.Place("../content/textures/a.png") == null && ModFiles.Place("content/textures/a.exe") == null && ModFiles.Place("run.exe") == null && !ModFiles.Allowed("content/textures/../../x.png") && !ModFiles.Allowed("content/textures/C:x.png"), "nothing else gets in");
+host.RobloxFolder = Path.Combine(folder, "roblox"); string[] sides = ["bk", "dn", "ft", "lf", "rt", "up"];
+void Has(string path) { var to = Path.Combine(host.RobloxFolder, path); Directory.CreateDirectory(Path.GetDirectoryName(to)!); File.WriteAllText(to, ""); }
+foreach (var side in sides) Has($"PlatformContent/pc/textures/sky/sky512_{side}.tex"); Has("content/textures/ArrowCursor.png"); Has("content/textures/Cursors/KeyboardMouse/ArrowCursor.png");
+string Zip(string name, Dictionary<string, byte[]> files) { var to = Path.Combine(folder, name); using var zip = System.IO.Compression.ZipFile.Open(to, System.IO.Compression.ZipArchiveMode.Create); foreach (var (path, data) in files) { using var s = zip.CreateEntry(path).Open(); s.Write(data); } return to; }
+byte[] png = new Crosshair().Png();
+var two = Zip("two.zip", sides.SelectMany(s => new[] { ($"Day/{s}.tex", sunny), ($"Night 10/sky512_{s}.png", png), ("evil.exe", png), ("content/textures/unknown.png", png) }).DistinctBy(f => f.Item1).ToDictionary(f => f.Item1, f => f.Item2));
+Check(!nova.Got(await nova.Shop.Open(two))!.GetValue<bool>() && nova.Shop.Choices.Select(c => c.Name).SequenceEqual(["content", "Day", "Night 10"]) || nova.Shop.Choices.Select(c => c.Name).Contains("Day"), "a mod with more than one look asks which: " + string.Join(", ", nova.Shop.Choices.Select(c => c.Name)) + nova.Shop.Message);
+int Choice(string name) => nova.Shop.Choices.FindIndex(c => c.Name == name);
+await Ask("modPick", new { index = Choice("Day") }); await Ask("modPick", new { index = Choice("Night 10") });
+Check(nova.Shop.Packs.Count == 2 && nova.State.Mods is { Sky: "Original", Packs.Count: 1 } && nova.Shop.Packs.Single(p => p.Id == nova.State.Mods.Packs[0]).Name == "Night 10", "one sky at a time: " + nova.Shop.Message);
+Check(nova.Shop.Files(nova.State.Mods.Packs).Count() == 6 && nova.Shop.Files(nova.State.Mods.Packs).All(f => Dds.Is(f.Data) && Dds.Width(f.Data) == 64), "plain pictures become textures of one size");
+await Ask("mods", new { sky = "Sunset" }); Check(nova.State.Mods.Packs.Count == 0, "Nova's own sky turns the other one off");
+await Ask("mods", new { cursor = "Sword" }); Check(nova.Got(await nova.Shop.Open(Zip("cursor.zip", new() { ["textures/ArrowCursor.png"] = png })))!.GetValue<bool>() && nova.State.Mods.Cursor == "Original" && nova.Shop.Packs.Single(p => p.Name == "cursor").Files.Count == 2, "one look is turned on by itself, for the new cursor folder too: " + nova.Shop.Message);
+File.WriteAllText(Path.Combine(folder, "bad.zip"), "PK nothing"); Check(await nova.Shop.Open(Path.Combine(folder, "bad.zip")) == null && nova.Shop.Message.Contains("damaged"), "a damaged file is refused");
+Check(new Launcher(data, host).Shop.Packs.Count == 3, "mods are still there after a restart");
+var gone = nova.Shop.Packs.Single(p => p.Name == "cursor").Id; await Ask("pack", new { id = gone, delete = true }); Check(nova.Shop.Packs.Count == 2 && nova.State.Mods.Packs.Count == 0 && await Refused("pack", new { id = "../x", delete = true }) != "", "a mod can be deleted");
+
+// Setups, the pointer, the loading picture and Roblox's own graphics settings.
+await Ask("setup", new { name = "Mint Circuit" });
+Check(nova.State.Mods is { Font: "Soft Arcade", Cursor: "Mint Arrow", Sound: "Soft Pop", Texture: "Mint", Quality: 2, Smooth: 4, Any: true } && nova.State.Mods.Good(), "a setup picks everything");
+await Ask("mods", new { arrow = "#ff0000" }); Check(nova.State.Mods is { Cursor: Mods.Colored, Arrow: "#FF0000" }, "colored arrow");
+await Ask("mods", new { cursor = Mods.Drawn }); Check(nova.State.Mods.Aim == nova.State.Crosshair && nova.State.Mods.Good(), "the crosshair as a pointer");
+await Ask("mods", new { sound = "Brick Clatter" }); Check(nova.State.Mods.Target == "oof.ogg", "the brick replaces the old death sound");
+Check(await Refused("mods", new { quality = 9 }) != "" && await Refused("mods", new { target = "../x" }) != "" && await Refused("setup", new { name = "?" }) != "", "only real choices");
+await Ask("loading", new { style = "Gradient", color = "#112233" }); var copied = nova.State.Mods.Copy(); await Ask("loading", new { style = "Original" });
+Check(copied.Loading is { Style: "Gradient", Color: "#112233" } && nova.State.Mods.Loading.Style == "Original", "building uses what was picked when it started");
+await Ask("mods", new { font = "Original", cursor = "Original", sound = "Original", texture = "Original", quality = -1, smooth = 0 }); Check(!nova.State.Mods.Any, "nothing picked");
+
+// Where a cursor clicks.
+byte[] Shape(Func<int, int, bool> solid) { var all = new byte[64 * 64 * 4]; for (var y = 0; y < 64; y++) for (var x = 0; x < 64; x++) all[(y * 64 + x) * 4 + 3] = solid(x, y) ? (byte)255 : (byte)0; return all; }
+Check(ArrowTip.Find(Shape((x, y) => x >= 5 && y >= 4 && x - 5 <= y - 4 && y < 50)) is { X: > 5 and < 7, Y: 4, Long: 46 }, "an arrow clicks with its tip");
+Check(ArrowTip.Find(Shape((x, y) => (x - 31.5) * (x - 31.5) + (y - 31.5) * (y - 31.5) < 400)) == null && ArrowTip.Find(Shape((x, y) => x >= 32 && y >= 32 && x - 32 <= y - 32 && y < 60)) == null && ArrowTip.Find(new byte[64 * 64 * 4]) == null, "a dot and a Roblox cursor stay where they are");
+
+// What the pages show.
+var shown = Directory.GetFiles("Resources/Presets", "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath("Resources/Presets", f).Replace('\\', '/').Replace("Open/", "")); byte[]? See(string path, string query = "") => Bridge.Preview(path, query, shown.Keys, n => File.ReadAllBytes(shown[n]));
+Check(Mods.Choices["font"].All(f => See("fonts/" + Uri.EscapeDataString(f) + ".ttf") is [0, 1, 0, 0, ..]) && Mods.Choices["cursor"].All(c => See($"cursors/{c}.png") is [0x89, ..]) && Mods.Choices["sound"].All(s => See($"sounds/{s}.ogg") is [(byte)'O', ..]) && Mods.Choices["texture"].All(s => See($"textures/{s}.png") is [0x89, ..]), "every choice has a preview");
+Check(Mods.Choices["sky"].All(s => new[] { "ft", "lf", "bk", "rt", "up", "dn" }.All(side => File.Exists($"Windows/Nova/skies/{s.ToLowerInvariant().Replace(' ', '-')}-{side}.jpg"))), "every sky has six sides");
+Check(See("crosshair.png", "?shape=Dot&color=%23FF0000&size=20") is [0x89, ..] && See("cursors/../state.json") == null && See("fonts/..%2Fx.ttf") == null && See("state.json") == null, "nothing else is shown");
+
+// How Nova looks, and the chat button on the game.
+await Ask("theme", new { name = "Aqua Circuit" }); await Ask("theme", new { font = "Bangers" }); await Ask("theme", new { surface = "#222222" }); Check(nova.State.Theme is { Accent: "#28E1C0", Font: "Bangers", Surface: "#222222" } && Theme.BuiltIn.All(t => t.Font == ""), "a font for Nova itself, and the built-in themes stay as they are");
+await Ask("layout", new { nav = "Icon rail", list = true, compactCards = true, pictures = false }); Check(nova.State.Layout is { Nav: "Icon rail", List: true, Compact: true, Pictures: false } && await Refused("layout", new { nav = "?" }) != "", "layout");
+await Ask("window", new { style = "Solid color", color = "#101010" }); Check(nova.State.Window is { Style: "Solid color", Color: "#101010" } && nova.State.Home.Color != "#101010", "the window's own background");
+await Ask("resetLook"); Check(nova.State.Theme.Name == "Nova Violet" && nova.State.Layout.Nav == "Sidebar" && nova.State.Window.Style == "Original" && nova.State.Games.Count > 0, "resetting the look keeps your games");
+nova.State.Chat.X = nova.State.Chat.Y = 0.5; await Ask("chat", new { open = true }); Check(nova.State.Chat is { Open: true, X: 0.5 }, "chat opens where you left it"); await Ask("chat", new { reset = true, open = false }); Check(nova.State.Chat is { Open: false, X: null, Y: null }, "the chat button goes back to the HUD");
+await Ask("theme", new { accent = "#123456" });
+
 // Settings survive a restart, and a damaged file is kept.
 Check(new Launcher(data, host).State is { Theme.Accent: "#123456", Shader.Look: "Moonlight", Games.Count: 3, History.Count: 1 }, "settings are saved");
 File.WriteAllText(Path.Combine(data, "state.json"), "{broken");
 Check(new Launcher(data, host).State.Games.Count == 3 && Directory.GetFiles(data, "state-unreadable-*").Length == 1, "damaged settings are backed up");
-File.WriteAllText(Path.Combine(data, "state.json"), """{"Games":[{"Name":"x","Place":"../evil"},null],"Theme":{"Accent":"red"},"Shader":{"Look":"?","Strength":9},"Hud":null}""");
-Check(new Launcher(data, host).State is { Games.Count: 0, Theme.Accent: "#9B7BFF", Shader.Look: "Off", Hud.Enabled: true }, "edited settings are checked");
+File.WriteAllText(Path.Combine(data, "state.json"), """{"Games":[{"Name":"x","Place":"../evil"},null],"Theme":{"Accent":"red"},"Shader":{"Look":"?","Strength":9},"Hud":null,"Mods":{"Sky":"?","Packs":null},"Crosshair":{"Shape":"?","Size":1e9}}""");
+Check(new Launcher(data, host).State is { Games.Count: 0, Theme.Accent: "#9B7BFF", Shader.Look: "Off", Hud.Enabled: true, Mods: { Sky: "Original", Packs.Count: 0 }, Crosshair: { Shape: "Cross and dot", Size: 60 } }, "edited settings are checked");
 Directory.Delete(folder, true); // Only this test's own temporary folder.
 Console.WriteLine($"Passed {count} Windows logic checks.");
 
 sealed class FakeHost : IHost {
+    public string? RobloxFolder { get; set; } public int PictureSide(byte[] picture) => 64; public byte[] PictureSquare(byte[] picture, int side) => new byte[side * side * 4];
     public List<string> Opened = []; public bool Roblox = true; public string Secret = "";
     public bool HasRoblox => Roblox;
     public bool Open(string link) { Opened.Add(link); return true; }

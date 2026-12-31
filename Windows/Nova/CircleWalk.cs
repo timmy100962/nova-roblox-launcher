@@ -26,7 +26,7 @@ sealed class CircleWalk : NativeWindow, IDisposable {
         }
         if (front != target) { Stop("Stopped because you left Roblox."); return; }
         var elapsed = (now - started).TotalSeconds; Left = Math.Max(0, (int)Math.Ceiling(settings.Minutes * 60 - elapsed));
-        if (Left == 0) { Stop("Time's up."); return; }
+        if (Left == 0 && settings.Minutes > 0) { Stop("Time's up."); return; }
         if (!Hold(CirclePath.Keys(elapsed, Circle.Speeds[settings.Speed]))) Stop("Windows didn't let Nova press the keys.");
     }
     bool Hold(string keys) {

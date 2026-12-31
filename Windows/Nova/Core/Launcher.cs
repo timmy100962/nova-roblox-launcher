@@ -13,6 +13,11 @@ public interface IHost {
     void WriteSecret(string value);
     Task<JsonNode?> Handle(string action, JsonObject message);
     JsonObject Status();
+    /// Where the Roblox you installed is.
+    string? RobloxFolder { get; }
+    /// How wide or high a PNG or JPG is, whichever is more, and its RGBA pixels as a square.
+    int PictureSide(byte[] picture);
+    byte[] PictureSquare(byte[] picture, int side);
 }
 
 /// Nova's settings and everything its pages can ask for.
@@ -22,9 +27,11 @@ public sealed partial class Launcher(string folder, IHost host) {
     /// Other people's words show up on the chat page, so it can't ask for anything else.
     public static readonly HashSet<string> ChatActions = ["config", "saveClaim", "avatars", "readSession", "saveSession", "openInvite", "context"];
     static readonly Dictionary<string, string> Sites = new() {
-        ["discord"] = "https://discord.gg/7xUmVG25HU", ["github"] = "https://github.com/timmy100962/nova-roblox-launcher", ["roblox"] = "https://www.roblox.com/download"
+        ["discord"] = "https://discord.gg/7xUmVG25HU", ["github"] = "https://github.com/timmy100962/nova-roblox-launcher", ["roblox"] = "https://www.roblox.com/download",
+        ["gamebanana"] = "https://gamebanana.com/games/2879", ["fonts"] = "https://fonts.google.com/", ["art"] = "https://opengameart.org/", ["kenney"] = "https://kenney.nl/assets", ["freesound"] = "https://freesound.org/", ["links"] = "https://create.roblox.com/docs/production/promotion/deeplinks"
     };
     public NovaState State { get; } = NovaState.Load(folder);
+    public Shop Shop { get; } = new(folder, host);
     public event Action? Changed;
     string claim = "";
     [GeneratedRegex("^[A-Za-z0-9_-]{43}$")] private static partial Regex Session();
@@ -34,7 +41,9 @@ public sealed partial class Launcher(string folder, IHost host) {
         State.Daily.Turn(DateTime.Now);
         var all = JsonSerializer.SerializeToNode(State, NovaState.Json)!.AsObject();
         all["daily"]!["puzzles"] = new JsonArray([.. DailySet.Today(DateTime.Now).Select(p => (JsonNode)new JsonObject { ["title"] = p.Title, ["prompt"] = p.Prompt, ["hint"] = p.Hint })]);
-        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, regions = Region.All }, NovaState.Json);
+        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, setups = Mods.Setups, shapes = Crosshair.Shapes, regions = Region.All }, NovaState.Json);
+        all["packs"] = JsonSerializer.SerializeToNode(Shop.Packs.Select(p => new { p.Id, p.Name, p.Kinds, p.Credit, page = GameBanana.PageId(p.Credit), on = State.Mods.Packs.Contains(p.Id) }), NovaState.Json);
+        all["shop"] = JsonSerializer.SerializeToNode(new { Shop.Message, Shop.Busy, choices = Shop.Choices.Select(c => new { c.Name, c.Detail }) }, NovaState.Json);
         all["live"] = host.Status();
         return all;
     }
@@ -48,6 +57,13 @@ public sealed partial class Launcher(string folder, IHost host) {
     static string Short(string? text, int most) { var s = (text ?? "").Trim(); return s.Length > most ? s[..most] : s; }
     Game Find(JsonObject m) => State.Games.FirstOrDefault(g => g.Id.ToString() == Text(m, "id")) ?? throw new NovaException("That game is no longer in your library.");
     void Open(string link) { if (!host.Open(link)) throw new NovaException("Could not open Roblox."); }
+
+    /// Turns a mod on, and off what it would clash with.
+    void Use(Pack pack) {
+        var mods = State.Mods; mods.Packs.RemoveAll(id => id == pack.Id || pack.OnlySky && Shop.Packs.Any(p => p.Id == id && p.OnlySky)); mods.Packs.Add(pack.Id);
+        if (pack.Has("/sky512_")) mods.Sky = Mods.Original; if (pack.Has("/ArrowCursor.png")) mods.Cursor = Mods.Original; if (pack.Has("/MouseLockedCursor.png")) mods.ShiftLock = null;
+    }
+    public JsonNode Got(Pack? pack) { if (pack != null) Use(pack); Save(); return pack != null; }
 
     public async Task<JsonNode?> Handle(JsonObject m) {
         var action = Text(m, "action") ?? "";
@@ -102,28 +118,65 @@ public sealed partial class Launcher(string folder, IHost host) {
                 if (m.ContainsKey("look")) State.Shader.Look = OneOf(Shader.Looks, Text(m, "look"));
                 if (Number(m, "strength") is { } strength) State.Shader.Strength = Math.Clamp(strength, 0, 1);
                 break;
-            case "home":
-                if (m.ContainsKey("style")) State.Home.Style = OneOf(Home.Styles, Text(m, "style"));
-                if (m.ContainsKey("color")) State.Home.Color = Color(Text(m, "color"));
-                if (m.ContainsKey("second")) State.Home.Second = Color(Text(m, "second"));
+            case "home": case "window": case "loading": {
+                var home = action == "home" ? State.Home : action == "window" ? State.Window : State.Mods.Loading;
+                if (m.ContainsKey("style")) home.Style = OneOf(Home.Styles, Text(m, "style"));
+                if (m.ContainsKey("color")) home.Color = Color(Text(m, "color"));
+                if (m.ContainsKey("second")) home.Second = Color(Text(m, "second"));
                 break;
+            }
+            case "setup": { // Replaces everything that is picked, except the downloaded mods, which stay on this PC.
+                var s = Mods.Setups.FirstOrDefault(s => s.Name == Text(m, "name")) ?? throw new NovaException("Pick one of the choices.");
+                State.Mods = new() { Font = s.Font, Cursor = s.Cursor, Sound = s.Sound, Texture = s.Texture, Quality = s.Quality, Smooth = s.Smooth }; break;
+            }
             case "mods":
-                foreach (var (kind, names) in Mods.Choices) if (m.ContainsKey(kind)) State.Mods.Set(kind, OneOf([Mods.Original, .. names], Text(m, kind)));
+                foreach (var (kind, names) in Mods.Choices) if (m.ContainsKey(kind)) State.Mods.Set(kind, OneOf(kind == "cursor" ? [Mods.Original, Mods.Colored, Mods.Drawn, .. names] : [Mods.Original, .. names], Text(m, kind)));
+                if (Text(m, "sky") is { } sky && sky != Mods.Original) State.Mods.Packs.RemoveAll(id => Shop.Packs.Any(p => p.Id == id && p.Has("/sky512_") && p.OnlySky)); // One sky at a time.
+                if (m.ContainsKey("cursor")) { State.Mods.Tip = null; State.Mods.Aim = State.Mods.Cursor == Mods.Drawn ? State.Crosshair with { } : null; }
+                if (m.ContainsKey("sound")) State.Mods.Target = State.Mods.Sound == "Brick Clatter" ? "oof.ogg" : "ouch.ogg"; // The brick is meant for the old death sound.
+                if (m.ContainsKey("target")) State.Mods.Target = OneOf(Mods.Targets, Text(m, "target"));
+                if (m.ContainsKey("arrow")) (State.Mods.Arrow, State.Mods.Cursor, State.Mods.Tip) = (Color(Text(m, "arrow")), Mods.Colored, null);
+                if (m.ContainsKey("quality")) State.Mods.Quality = Mods.Qualities.Contains((int)(Number(m, "quality") ?? -9)) ? (int)Number(m, "quality")! : throw new NovaException("Pick one of the choices.");
+                if (m.ContainsKey("smooth")) State.Mods.Smooth = Mods.Smooths.Contains((int)(Number(m, "smooth") ?? -9)) ? (int)Number(m, "smooth")! : throw new NovaException("Pick one of the choices.");
+                State.Mods.Tip = Flag(m, "tip") ?? State.Mods.Tip; State.Mods.Fps = Flag(m, "fps") ?? State.Mods.Fps;
+                if (Flag(m, "shiftLock") is { } locked) State.Mods.ShiftLock = locked ? State.Crosshair with { } : null;
                 break;
+            case "crosshair": {
+                var c = State.Crosshair; if (m.ContainsKey("shape")) OneOf(Crosshair.Shapes, Text(m, "shape"));
+                State.Crosshair = new Crosshair { Enabled = Flag(m, "enabled") ?? c.Enabled, Shape = Text(m, "shape") ?? c.Shape, Color = m.ContainsKey("color") ? Color(Text(m, "color")) : c.Color, Size = Number(m, "size") ?? c.Size, Thickness = Number(m, "thickness") ?? c.Thickness, Outline = Flag(m, "outline") ?? c.Outline, Nudge = Number(m, "nudge") ?? c.Nudge }.Checked();
+                break;
+            }
+            case "modFind": return Got(await Shop.Find(Text(m, "link")));
+            case "modPick": return Got(await Shop.Pick((int)(Number(m, "index") ?? -1)));
+            case "pack": {
+                var pack = Shop.Packs.FirstOrDefault(p => p.Id == Text(m, "id")) ?? throw new NovaException("That mod is no longer there.");
+                if (Flag(m, "on") == true) { Use(pack); break; }
+                State.Mods.Packs.Remove(pack.Id); if (Flag(m, "delete") == true) Shop.Remove(pack.Id);
+                break;
+            }
             case "circle":
                 if (m.ContainsKey("speed")) State.Circle.Speed = OneOf(Circle.Speeds.Keys, Text(m, "speed"));
                 if (m.ContainsKey("minutes")) State.Circle.Minutes = Circle.Times.Contains((int)(Number(m, "minutes") ?? 0)) ? (int)Number(m, "minutes")! : throw new NovaException("Pick one of the choices.");
                 break;
-            case "hud":
-                if (m.ContainsKey("corner")) State.Hud.Corner = OneOf(Hud.Corners, Text(m, "corner"));
-                State.Hud.Enabled = Flag(m, "enabled") ?? State.Hud.Enabled; State.Hud.Open = Flag(m, "open") ?? State.Hud.Open;
-                break;
-            case "theme": {
-                if (Text(m, "name") is { } name) { State.Theme = Theme.BuiltIn.FirstOrDefault(t => t.Name == name) ?? throw new NovaException("Unknown theme."); break; }
-                var t = State.Theme;
-                State.Theme = new() { Name = "My colors", Accent = Color(Text(m, "accent") ?? t.Accent), Second = Color(Text(m, "second") ?? t.Second), Background = Color(Text(m, "background") ?? t.Background), Surface = t.Surface };
+            case "hud": case "chat": {
+                var hud = action == "hud" ? State.Hud : State.Chat;
+                if (m.ContainsKey("corner")) { hud.Corner = OneOf(Hud.Corners, Text(m, "corner")); hud.X = hud.Y = null; }
+                if (Flag(m, "reset") == true) hud.X = hud.Y = null;
+                hud.Enabled = Flag(m, "enabled") ?? hud.Enabled; hud.Open = Flag(m, "open") ?? hud.Open;
                 break;
             }
+            case "theme": {
+                if (Text(m, "name") is { } name) { State.Theme = (Theme.BuiltIn.FirstOrDefault(t => t.Name == name) ?? throw new NovaException("Unknown theme.")) with { Font = State.Theme.Font }; break; }
+                if (Text(m, "font") is { } font) { State.Theme.Font = OneOf(["", .. Mods.Choices["font"]], font); break; }
+                var t = State.Theme;
+                State.Theme = new() { Name = "My colors", Accent = Color(Text(m, "accent") ?? t.Accent), Second = Color(Text(m, "second") ?? t.Second), Background = Color(Text(m, "background") ?? t.Background), Surface = Color(Text(m, "surface") ?? t.Surface), Font = t.Font };
+                break;
+            }
+            case "layout": {
+                var l = State.Layout; if (m.ContainsKey("nav")) l.Nav = OneOf(Layout.Navs, Text(m, "nav"));
+                l.List = Flag(m, "list") ?? l.List; l.Compact = Flag(m, "compactCards") ?? l.Compact; l.Pictures = Flag(m, "pictures") ?? l.Pictures; break;
+            }
+            case "resetLook": State.Theme = new(); State.Layout = new(); State.Window = new(); break;
             case "note": {
                 if (Text(m, "id") is not { } id) {
                     if (Short(Text(m, "text"), 300) is not { Length: > 0 } text) return true;

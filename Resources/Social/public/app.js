@@ -4,7 +4,9 @@ const native=()=>window.webkit?.messageHandlers?.nova;
 let backend={};
 const GLOBAL='00000000-0000-4000-8000-000000000001';
 const state={token:'',me:null,sync:null,room:GLOBAL,open:null,people:[],peopleAt:0,search:'',pictures:new Map(),read:null,cursor:0,
-  view:null,drafts:new Map(),call:null,joining:false,ignored:new Set(),busy:false};
+  view:null,list:true,menu:false,drafts:new Map(),call:null,joining:false,ignored:new Set(),busy:false};
+// The chat on the game is small, so it shows the list or one chat, never both.
+const small=()=>!!backend.compact,listed=()=>small()&&state.list;
 function el(tag,txt,cls){const n=document.createElement(tag);if(txt!==undefined&&txt!==null)n.textContent=txt;if(cls)n.className=cls;return n;}
 function button(label,fn,cls){const b=el('button',label,cls);b.type='button';b.onclick=()=>Promise.resolve().then(fn).catch(err=>notice(err.message));return b;}
 function row(...items){const n=el('div',null,'row');n.append(...items.filter(Boolean));return n;}
@@ -21,7 +23,7 @@ async function api(path,body,auth=true){
   const data=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&auth){await clearSession();renderLogin();}throw Object.assign(Error(data.error||data.message||'Request failed.'),{status:r.status});}return data;
 }
 async function saveSession(t){state.token=t;await bridge('saveSession',{token:t});}
-async function clearSession(){Object.assign(state,{token:'',me:null,sync:null,room:GLOBAL,open:null,people:[],peopleAt:0,search:'',read:null,cursor:0,view:null});
+async function clearSession(){Object.assign(state,{token:'',me:null,sync:null,room:GLOBAL,open:null,people:[],peopleAt:0,search:'',read:null,cursor:0,view:null,list:true,menu:false});
   state.drafts.clear();closeCall();await bridge('saveSession',{token:''});}
 function avatar(p){const fallback=el('div',String(p?.display||p?.username||'?').slice(0,1).toUpperCase(),'avatar');
   const picture=state.pictures.get(p?.roblox);if(!picture)return fallback;
@@ -37,6 +39,7 @@ function who(p){
   n.append(avatar(p),el('strong',p?.display||'Nova user'));if(p)n.append(el('small','@'+p.username+(mine?' · you':'')));return n;
 }
 const roomOf=id=>state.sync&&[state.sync.global,...state.sync.rooms].find(r=>r.id===id);
+const me=()=>row(avatar(state.me),stack(el('strong',state.me.display),el('small','@'+state.me.username)),button('Sign out',logout));
 const others=r=>r.people.filter(p=>p.id!==state.me.id);
 const title=r=>r.kind==='dm'&&others(r)[0]?.display||r.name;
 const names=people=>people.map(p=>p.display||p.username).join(', ');
@@ -85,8 +88,9 @@ async function logout(){if(!confirm('Sign out? This deletes your chat profile an
 async function openChat(p){
   const have=state.sync.rooms.find(r=>r.kind==='dm'&&r.people.some(x=>x.id===p.id));
   if(have)await showRoom(have.id);else await openRoom([p.id],'dm');}
-async function showRoom(id){state.room=id;state.view=null;await loadMessages();render();}
-async function openRoom(ids,kind,name){const r=await api('/api/room/create',{ids,kind,name});notice('');state.room=r.id;state.view=null;await refresh();render();}
+function goto(id,list=false){Object.assign(state,{room:id,view:null,menu:false,list});}
+async function showRoom(id){goto(id);await loadMessages();render();}
+async function openRoom(ids,kind,name){const r=await api('/api/room/create',{ids,kind,name});notice('');goto(r.id);await refresh();render();}
 async function respondFriend(id,accept){await api('/api/friend/respond',{id,accept});await refresh();}
 function personActions(p){
   const isFriend=state.sync.friends.some(f=>f.id===p.id),asked=state.sync.requests.some(f=>f.id===p.id);
@@ -94,11 +98,11 @@ function personActions(p){
       button(isFriend?'Remove friend':'Add friend',async()=>{
         if(!isFriend){await api('/api/friend/request',{id:p.id});notice('Friend request sent.');return;}
         if(!confirm('Remove this friend? This also deletes your chat with them.'))return;
-        await api('/api/friend/remove',{id:p.id});state.room=GLOBAL;await refresh();render();}),
+        await api('/api/friend/remove',{id:p.id});goto(GLOBAL,true);await refresh();render();}),
     button('Report',async()=>{const reason=prompt('What happened? Their recent messages are sent with the report.');
       if(reason){await api('/api/report',{id:p.id,reason});notice('Report sent.');}}),
     button('Block',async()=>{if(!confirm('Block @'+p.username+'? You will not see each other any more.'))return;
-      await api('/api/block',{id:p.id});state.room=GLOBAL;state.peopleAt=0;await refresh();render();},'danger'));
+      await api('/api/block',{id:p.id});goto(GLOBAL,true);state.peopleAt=0;await refresh();render();},'danger'));
 }
 async function invitePrompt(){
   let preset='';try{preset=(await bridge('context')).invite||'';}catch{}
@@ -139,7 +143,7 @@ function sidebar(){
   input.oninput=()=>{state.search=input.value;clearTimeout(searching);searching=setTimeout(()=>loadPeople().then(render).catch(x=>notice(x.message)),350);};
   side.append(input);
   const chat=(r,b)=>{
-    if(state.room===r.id&&!state.view)b.classList.add('selected');
+    if(state.room===r.id&&!state.view&&!small())b.classList.add('selected');
     else if(r.call.length)b.append(el('span','In call','badge'));
     else if(r.last&&state.read.get(r.id)!==r.last)b.append(el('span','New','badge'));
     side.append(b);
@@ -151,7 +155,8 @@ function sidebar(){
   for(const p of state.sync.requests)side.append(panel(el('small','Friend request · @'+p.username),
     row(button('Accept',()=>respondFriend(p.id,true)),button('Decline',()=>respondFriend(p.id,false)))));
   const chats=state.sync.rooms.filter(r=>r.kind!=='dm'||r.last||r.call.length||r.id===state.room);
-  if(chats.length)side.append(el('h3','Chats'));
+  const group=button('New group',()=>groupForm());
+  if(small())side.append(row(el('h3','Chats','grow'),group));else if(chats.length)side.append(el('h3','Chats'));
   for(const r of chats){
     if(r.status==='pending'){
       side.append(panel(el('small','Group invitation · '+r.name+' · with '+names(r.people)),row(
@@ -161,43 +166,51 @@ function sidebar(){
     const open=()=>showRoom(r.id),other=r.kind==='dm'&&others(r)[0];
     chat(r,other?person(other,open):entry({display:r.name},r.name,names(others(r))||'Nobody has joined yet',open));
   }
-  side.append(button('New group',()=>groupForm()));
+  if(!small())side.append(group);
   const friend=new Set(state.sync.friends.map(p=>p.id));
   if(friend.size)side.append(el('h3','Friends'));
   for(const p of state.sync.friends)side.append(person(p,()=>openChat(p)));
   // A search shows every match. Otherwise leave out people already listed above.
-  const searched=state.search.trim(),listed=new Set([...friend,...chats.flatMap(r=>r.kind==='dm'?r.people.map(p=>p.id):[])]);
-  const found=state.people.filter(p=>searched||!listed.has(p.id));
-  if(searched||found.length||!listed.size)side.append(el('h3',searched?'Found':'People'));
+  const searched=state.search.trim(),known=new Set([...friend,...chats.flatMap(r=>r.kind==='dm'?r.people.map(p=>p.id):[])]);
+  const found=state.people.filter(p=>searched||!known.has(p.id));
+  if(searched||found.length||!known.size)side.append(el('h3',searched?'Found':'People'));
   for(const p of found)side.append(person(p,()=>openChat(p)));
-  if(!found.length&&(searched||!listed.size))side.append(el('small',searched?'Nobody here has a name starting with that.':'Nobody else is here yet.'));
+  if(!found.length&&(searched||!known.size))side.append(el('small',searched?'Nobody here has a name starting with that.':'Nobody else is here yet.'));
   if(state.sync.blocks?.length){
     side.append(el('h3','Blocked accounts'));
     for(const p of state.sync.blocks)side.append(row(el('small','@'+p.username),button('Unblock',async()=>{
       await api('/api/unblock',{id:p.id});await refresh();
     })));
   }
+  if(small()){const mine=me();mine.classList.add('me');side.append(mine);}
   return side;
 }
 function chatView(room){
   const content=stack(),other=room.kind==='dm'?others(room)[0]:null;
-  content.append(row(other?avatar(other):null,el('h2',title(room)),other?el('small','@'+other.username):null,
-    room.kind!=='global'&&state.sync.voiceAvailable&&state.call?.room!==room.id?button(room.call.length?'Join call':'Call',()=>joinCall(room.id),'primary'):null,
-    button('Invite to server',invitePrompt),
+  const call=room.kind!=='global'&&state.sync.voiceAvailable&&state.call?.room!==room.id?button(room.call.length?'Join call':'Call',()=>joinCall(room.id),'primary'):null;
+  const tools=[button('Invite to server',invitePrompt),
     other?button('Make a group',()=>groupForm(other.id)):null,
     room.kind==='group'?button('Leave group',async()=>{if(!confirm('Leave '+room.name+'?'))return;
       if(state.call?.room===room.id)closeCall();
-      await api('/api/room/leave',{room:room.id});state.room=GLOBAL;await refresh();render();},'danger'):null));
-  if(other)content.append(personActions(other));
-  if(room.kind==='group')content.append(row(...others(room).map(who)));
-  if(room.kind==='global')content.append(el('small','Everyone here can read this. Click a name to chat privately, or to block or report them. Never share passwords or where you live.'));
+      await api('/api/room/leave',{room:room.id});goto(GLOBAL,true);await refresh();render();},'danger'):null];
+  const about=[other?personActions(other):null,room.kind==='group'?row(...others(room).map(who)):null,
+    room.kind==='global'?el('small','Everyone here can read this. Click a name to chat privately, or to block or report them. Never share passwords or where you live.'):null];
+  if(small()){
+    const back=button('‹',()=>{state.list=true;state.menu=false;render();},'icon'),more=button('⋯',()=>{state.menu=!state.menu;render();},'icon');
+    back.setAttribute('aria-label','Back to all chats');more.setAttribute('aria-label','More');more.setAttribute('aria-expanded',state.menu);
+    const name=stack(el('strong',title(room)),el('small',other?'@'+other.username+(other.online?' · online':''):room.kind==='group'?names(others(room))||'Nobody has joined yet':'Everyone in Nova Chat'));
+    name.classList.add('grow');const top=row(back,avatar(other||{display:room.name}),name,call,more);top.classList.add('top');content.append(top);
+    if(state.menu){const menu=panel(row(...tools),...about);menu.classList.add('menu');menu.onclick=e=>{if(e.target.closest('button')){state.menu=false;menu.remove();}};content.append(menu);}
+  }else content.append(...[row(other?avatar(other):null,el('h2',title(room)),other?el('small','@'+other.username):null,call,...tools),...about].filter(Boolean));
   const box=el('div',null,'messages');box.id='messages';fillMessages(box);
-  const text=el('textarea');text.placeholder='Message '+title(room);text.setAttribute('aria-label',text.placeholder);text.maxLength=500;text.rows=2;
+  const text=el('textarea');text.placeholder='Message '+title(room);text.setAttribute('aria-label',text.placeholder);text.maxLength=500;text.rows=small()?1:2;
   text.value=state.drafts.get(room.id)||'';text.oninput=()=>state.drafts.set(room.id,text.value);
   const send=async()=>{const words=text.value;if(!words.trim())return;await api('/api/message',{room:room.id,text:words});
     if(text.value===words){text.value='';state.drafts.delete(room.id);}await loadMessages();drawMessages(true);};
   text.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send().catch(x=>notice(x.message));}};
-  content.append(box,text,button('Send',send,'primary'));return content;
+  const go=button(small()?'↑':'Send',send,'primary');go.setAttribute('aria-label','Send');
+  if(small()){const write=row(text,go);write.classList.add('write');content.append(box,write);}else content.append(box,text,go);
+  return content;
 }
 const atBottom=box=>box.scrollHeight-box.scrollTop-box.clientHeight<30;
 let drawn;
@@ -205,18 +218,22 @@ function render(){
   if(!state.me||!state.sync){renderLogin();return;}
   // Keep the cursor in the search box while its results change.
   const typing=document.activeElement?.id==='search'?document.activeElement.selectionStart:null;
+  const scrolled=document.querySelector('.sidebar')?.scrollTop||0;
   const old=$('messages'),place=old&&drawn===state.room&&!atBottom(old)?old.scrollTop:null;
-  $('account').replaceChildren(row(avatar(state.me),stack(el('strong',state.me.display),el('small','@'+state.me.username)),button('Sign out',logout)));
-  if(!roomOf(state.room)){state.room=GLOBAL;state.open=null;loadMessages().then(()=>drawMessages(true)).catch(x=>notice(x.message));}
-  const layout=el('div',null,'layout');
-  layout.append(sidebar(),panel(state.view==='group'?groupFormView():chatView(roomOf(state.room))));$('app').replaceChildren(layout);
+  $('account').replaceChildren(me());
+  if(!roomOf(state.room)){goto(GLOBAL,true);state.open=null;loadMessages().then(()=>drawMessages(true)).catch(x=>notice(x.message));}
+  const layout=el('div',null,small()?state.list?'layout list':'layout one':'layout');
+  layout.append(sidebar(),panel(state.view==='group'?groupFormView():chatView(roomOf(state.room))));$('app').replaceChildren(layout);layout.firstChild.scrollTop=scrolled;
   const box=$('messages');drawn=box&&state.room;if(box)box.scrollTop=place??box.scrollHeight;
   if(typing!==null){const box=$('search');box.focus();box.setSelectionRange(typing,typing);}
 }
 function fillMessages(box){
   const {messages,people}=state.open?.room===state.room?state.open:{messages:[],people:[]};
-  box.replaceChildren(...messages.map(m=>{
-    const bubble=el('div',null,'bubble');bubble.append(who(people.find(p=>p.id===m.sender)),el('div',m.body));
+  box.replaceChildren(...messages.map((m,i)=>{
+    // On the game, your own messages sit on the right, and a name shows once for messages in a row.
+    const mine=m.sender===state.me.id,again=!!i&&messages[i-1].sender===m.sender;
+    const bubble=el('div',null,'bubble'+(mine?' mine':'')+(again?' again':''));if(!small()||!mine&&!again)bubble.append(who(people.find(p=>p.id===m.sender)));
+    bubble.append(el('div',m.body));
     if(m.invite)bubble.append(button('Open Roblox invite',()=>openInvite(m.invite),'primary'));
     return bubble;
   }));
@@ -226,7 +243,7 @@ function drawMessages(down){
   const box=$('messages');if(!box)return;
   const place=down||atBottom(box)?null:box.scrollTop;fillMessages(box);box.scrollTop=place??box.scrollHeight;
 }
-function groupForm(...ids){state.view='group';state.picked=new Set(ids);render();}
+function groupForm(...ids){state.view='group';state.list=state.menu=false;state.picked=new Set(ids);render();}
 function groupFormView(){
   const name=el('input');name.placeholder='Group name';name.maxLength=40;name.setAttribute('aria-label',name.placeholder);
   const box=stack(el('h2','New group'),el('p','Pick at least two people. Your private chats stay as they are, and old messages are not copied. Everyone you pick gets an invitation.','muted'),name);
@@ -240,7 +257,7 @@ function groupFormView(){
   box.append(row(button('Make group',async()=>{const ids=[...state.picked];if(ids.length<2)throw Error('Pick at least two people.');
     if(ids.length>9)throw Error('A group can have you and up to 9 others.');
     await openRoom(ids,'group',name.value.trim()||'Nova group');},'primary'),
-    button('Cancel',()=>{state.view=null;render();})));return box;
+    button('Cancel',()=>{goto(state.room,true);render();})));return box;
 }
 async function openInvite(url){await bridge('openInvite',{url});}
 // Each person in a call connects to each other person. Whoever joins offers, and those already there answer.
@@ -308,7 +325,7 @@ async function refresh(){
     }
     // Whatever was there when Nova opened counts as read.
     state.read||=new Map([sync.global,...sync.rooms].map(r=>[r.id,r.last]));
-    if(!state.view)state.read.set(state.room,roomLast(state.room));
+    if(!state.view&&!listed())state.read.set(state.room,roomLast(state.room));
     if(Date.now()-state.peopleAt>60000)await loadPeople();else await loadPictures();
     renderCallBar();
     if(backend.profile){const p=sync.friends.find(p=>p.id===backend.profile);backend.profile='';if(p){state.busy=false;await openChat(p);return;}}
@@ -326,7 +343,8 @@ document.addEventListener('click',()=>{for(const pc of state.call?.peers.values(
 // Supabase's free plan allows 500,000 calls a month, so check less often when nobody is looking.
 // In a call, stay well under the 45 seconds after which the server drops someone. Right after joining, connect quickly.
 let lastInput=Date.now(),timer;
-const pollDelay=()=>state.call?(Date.now()-state.call.at<15000?1000:3000):document.hidden?45000:Date.now()-lastInput>300000?20000:8000;
+const hidden=()=>document.hidden||!innerHeight; // The chat on the game has no size while it is closed.
+const pollDelay=()=>state.call?(Date.now()-state.call.at<15000?1000:3000):hidden()?45000:Date.now()-lastInput>300000?20000:8000;
 function poll(delay=pollDelay()){
   clearTimeout(timer);timer=setTimeout(async()=>{await refresh().catch(e=>notice(e.message));poll();},delay);
 }
@@ -343,7 +361,8 @@ function poll(delay=pollDelay()){
     if(state.token)await refresh();else renderLogin();
   }catch(e){notice(e.message);renderLogin();}
   poll();
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll(0);});
+  let away=hidden();const seen=()=>{const was=away;away=hidden();if(was&&!away)poll(0);};
+  document.addEventListener('visibilitychange',seen);window.addEventListener('resize',seen);
   for(const type of ['pointerdown','pointermove','keydown'])document.addEventListener(type,()=>{
     const idle=pollDelay()===20000;lastInput=Date.now();if(idle)poll(0);
   },{passive:true});

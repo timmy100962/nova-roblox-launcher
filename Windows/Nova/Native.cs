@@ -26,10 +26,17 @@ static class Native {
     [DllImport("user32.dll")] public static extern nint SetWinEventHook(uint first, uint last, nint module, WinEvent call, uint process, uint thread, uint flags);
     [DllImport("user32.dll")] public static extern bool UnhookWinEvent(nint hook);
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, [In] Input[] inputs, int size);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(nint window, nint screen, nint place, in Size size, nint from, in Point corner, uint key, in Blend blend, uint flags);
+    [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint like);
+    [DllImport("gdi32.dll")] static extern nint SelectObject(nint into, nint thing);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(nint canvas);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(nint thing);
+    [StructLayout(LayoutKind.Sequential)] struct Blend { public byte How, Flags, Alpha, Format; }
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(nint window, int attribute, out Rect value, int size);
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 
-    public const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, Show = 0x40;
+    public const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, Show = 0x40, NoOrder = 4, HideIt = 0x80;
     public static readonly nint OnTop = -1;
 
     public static void DarkTitle(nint window) { var on = 1; DwmSetWindowAttribute(window, 20, ref on, sizeof(int)); }
@@ -40,6 +47,16 @@ static class Native {
     public static Rectangle Client(nint window) {
         var corner = Point.Empty;
         return IsWindowVisible(window) && !IsIconic(window) && GetClientRect(window, out var r) && ClientToScreen(window, ref corner) ? new(corner, r.Box.Size) : Rectangle.Empty;
+    }
+    /// A mouse button is down, also when the mouse is over another app.
+    public static bool Holding => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0;
+    /// Fills a see-through window. The pixels are BGRA and already multiplied with how solid they are.
+    public static void Paint(nint window, uint[] pixels, int side) {
+        using var picture = new Bitmap(side, side, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        var data = picture.LockBits(new(0, 0, side, side), System.Drawing.Imaging.ImageLockMode.WriteOnly, picture.PixelFormat); Marshal.Copy(Array.ConvertAll(pixels, p => (int)p), 0, data.Scan0, pixels.Length); picture.UnlockBits(data);
+        nint bitmap = picture.GetHbitmap(Color.FromArgb(0)), canvas = CreateCompatibleDC(0), old = SelectObject(canvas, bitmap);
+        try { if (!UpdateLayeredWindow(window, 0, 0, new Size(side, side), canvas, Point.Empty, 0, new Blend { Alpha = 255, Format = 1 }, 2)) throw new System.ComponentModel.Win32Exception(); }
+        finally { SelectObject(canvas, old); DeleteDC(canvas); DeleteObject(bitmap); }
     }
     /// Presses or lets go of W, A, S or D the way a keyboard does.
     public static bool Press(char key, bool down) {

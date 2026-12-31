@@ -10,11 +10,13 @@ sealed class NovaView : WebView2 {
     public const string App = "https://nova.example/", Chat = "https://chat.nova.example/";
     static readonly Dictionary<string, byte[]> Files = Load();
     static Task<CoreWebView2Environment>? environment;
-    readonly Launcher nova; readonly bool hud;
+    static readonly string[] Presets = [.. typeof(NovaView).Assembly.GetManifestResourceNames().Where(n => n.StartsWith("presets/")).Select(n => n["presets/".Length..])];
+    readonly Launcher nova; readonly string mode; readonly Func<string, byte[]?>? own;
     /// The web view is ready to be shown.
     public event Action? Shown;
 
-    public NovaView(Launcher nova, bool hud) { this.nova = nova; this.hud = hud; Dock = DockStyle.Fill; DefaultBackgroundColor = ColorTranslator.FromHtml(nova.State.Theme.Background); }
+    /// `mode` is "" for the big window, "hud" or "chat". `own` gives pictures that are not part of Nova.
+    public NovaView(Launcher nova, string mode, Func<string, byte[]?>? own = null) { this.nova = nova; this.mode = mode; this.own = own; Dock = DockStyle.Fill; DefaultBackgroundColor = ColorTranslator.FromHtml(nova.State.Theme.Background); }
     static Dictionary<string, byte[]> Load() {
         var assembly = typeof(NovaView).Assembly;
         return assembly.GetManifestResourceNames().Where(n => n.StartsWith("web") || n.StartsWith("chat")).ToDictionary(n => n.Replace('\\', '/'), n => { using var s = assembly.GetManifestResourceStream(n)!; var all = new byte[s.Length]; s.ReadExactly(all); return all; });
@@ -37,11 +39,12 @@ sealed class NovaView : WebView2 {
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith(App)) Answer(e.WebMessageAsJson, false, web.PostWebMessageAsJson); };
         web.FrameCreated += (_, f) => f.Frame.WebMessageReceived += (_, e) => { if (e.Source.StartsWith(Chat)) Answer(e.WebMessageAsJson, true, text => { if (f.Frame.IsDestroyed() == 0) f.Frame.PostWebMessageAsJson(text); }); };
         web.NavigationCompleted += (_, _) => Shown?.Invoke();
-        web.Navigate(App + (hud ? "?hud" : ""));
+        web.Navigate(App + (mode == "" ? "" : "?" + mode));
     }
     CoreWebView2WebResourceResponse Serve(string address) {
         var uri = new Uri(address); var chat = address.StartsWith(Chat); var name = uri.AbsolutePath.TrimStart('/') is { Length: > 0 } path ? path : "index.html";
         byte[]? body = chat && name == "bridge.js" ? Encoding.UTF8.GetBytes(Bridge.Chat) : address.StartsWith(App) || chat ? Files.GetValueOrDefault((chat ? "chat/" : "web/") + name) : null;
+        if (body == null && address.StartsWith(App)) try { body = own?.Invoke(name) ?? Bridge.Preview(name, uri.Query, Presets, ModBuilder.Preset); } catch (Exception e) when (e is IOException or NovaException) { }
         if (body == null) return CoreWebView2.Environment.CreateWebResourceResponse(null, 404, "Not Found", "");
         if (chat && name == "index.html") body = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(body).Replace("<script", "<script src=\"bridge.js\"></script><script"));
         var headers = $"Content-Type: {Bridge.Type(name)}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff";
@@ -53,7 +56,7 @@ sealed class NovaView : WebView2 {
         JsonNode? id = null; JsonObject answer;
         try {
             var m = JsonNode.Parse(json) as JsonObject ?? throw new NovaException("Unknown request.");
-            id = m["id"]?.DeepClone(); m["compact"] = hud;
+            id = m["id"]?.DeepClone(); m["compact"] = mode != ""; m["from"] = mode;
             if (chat && !Launcher.ChatActions.Contains(m["action"]?.ToString() ?? "")) throw new NovaException("Unknown request.");
             answer = new() { ["result"] = await nova.Handle(m) };
         } catch (Exception e) { answer = new() { ["error"] = e is NovaException ? e.Message : "Something went wrong: " + e.Message }; }

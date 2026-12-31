@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 
 // Every spot on the closed HUD's arrow has to open it. Its border once swallowed clicks on the middle row.
+guard ProcessInfo.processInfo.environment["CFFIXED_USER_HOME"] != nil else { fatalError("Run ./test.sh. This test changes settings, so it needs its own empty ones.") }
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.accessory)
     let store = LauncherStore(), hud = store.gameOverlay, size = CGSize(width: 156, height: 42)
@@ -80,12 +81,35 @@ MainActor.assumeIsolated {
     guard added().isEmpty else { fatalError("The button stays after leaving the home page") }
     print("Passed home page button checks.")
 
-    // Chat is its own window. It must not be taken for Nova's main window, and it closes with Nova.
+    // Chat is a round button next to the HUD. A press opens the chat right there, a drag moves it, and it goes away with the HUD.
     store.state.socialOrigin = "https://novatestnovatestnova.supabase.co"; store.state.socialPublishableKey = "sb_publishable_" + String(repeating: "a", count: 30) // Not the real server.
-    hud.openChat(); hud.openChat()
-    guard let chat = added().first, added().count == 1, chat.title == "Nova Chat", chat is HUDPanel, chat.canBecomeKey, !chat.canBecomeMain, chat.styleMask.contains([.closable, .resizable]) else { fatalError("The chat doesn't open as one window") }
-    hud.closeChat()
-    guard added().isEmpty else { fatalError("The chat window stays open") }
+    func press(_ window: NSWindow, _ x: CGFloat, _ y: CGFloat, by move: CGPoint = .zero) {
+        for (kind, point) in [(NSEvent.EventType.leftMouseDown, CGPoint(x: x, y: y)), (.leftMouseDragged, CGPoint(x: x + move.x, y: y + move.y)), (.leftMouseUp, CGPoint(x: x, y: y))] {
+            window.sendEvent(NSEvent.mouseEvent(with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    }
+    hud.show(over: game); RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+    guard added().count == 2, let main = added().first(where: { $0.frame.width == 156 }), let chat = added().first(where: { $0.frame.size == CGSize(width: 42, height: 42) }), chat is HUDPanel, chat.canBecomeKey, !chat.canBecomeMain,
+          chat.frame.maxX == main.frame.minX - 8, chat.frame.maxY == main.frame.maxY else { fatalError("The chat button isn't next to the HUD: \(added().map(\.frame))") }
+    press(chat, 21, 21)
+    guard hud.chatOpen, chat.frame.size == CGSize(width: 340, height: 480), game.contains(chat.frame), chat.frame.maxX == main.frame.minX - 8, chat.frame.maxY == main.frame.maxY else { fatalError("The chat doesn't open next to the HUD: \(chat.frame)") }
+    hud.expanded = true
+    guard !chat.frame.intersects(main.frame), game.contains(chat.frame) else { fatalError("The open HUD covers the chat") }
+    hud.expanded = false
+    let was = chat.frame.origin
+    press(chat, 100, 461, by: CGPoint(x: -200, y: -150))
+    guard hud.chatOpen, abs(chat.frame.minX - was.x + 200) < 1, abs(chat.frame.minY - was.y + 150) < 1, store.hud.chatSpot != nil else { fatalError("Dragging the chat moved it from \(was) to \(chat.frame.origin)") }
+    press(chat, 100, 461)
+    guard !hud.chatOpen, chat.isVisible, chat.frame.width == 42 else { fatalError("The chat doesn't close into its button") }
+    store.hudBinding(\.chatSpot).wrappedValue = nil; hud.show(over: game)
+    guard chat.frame.maxX == main.frame.minX - 8 else { fatalError("The chat button doesn't go back next to the HUD") }
+    store.hudBinding(\.chatButton).wrappedValue = false; hud.show(over: game)
+    guard added().count == 1 else { fatalError("The chat button stays after turning it off") }
+    hud.toggleChat()
+    guard hud.chatOpen, added().count == 2 else { fatalError("Chat in the HUD doesn't open the chat") }
+    hud.stop()
+    guard added().isEmpty, !hud.chatOpen else { fatalError("The chat stays without the HUD") }
     print("Passed chat window checks.")
 
     // A crosshair used as the cursor clicks with its middle, and picking a normal cursor goes back to the tip.

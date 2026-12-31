@@ -1,6 +1,6 @@
 # Nova Launcher privacy policy
 
-Last changed: December 30, 2026
+Last changed: December 31, 2026
 
 Nova has no ads and no tracking. It never asks for your Roblox password or cookie. Your games, settings, pictures and mods stay on your computer. Nova contacts other computers only for the things below.
 
@@ -25,7 +25,7 @@ Nova asks Roblox for game pictures, profile pictures and server lists. Roblox se
 
 ## Only if you turn them on
 
-- **Get mods** (Mac only) downloads a mod from [GameBanana](https://gamebanana.com) when you paste its link or press one in the list. GameBanana and its download servers see your network address and which mod you got.
+- **Get mods** downloads a mod from [GameBanana](https://gamebanana.com) when you paste its link or press one in the list. GameBanana and its download servers see your network address and which mod you got.
 - **Region lookup** in Servers sends the game's ID and the region you picked to [RoValra](https://www.rovalra.com), which also sees your network address.
 - **AI Guess** (Mac only) sends your clues, and any picture you attach, to the AI company you choose, with your own key.
 - **Shaders, skies and the Roblox background** look at pictures of the Roblox window while they are on, and only while Roblox is in front. The pictures stay in your computer's memory. Nova doesn't save or send them. To find a game's own sky, Nova also reads the pictures Roblox downloaded for your games on your computer. It never changes them.

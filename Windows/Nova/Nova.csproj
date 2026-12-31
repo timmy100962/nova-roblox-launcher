@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>Nova Launcher</AssemblyName>
     <RootNamespace>Nova</RootNamespace>
-    <Version>3.5.1</Version>
+    <Version>3.8</Version>
     <Company>Nova Launcher</Company>
     <Product>Nova Launcher</Product>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
@@ -40,10 +40,15 @@
     <EmbeddedResource Include="../../Resources/Presets/Textures/Violet/*.png" LogicalName="presets/Textures/Violet/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Presets/Textures/Mint/*.png" LogicalName="presets/Textures/Mint/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Presets/Textures/Amber/*.png" LogicalName="presets/Textures/Amber/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Resources/Presets/Fonts/Open/*.ttf" LogicalName="presets/Fonts/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="skies/*.jpg" LogicalName="presets/Skies/%(Filename)%(Extension)" />
     <EmbeddedResource Include="shaders.hlsl" LogicalName="shaders.hlsl" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../LICENSE;../../THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../Resources/Presets/Fonts/Open/LICENSES.txt" Link="FONT-LICENSES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AppTests" />

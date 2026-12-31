@@ -17,12 +17,12 @@ static class Program {
         if (args is ["roblox", var folder]) { Application.Run(new PretendRoblox(folder)); return 0; }
         shots = Path.GetFullPath(args[0]); Directory.CreateDirectory(shots);
         try { using (var gpu = new Gpu(true)) ShaderTests.Run(gpu, Check, shots); } catch (Exception e) { Check(false, "shaders: " + e); }
-        // A box that waits for a click would stop everything, so the rest has two and a half minutes.
-        using var limit = new System.Threading.Timer(_ => { Check(false, "took too long after the line above"); Shot("stuck"); Environment.Exit(1); }, null, 150_000, Timeout.Infinite);
+        // A box that waits for a click would stop everything, so the rest has three and a half minutes.
+        using var limit = new System.Threading.Timer(_ => { Check(false, "took too long after the line above"); Shot("stuck"); Environment.Exit(1); }, null, 210_000, Timeout.Infinite);
         var data = Directory.CreateTempSubdirectory("nova-app-test-").FullName; var logs = Directory.CreateDirectory(Path.Combine(data, "logs")).FullName;
         Stage(logs, "UGCGame");
         var window = new MainWindow(Path.Combine(data, "nova"), logs); window.Shaders.Software = true;
-        window.Shown += async (_, _) => { try { await Pages(window, data); } catch (Exception e) { Check(false, "pages: " + e); } try { await Game(window, data, logs); } catch (Exception e) { Check(false, "game: " + e); } window.Close(); };
+        window.Shown += async (_, _) => { try { await Pages(window, data); } catch (Exception e) { Check(false, "pages: " + e); } try { Mod(data); } catch (Exception e) { Check(false, "mods: " + e); } try { await Game(window, data, logs); } catch (Exception e) { Check(false, "game: " + e); } window.Close(); };
         Application.Run(window);
         Log.Add(failed == 0 ? $"Passed {Log.Count} Windows checks." : $"{failed} of {Log.Count} checks failed."); File.WriteAllLines(Path.Combine(shots, "results.txt"), Log);
         return failed == 0 ? 0 : 1;
@@ -50,7 +50,7 @@ static class Program {
         var link = (await Web.Images(["920587237"], false)).GetValueOrDefault("920587237"); var reply = "no link";
         if (link != null) try { using var client = new HttpClient(); reply = ((int)(await client.GetAsync(link)).StatusCode).ToString(); } catch (HttpRequestException e) { reply = e.Message; }
         var pictures = await Js("JSON.stringify([...document.images].map(i=>new URL(i.src).host+' '+i.naturalWidth))"); Check(reply != "200" || pictures.Contains("rbxcdn.com 256"), $"game pictures show: {pictures}, picture server: {reply}");
-        foreach (var page in new[] { "library", "servers", "shaders", "circle", "daily", "hud", "appearance", "guide" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
+        foreach (var page in new[] { "library", "servers", "mods", "circle", "daily", "hud", "appearance", "themes", "guide", "settings" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
         await Js("go('chat')");
         Check(await Until(() => chat != null), "the chat page opens");
         for (var i = 0; i < 100 && await chat!.Js("document.body.innerText.includes('Get my code')") != "true"; i++) await Task.Delay(100);
@@ -68,7 +68,21 @@ static class Program {
 
         var me = (IHost)nova; var token = new string('x', 43); me.WriteSecret(token);
         Check(me.ReadSecret() == token && !File.ReadAllText(Path.Combine(data, "nova", "chat-login")).Contains(token), "the chat login is stored encrypted"); me.WriteSecret(""); Check(me.ReadSecret() == "", "signing out removes it");
-
+    }
+    /// Changes a pretend Roblox folder, with every kind of mod at once.
+    static void Mod(string data) {
+        var copy = Path.Combine(data, "pretend"); string At(string path) => Path.Combine(copy, path); void Old(string path, byte[] was) { Directory.CreateDirectory(Path.GetDirectoryName(At(path))!); File.WriteAllBytes(At(path), was); }
+        string[] sky = [.. new[] { "ft", "lf", "bk", "rt", "up", "dn" }.Select(s => $"PlatformContent/pc/textures/sky/sky512_{s}.tex")];
+        string[] changed = [.. sky, "content/textures/ui/LoadingBKG.png", "content/textures/Cursors/KeyboardMouse/ArrowCursor.png", "content/textures/Cursors/KeyboardMouse/ArrowFarCursor.png", "content/textures/MouseLockedCursor.png", "content/sounds/ouch.ogg", "PlatformContent/pc/textures/studs.dds"];
+        var plain = Dds.Make([.. Enumerable.Range(0, 16 * 16 * 4).Select(i => (byte)(i * 7))], 16);
+        foreach (var path in changed) Old(path, path.EndsWith(".dds") ? plain : [1]); Old("content/fonts/families/Test.json", """{"name":"Test","faces":[{"name":"Regular","assetId":"rbxasset://fonts/Test.ttf"}]}"""u8.ToArray()); Old("content/other.txt", [1]);
+        var mods = new Mods { Sky = "Milky Way", Font = "Lilita One", Cursor = "Violet Arrow", Sound = "Soft Pop", Fps = true, Quality = 1, ShiftLock = new() }; mods.Loading.Style = "Gradient";
+        new ModBuilder(Directory.CreateDirectory(Path.Combine(data, "mods")).FullName).Change(copy, mods, [("content/other.txt", [2]), ("RobloxPlayerBeta.exe", [2])]);
+        var same = changed.Where(p => File.ReadAllBytes(At(p)).AsSpan().SequenceEqual(p.EndsWith(".dds") ? plain : [1])).ToArray(); Check(same.Length == 0, "every kind of mod changes its files: " + string.Join(", ", same));
+        Check(sky.All(p => Dds.Is(File.ReadAllBytes(At(p)))) && sky.Select(p => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(At(p))))).Distinct().Count() == 6, "the sky has six different sides");
+        using (var cursor = new Bitmap(At(changed[7]))) Check(cursor.Size == new Size(64, 64) && cursor.GetPixel(34, 36).A > 100 && cursor.GetPixel(28, 26).A < 100, "the arrow's tip is in the middle, where Roblox clicks");
+        Check(File.ReadAllText(At("content/fonts/families/Test.json")).Contains("NovaCustomFont") && File.Exists(At("content/fonts/NovaCustomFont.ttf")), "the font is used");
+        Check(File.ReadAllText(At("ClientSettings/ClientAppSettings.json")).Contains("DFIntTextureQualityOverride"), "the graphics settings are written"); Check(!File.Exists(At("RobloxPlayerBeta.exe")), "a mod can't add a program");
     }
     static async Task Game(MainWindow nova, string data, string logs) {
         // A window that calls itself Roblox.
@@ -94,6 +108,23 @@ static class Program {
             // A click on the HUD must land on the HUD, on top of the look.
             var bar = nova.Hud.Bounds; SetCursorPos(bar.X + 40, bar.Y + 18); await Task.Delay(200); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
             Check(await Until(() => !nova.Nova.State.Hud.Open, 5), "a click on its bar closes it"); Check(await Until(() => nova.Hud.Visible && nova.Hud.Height < 100), "the HUD stays while you use it");
+
+            // The chat is a button beside the HUD. A click opens it right there, a drag moves it, and it keeps its place.
+            async Task Mouse(Point at, Point by = default) { SetCursorPos(at.X, at.Y); await Task.Delay(200); mouse_event(2, 0, 0, 0, 0); await Task.Delay(300); if (by != default) { SetCursorPos(at.X + by.X, at.Y + by.Y); await Task.Delay(300); } mouse_event(4, 0, 0, 0, 0); await Task.Delay(300); }
+            var scale = Native.GetDpiForWindow(roblox) / 96f; var gap = (int)(8 * scale); Rectangle spot = nova.Chat.Bounds, near = nova.Hud.Bounds;
+            Check(nova.Chat.Visible && spot.Size == new Size((int)(42 * scale), (int)(42 * scale)) && (spot.Right + gap == near.Left || near.Right + gap == spot.Left) && spot.Top == near.Top, $"the chat button is beside the HUD: {spot}, {near}");
+            await Mouse(new(spot.X + spot.Width / 2, spot.Y + spot.Height / 2));
+            Check(await Until(() => nova.Nova.State.Chat.Open && nova.Chat.Height > 300, 5) && client.Contains(nova.Chat.Bounds) && !nova.Chat.Bounds.IntersectsWith(nova.Hud.Bounds), $"a click opens the chat there: {nova.Chat.Bounds}"); await Task.Delay(3000); using (Shot("game-chat-open")) { }
+            var was = nova.Chat.Location; await Mouse(new(was.X + 60, was.Y + 18), new(-90, 20)); var now2 = nova.Chat.Location;
+            Check(Math.Abs(now2.X - was.X + 90) < 3 && Math.Abs(now2.Y - was.Y - 20) < 3 && nova.Nova.State.Chat is { X: not null, Open: true }, $"a drag moves the chat and it stays open: {was} became {now2}");
+            await Mouse(new(now2.X + 60, now2.Y + 18)); Check(await Until(() => !nova.Nova.State.Chat.Open && nova.Chat.Height < 100, 5) && nova.Chat.Visible, "a click on its bar makes it a button again");
+            await Ask("chat", new { reset = true }); Check(await Until(() => nova.Chat.Bounds == spot, 5), "it goes back beside the HUD");
+
+            await Ask("crosshair", new { enabled = true, shape = "Square", color = "#FF0000", size = 40, thickness = 8 }); await Front();
+            Check(await Until(() => nova.Cross.Visible, 5), "the crosshair shows in a game"); await Task.Delay(700);
+            using (var shot = Shot("game-crosshair")) { var red = 0; for (var x = -32; x < 32; x++) for (var y = -32; y < 32; y++) { var c = shot.GetPixel(client.X + client.Width / 2 + x, client.Y + client.Height / 2 + y); if (c.R > 200 && c.G < 60 && c.B < 60) red++; } Check(red > 100, $"it is in the middle: {red} red points"); }
+            var clicks = Told(data).Split("click").Length; await Mouse(new(client.X + client.Width / 2, client.Y + client.Height / 2)); Check(Told(data).Split("click").Length > clicks, "clicks go through the crosshair");
+            await Ask("crosshair", new { enabled = false }); Check(await Until(() => !nova.Cross.Visible, 5), "the crosshair can be turned off");
             await Front();
 
             Stage(logs, "LuaApp"); Check(await Until(() => nova.Shaders.Current == null, 8), "the look stops on Roblox's home page: " + nova.Shaders.Message);
@@ -109,7 +140,7 @@ static class Program {
             Check("WASD".All(k => keys.LastIndexOf("+" + k) <= keys.LastIndexOf("-" + k)), "every key is let go when it stops");
             await Front(); await Ask("circleStart"); await Until(() => nova.Circle.Message.StartsWith("Walking")); nova.Activate(); Native.SetForegroundWindow(nova.Handle);
             Check(await Until(() => !nova.Circle.Active, 5), "leaving Roblox stops it: " + nova.Circle.Message);
-            Check(await Until(() => !nova.Hud.Visible && nova.Shaders.Current == null, 5), "the HUD and the look go away with it");
+            Check(await Until(() => !nova.Hud.Visible && !nova.Chat.Visible && nova.Shaders.Current == null, 5), "the HUD, the chat and the look go away with it");
         } finally { if (!game.HasExited) game.Kill(); }
     }
     static string Told(string data) { try { using var s = new StreamReader(new FileStream(Path.Combine(data, "heard.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return s.ReadToEnd().ReplaceLineEndings("\n"); } catch (FileNotFoundException) { return ""; } }

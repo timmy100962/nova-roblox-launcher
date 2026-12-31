@@ -1,4 +1,4 @@
-# Nova Launcher 3.7
+# Nova Launcher 3.8
 
 Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -22,7 +22,7 @@ To uninstall, delete Nova Launcher from Applications. Its settings are in ~/Libr
 
 ### Windows
 
-The Windows version is 3.5.1. Open PowerShell from the Start menu and paste this. Run it again to update. Your Nova settings are kept.
+Open PowerShell from the Start menu and paste this. Run it again to update. Your Nova settings are kept.
 
 ```powershell
 irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/install.ps1 | iex
@@ -30,8 +30,9 @@ irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/inst
 
 You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](install.ps1) first. It downloads the latest release, checks it, puts Nova in your own Programs folder and adds it to the Start menu. It doesn't need administrator rights.
 
-- The Windows version has Home, Chat, Library, Servers, game shaders, the Roblox background, Roblox Mods, AFK Circle, Daily Games, the game HUD, Appearance and the Guide. The rest of this page is about the Mac app. Skies, FPS mode, the crosshair, mod links, mod packs, flags, Theme Studio, Cursor Lab, AI Guess, Nova helper and friends on Home are only on the Mac.
-- Roblox Mods is new in 3.5.1 and has not been tested with a real Roblox yet. It makes a separate copy of Roblox with your font, pointer, death sound and loading picture, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
+- It has the same pages and looks as the Mac app: Home, Social, Library, AFK Circle, Daily Games, Servers, Roblox Mods, Game HUD, Appearance, Theme Studio, Guide and Settings. Skies, FPS mode, the crosshair, mod links, mod packs, all fonts and cursors, and chat in the game are there too.
+- Only on the Mac: a new sky over a game's own sky, moving shader backgrounds, Cursor Lab, shared flag presets, AI Guess, Nova helper and the friends list on Home. On Windows a sky shows in games that use Roblox's normal sky.
+- Roblox Mods has not been tested with a real Roblox on Windows yet. It makes a separate copy of Roblox with your changes, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
 - It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
 - Shaders, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
 - The Windows app isn't signed yet. If Smart App Control is on (some Windows 11 PCs), Windows blocks Nova. Other PCs may show a warning first.
@@ -252,7 +253,9 @@ friends. Use Background to choose a color, gradient, image or looping muted
 video behind the feed. These settings do not change Roblox's official app or
 website.
 
-Social is Nova Chat. The HUD's Chat button opens it in its own window over the game. Type your Roblox
+Social is Nova Chat. In a game it is a round button next to the HUD. Press it, or Chat
+in the HUD, to open the chat right there. Drag it by its top bar to move it. Game HUD
+settings can hide the button or put it back. To join, type your Roblox
 username or ID and Nova gives you a code. Put it in your Roblox bio, press Check,
 and Nova makes your profile. You can take the code out again afterwards. There is
 no password or invite.

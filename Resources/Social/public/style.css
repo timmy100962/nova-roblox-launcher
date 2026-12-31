@@ -25,8 +25,25 @@ input,textarea,select{background:#0000004d;border:1px solid var(--line);border-r
 .who{display:flex;align-items:center;gap:8px;padding:0;margin-bottom:6px;background:none;border:0;box-shadow:none;text-align:left}button.who:hover{background:none;text-decoration:underline}.who strong{color:var(--accent);font-size:13px}.who .avatar{width:26px;height:26px}
 #callbar .panel{margin:10px 18px 0}.notice,#notice:not(:empty){margin:10px 18px;padding:11px 18px;background:linear-gradient(150deg,#a995ff66,#a995ff33);box-shadow:var(--rim);border-radius:20px}#notice:empty{display:none}
 .divider{border-top:1px solid var(--line);margin:5px 0}.danger{color:#ffb9c3}.badge{color:var(--accent);font-size:12px}.check{display:flex;align-items:center;gap:8px}.check input{width:auto}
-.compact header{top:6px;margin:6px 8px 0;padding:5px 6px 5px 14px}.compact main{padding:8px}.compact .layout{display:flex;flex-direction:column;min-height:0}.compact .panel{padding:10px;border-radius:20px}.compact .messages{max-height:145px;min-height:70px}.compact .sidebar{max-height:150px;overflow:auto}.compact h1{font-size:18px}.compact button{padding:6px 11px;font-size:12px}.compact button.who{padding:0}
+/* The chat on the game: a list or one chat, as tall as the panel. The panel has its own top bar. */
+.compact{height:100vh;min-height:0;display:flex;flex-direction:column;overflow:hidden;font-size:13px;background:linear-gradient(145deg,#ffffff12,#ffffff05 45%,#9b7bff26),#1b2032}
+.compact header,.compact .list>.panel,.compact .one>.sidebar{display:none}.compact main{flex:1;min-height:0;width:100%;padding:0;overflow-y:auto}.compact .layout{display:block;height:100%;min-height:0}
+.compact .panel{padding:11px;border-radius:16px;-webkit-backdrop-filter:none;backdrop-filter:none}.compact h1{font-size:18px}.compact h2{font-size:16px}.compact button{padding:6px 12px;font-size:12px}
+.compact main>.panel,.compact .one>.panel{min-height:100%;border-radius:0;background:none;box-shadow:none;padding:14px}.compact small{font-size:11px}
+.compact .sidebar{height:100%;overflow-y:auto;gap:3px;padding:9px 9px 0}.compact input,.compact textarea{padding:8px 13px;border-radius:17px;font-size:13px}.compact .sidebar>input{flex:none;margin-bottom:5px}
+.compact h3{margin:9px 5px 3px;font-size:11px;font-weight:650;color:var(--muted)}.compact .sidebar>.panel{margin:2px 0 4px}
+.compact .person{flex:none;padding:6px 7px;gap:10px;border-radius:13px;background:none;box-shadow:none}.compact .person:hover{background:#ffffff1a}.compact .person .stack{gap:1px;min-width:0}.compact .person .stack *,.compact .top .stack *{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.compact .person strong{font-size:13px}
+.compact .badge{padding:2px 8px;border-radius:9px;font-size:10.5px;font-weight:700;color:#10121e;background:var(--accent)}
+.compact .me{position:sticky;bottom:0;margin:auto -9px 0;padding:8px 14px;background:#1f2338;border-top:1px solid var(--line)}.compact .me .stack{flex:1;gap:0;min-width:0}
+.compact .one>.panel:has(.messages){position:relative;height:100%;padding:0;gap:0}.compact .one>.panel>.stack:has(>.messages){height:100%;gap:0}
+.compact .top{flex:none;flex-wrap:nowrap;padding:6px 8px;border-bottom:1px solid var(--line)}.compact .top .stack{gap:0}.compact .icon{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0 0 2px;font-size:20px;line-height:1;background:none;box-shadow:none}.compact .icon:hover{background:#ffffff1f}
+.compact .menu{position:absolute;z-index:3;top:46px;right:8px;width:min(290px,calc(100% - 16px));max-height:calc(100% - 60px);overflow-y:auto;background:#2a2f49;box-shadow:var(--rim),0 12px 34px #000a}
+.compact .messages{flex:1;min-height:0;max-height:none;padding:10px;gap:7px}.compact .messages>:first-child{margin-top:auto}
+.compact .bubble{align-self:flex-start;max-width:86%;padding:7px 11px;border-radius:15px;box-shadow:none;background:#ffffff17}.compact .bubble.again{margin-top:-4px}.compact .bubble.mine{align-self:flex-end;background:#9b7bff66}
+.compact .who{padding:0;gap:6px;margin-bottom:3px}.compact .who .avatar{width:19px;height:19px;font-size:10px}.compact .who strong{font-size:12px}
+.compact .write{flex:none;flex-wrap:nowrap;align-items:flex-end;gap:7px;padding:8px;border-top:1px solid var(--line)}.compact .write textarea{flex:1;min-width:0;field-sizing:content;max-height:88px;resize:none}.compact .write button{flex:none;width:34px;height:34px;padding:0;border-radius:50%;font-size:17px;line-height:1}
+.compact #notice:not(:empty){margin:7px 9px;padding:7px 12px;border-radius:13px;font-size:12px}.compact #callbar .panel{margin:7px 9px 0}
 @media (prefers-reduced-motion:no-preference){button,a.button{transition:background .18s,transform .25s cubic-bezier(.3,1.7,.5,1)}button:active:not(:disabled,.who),a.button:active{transform:scale(.96)}}
 @media (prefers-reduced-transparency:reduce){:root{--glass:#1c2134;--blur:none}}
 @media (forced-colors:active){button,header,.panel,.bubble{border:1px solid}}
-@media(max-width:650px){.layout{display:flex;flex-direction:column}.sidebar{max-height:250px;overflow:auto}main{padding:10px}}
+@media(max-width:650px){body:not(.compact) .layout{display:flex;flex-direction:column}body:not(.compact) .sidebar{max-height:250px;overflow:auto}body:not(.compact) main{padding:10px}}

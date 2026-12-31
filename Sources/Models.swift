@@ -281,7 +281,7 @@ enum HUDLayout: String, Codable, CaseIterable, Identifiable {
 enum HUDTab: String, Codable, CaseIterable, Identifiable {
     case quick = "Quick", servers = "Servers", ai = "AI", afk = "AFK", shaders = "Shaders", skies = "Skies", cursors = "Cursors", tools = "Tools", notes = "Notes", social = "Social"
     var id: String { rawValue }
-    /// Chat is a button that opens its own window. It keeps its old name in saved settings.
+    /// Chat is a button that opens the chat next to the HUD. It keeps its old name in saved settings.
     var title: String { self == .social ? "Chat" : rawValue }
     var icon: String {
         switch self {
@@ -308,6 +308,8 @@ struct GameHUDPreferences: Codable, Equatable {
     var position: HUDPosition = .topRight
     var spot: HUDSpot? = nil
     var place: HUDSpot { spot ?? position.spot }
+    var chatButton: Bool? = nil // Nil is on.
+    var chatSpot: HUDSpot? = nil // Nil is next to the HUD.
     var layout: HUDLayout? = nil
     var compact = false
     var initiallyExpanded = false
