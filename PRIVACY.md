@@ -25,10 +25,13 @@ Nova reads Roblox's own log on your computer to see which game you're in. It add
 
 Nova asks Roblox for game names and pictures, profile pictures and server lists. Roblox sees your network address and which games or players you looked up: [Roblox privacy policy](https://en.help.roblox.com/hc/articles/115004630823).
 
+## Fonts from DaFont
+
+When Nova opens, it downloads seven popular fonts from [DaFont](https://www.dafont.com), because their makers don't allow apps to include them. DaFont sees your network address and which fonts you got. Nova keeps the fonts on your computer and only asks again for ones that are missing.
+
 ## Only if you turn them on
 
 - **Get mods** downloads a mod from [GameBanana](https://gamebanana.com) when you paste its link or press one in the list. GameBanana and its download servers see your network address and which mod you got.
-- **Popular fonts from DaFont** downloads a font from [DaFont](https://www.dafont.com) when you press it. DaFont sees your network address and which font you got.
 - **Region lookup** in Servers sends the game's ID and the region you picked to [RoValra](https://www.rovalra.com), which also sees your network address.
 - **AI Guess** (Mac only) sends your clues, and any picture you attach, to the AI company you choose, with your own key.
 - **Shaders, skies and the Roblox background** look at pictures of the Roblox window while they are on, and only while Roblox is in front. The pictures stay in your computer's memory. Nova doesn't save or send them. To find a game's own sky, Nova also reads the pictures Roblox downloaded for your games on your computer. It never changes them.

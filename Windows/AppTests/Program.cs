@@ -55,7 +55,11 @@ static class Program {
         var star = Path.Combine(data, "star.zip"); using (var zip = System.IO.Compression.ZipFile.Open(star, System.IO.Compression.ZipArchiveMode.Create)) using (var s = zip.CreateEntry("Star.ttf").Open()) s.Write(ModBuilder.Font("Lobster"));
         nova.Nova.Got(await nova.Nova.Shop.Open(star)); await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = Mods.Own }); await Js("go('themes')");
         Check(await Page("document.querySelector('.fonts article strong')?.textContent==='Star'&&[...document.fonts].some(f=>f.family.includes('My file')&&f.status==='loaded')"), "your own font shows: " + nova.Nova.Shop.Message + await Js("JSON.stringify([...document.fonts].filter(f=>f.status!=='unloaded').map(f=>f.family+f.status).slice(0,3))"));
-        await Js("document.querySelector('.fonts').scrollIntoView()"); await Picture("own-font"); nova.Nova.State.Mods.Font = Mods.Original; await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = "" });
+        await Js("document.querySelector('.fonts').scrollIntoView()"); await Picture("own-font");
+        // The fonts from DaFont come by themselves. DaFont may not answer GitHub's PCs, so this only tells how many came, and checks that those show.
+        await Until(() => nova.Nova.Shop.Fonts.Length == 7, 45); var here = nova.Nova.Shop.Fonts; Console.WriteLine($"DaFont gave {here.Length} of 7 fonts: {string.Join(", ", here)}");
+        Check(here.Length == 0 || await Page($"[...document.querySelectorAll('.fonts article strong')].slice(1,{here.Length + 1}).map(e=>e.textContent).join(', ')==='{string.Join(", ", here)}'&&[...document.fonts].some(f=>f.family.includes('{here[0]}')&&f.status==='loaded')"), "fonts from DaFont show in the gallery"); await Picture("dafont");
+        nova.Nova.State.Mods.Font = Mods.Original; await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = "" });
         // Games have an id of their own. It once took the place of the message's number, so the page never heard back.
         await Js("window.r='';ask('favorite',{id:state.games[0].id}).then(()=>window.r='answered')"); Check(await Page("window.r==='answered'", 5), "the page hears back when it asks something about a game");
         await Js("window.r='';ask('fontGet',{id:'none'}).catch(e=>window.r=e.message)"); Check(await Page("window.r==='Unknown font.'", 5), "and why something didn't work");

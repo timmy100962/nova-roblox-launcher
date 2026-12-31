@@ -132,7 +132,7 @@ sealed class ModBuilder(string folder) {
         }
         if (mods.Sound != Mods.Original && !Put("content/sounds/" + mods.Target, mods.Sound == Mods.Own ? File.ReadAllBytes(Own("sound")) : Preset($"Sounds/{mods.Sound.Replace(" ", "")}.ogg"))) throw new NovaException("This Roblox version doesn't have that sound to change.");
         if (mods.Font != Mods.Original) {
-            var data = mods.Font == Mods.Own ? File.ReadAllBytes(Own("font")) : Font(mods.Font); var name = data[0] == 'O' ? "NovaCustomFont.otf" : "NovaCustomFont.ttf";
+            var data = mods.Font == Mods.Own ? File.ReadAllBytes(Own("font")) : FontTip.Kept(folder, mods.Font) is { } kept ? File.ReadAllBytes(kept) : Font(mods.Font); var name = data[0] == 'O' ? "NovaCustomFont.otf" : "NovaCustomFont.ttf";
             var fonts = Path.Combine(copy, "content", "fonts"); var families = Path.Combine(fonts, "families");
             if (!Directory.Exists(families)) throw new NovaException("This Roblox version has no local fonts to change.");
             File.WriteAllBytes(Path.Combine(fonts, name), data);

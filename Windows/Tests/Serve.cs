@@ -20,6 +20,7 @@ static class Serve {
         var folder = Directory.CreateTempSubdirectory("nova-serve-").FullName;
         var nova = new Launcher(folder, new Pretend());
         var shown = Directory.GetFiles("Resources/Presets", "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath("Resources/Presets", f).Replace('\\', '/').Replace("Open/", ""));
+        _ = nova.GetFonts();
         using var listener = new HttpListener(); listener.Prefixes.Add($"http://localhost:{port}/"); listener.Start();
         Console.WriteLine($"http://localhost:{port}/");
         while (true) {
@@ -37,7 +38,7 @@ static class Serve {
             } else if (path is "/shim.js" or "/chat/shim.js") { body = Encoding.UTF8.GetBytes(Shim + (path.StartsWith("/chat") ? Bridge.Chat : "")); reply.ContentType = "text/javascript"; }
             else {
                 var root = path.StartsWith("/chat/") ? chat : web; var name = path[(root == chat ? 6 : 1)..]; if (name == "") name = "index.html";
-                var file = Path.GetFullPath(Path.Combine(root, name));
+                var file = Path.GetFullPath(Path.Combine(root, name)); if (name.StartsWith("fonts/") && FontTip.Kept(folder, Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(name))) is { } kept) { reply.ContentType = Bridge.Type(name); reply.OutputStream.Write(File.ReadAllBytes(kept)); reply.Close(); continue; }
                 if (root == web && Bridge.Preview(name, context.Request.Url.Query, shown.Keys, n => File.ReadAllBytes(shown[n])) is { } preview) { reply.ContentType = Bridge.Type(name); try { reply.OutputStream.Write(preview); reply.Close(); } catch (HttpListenerException) { } continue; }
                 if (!file.StartsWith(root) || !File.Exists(file)) { reply.StatusCode = 404; reply.Close(); continue; }
                 body = File.ReadAllBytes(file); reply.ContentType = Bridge.Type(file);

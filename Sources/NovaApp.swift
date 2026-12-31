@@ -104,6 +104,7 @@ struct NovaRoot: View {
         .onAppear {
             guard !didAppear else { return }; didAppear = true
             store.gameOverlay.refresh(); store.gameShaders.refresh(); store.crosshairs.refresh(); store.gameWatch.start()
+            Task { await store.modDownloader.getFonts() }
             if store.theme.intro && !reduceMotion && !store.theme.lowPower {
                 intro = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {

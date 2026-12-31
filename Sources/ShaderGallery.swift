@@ -249,7 +249,7 @@ struct FontGallery: View {
                     }
                 }
                 if fonts.isEmpty { Text("No matching fonts.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
-                Text("Nova's fonts cover basic Latin letters. \(BuiltInAssets.fonts.filter { $0.file.contains("/Open/") }.count) of them are free fonts by other people, and their licenses come with Nova. Fonts you add stay on this Mac.")
+                Text("Nova's fonts cover basic Latin letters. \(BuiltInAssets.fonts.filter { $0.file.contains("/Open/") }.count) of them are free fonts by other people, and their licenses come with Nova. \(FontTip.all.map(\.name).joined(separator: ", ")) come from DaFont and are for personal use only. Fonts you add stay on this Mac.")
                     .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }

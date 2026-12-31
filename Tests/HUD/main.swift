@@ -228,6 +228,24 @@ MainActor.assumeIsolated {
     guard downloader.failed, downloader.message.contains("fonts") else { fatalError("An empty download says: \(downloader.message)") }
     store.chooseBuiltIn("Fonts", store.fonts[0].id)
     guard !store.modBuildFailed, store.mods.fontLabel == "Lilita One" else { fatalError("Your font can't be picked again") }
+    // Every copy of Nova gets the fonts from DaFont by itself. No internet needed here: a pretend site hands out the same zip each time.
+    let picked = store.mods.fontLabel, kept = store.state.importedFonts
+    store.state.importedFonts["Starborn"] = "kept.ttf"; store.state.importedFonts["LilitaOne"] = nil
+    var asked: [String] = [], finished = false
+    Task { @MainActor in
+        await downloader.getFonts { tip, file in
+            asked.append(tip.id)
+            if tip.id == "minecraftia" { throw RobloxModError.message("DaFont can't find this file.") }
+            try fm.copyItem(at: folder.appendingPathComponent("lilita.zip"), to: file)
+        }
+        finished = true
+    }
+    let limit = Date().addingTimeInterval(20)
+    while !finished, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    guard finished, asked == FontTip.all.map(\.id).filter({ $0 != "starborn" }) else { fatalError("Only the missing fonts should be fetched, and all of them: \(asked)") }
+    guard store.state.importedFonts["LilitaOne"] != nil, store.mods.fontLabel == picked, !downloader.installed, !downloader.busy else { fatalError("Fetching fonts changed your pick or kept nothing") }
+    guard let tip = store.fonts.first(where: { $0.added == "Starborn" }), tip.name == "Starborn", tip.detail.contains("personal use") else { fatalError("A font from DaFont doesn't say it's for personal use") }
+    store.state.importedFonts = kept
     print("Passed own font checks.")
 }
 

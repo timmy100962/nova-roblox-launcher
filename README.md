@@ -1,4 +1,4 @@
-# Nova Launcher 3.9
+# Nova Launcher 3.9.1
 
 Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -175,9 +175,9 @@ Choose a shader to apply its colors and effect to Nova. Appearance offers an
 icon rail with dot-matrix labels inspired by retro sidebars. Select a font
 in the gallery for Nova or for the Roblox mod profile. Press Add your own to put
 your own font in the gallery, as a TTF, OTF or .zip. It stays on your computer.
-Popular fonts from DaFont, like Starborn and Minecraftia, are one press away. They
-are free for personal use only, so Nova downloads them from DaFont for you and
-doesn't include them.
+Seven popular fonts from DaFont, like Starborn and Minecraftia, are in the gallery
+too. They are free for personal use only, so they aren't part of Nova's download:
+Nova gets them from DaFont by itself the first time it opens.
 Nova's fonts cover basic
 Latin characters and are available in the preset gallery too.
 

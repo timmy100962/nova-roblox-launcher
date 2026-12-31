@@ -82,7 +82,7 @@ public sealed record Mods {
     public Mods Copy() => this with { Packs = [.. Packs], Loading = new() { Style = Loading.Style, Color = Loading.Color, Second = Loading.Second, Picture = Loading.Picture } };
     public bool Good() => Packs != null && Loading != null && Home.Styles.Contains(Loading.Style) && Qualities.Contains(Quality) && Smooths.Contains(Smooth) && Targets.Contains(Target) &&
         NovaState.Color(Arrow) != null && NovaState.Color(Loading.Color) != null && NovaState.Color(Loading.Second) != null && (Cursor != Drawn || Aim != null) &&
-        Picked.All(m => m.Name == Original || m.Name == Own && m.Kind is "font" or "cursor" or "sound" || m.Name is Colored or Drawn && m.Kind == "cursor" || Choices[m.Kind].Contains(m.Name));
+        Picked.All(m => m.Name == Original || m.Name == Own && m.Kind is "font" or "cursor" or "sound" || m.Name is Colored or Drawn && m.Kind == "cursor" || m.Kind == "font" && FontTip.All.Any(t => t.Name == m.Name) || Choices[m.Kind].Contains(m.Name));
 }
 
 public sealed partial class NovaState {
@@ -122,7 +122,7 @@ public sealed partial class NovaState {
         Theme.Accent = Color(Theme.Accent) ?? plain.Accent; Theme.Second = Color(Theme.Second) ?? plain.Second; Theme.Background = Color(Theme.Background) ?? plain.Background; Theme.Surface = Color(Theme.Surface) ?? plain.Surface;
         Shader ??= new(); if (!Shader.Looks.Contains(Shader.Look)) Shader.Look = "Off"; Shader.Strength = Math.Clamp(Shader.Strength, 0, 1);
         OwnFont ??= ""; if (OwnFont == "" && Mods?.Font == Mods.Own) OwnFont = "Your font"; // Older versions didn't keep its name.
-        if (Theme.Font == null || !Mods.Choices["font"].Contains(Theme.Font) && (Theme.Font != Mods.Own || OwnFont == "")) Theme.Font = ""; Layout ??= new(); if (!Layout.Navs.Contains(Layout.Nav)) Layout.Nav = "Sidebar";
+        if (Theme.Font == null || !Mods.Choices["font"].Contains(Theme.Font) && FontTip.All.All(t => t.Name != Theme.Font) && (Theme.Font != Mods.Own || OwnFont == "")) Theme.Font = ""; Layout ??= new(); if (!Layout.Navs.Contains(Layout.Nav)) Layout.Nav = "Sidebar";
         foreach (var h in new[] { Home ??= new(), Window ??= new() }) { if (!Home.Styles.Contains(h.Style)) h.Style = "Original"; h.Color = Color(h.Color) ?? "#10121E"; h.Second = Color(h.Second) ?? "#34245A"; }
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         foreach (var h in new[] { Hud ??= new(), Chat ??= new() }) { if (!Hud.Corners.Contains(h.Corner)) h.Corner = "topRight"; if (h is not { X: >= 0 and <= 1, Y: >= 0 and <= 1 }) h.X = h.Y = null; }

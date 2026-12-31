@@ -267,7 +267,10 @@ final class LauncherStore: ObservableObject {
     static let fontTypes = (ModFiles.fonts.sorted() + ModFiles.archives.sorted()).compactMap { UTType(filenameExtension: $0) }
     /// The fonts you added, then the ones that come with Nova.
     var fonts: [NovaPreset] {
-        state.importedFonts.sorted { $0.key < $1.key }.map { NovaPreset(id: "added-" + $0.key, name: NSFont(name: $0.key, size: 12)?.displayName ?? $0.key, detail: "Added by you", file: $0.value, icon: "textformat", added: $0.key) } + BuiltInAssets.fonts
+        state.importedFonts.sorted { $0.key < $1.key }.map { font in
+            let tip = FontTip.all.first { $0.font == font.key }
+            return NovaPreset(id: "added-" + font.key, name: tip?.name ?? NSFont(name: font.key, size: 12)?.displayName ?? font.key, detail: tip == nil ? "Added by you" : "From DaFont, for personal use", file: font.value, icon: "textformat", added: font.key)
+        } + BuiltInAssets.fonts
     }
     /// Keeps a TTF, an OTF or the zip it came in, so it stays in the galleries.
     func addFont(_ url: URL) throws -> NovaPreset {

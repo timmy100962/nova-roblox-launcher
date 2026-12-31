@@ -155,27 +155,34 @@ public static partial class ModFiles {
     }
 }
 
-/// Gets mods from GameBanana, or from a file you have, and keeps them.
-/// Fonts that many players use, but that nobody may hand out inside an app. Nova gets one from DaFont, where its maker put it, when you press it.
+/// Fonts that many players use, but that nobody may hand out inside an app. Each copy of Nova gets them from DaFont, where their makers put them.
 public sealed record FontTip(string Id, string Name, string Author, string Detail) {
     public static readonly FontTip[] All = [
         new("starborn", "Starborn", "Hawtpixel", "Bubbly, with stars"), new("minecraftia", "Minecraftia", "Andrew Tyler", "Like Minecraft"), new("bubblegum", "BubbleGum", "Big Typephoon", "Fat cartoon letters"),
         new("sundori", "Sundori", "Achmad Yani", "Retro. No numbers"), new("sundries_script", "Sundries Script", "Angin Studio", "Old-school script"), new("daydream", "Daydream", "NendesKombet", "Handwritten. No numbers"),
         new("advero", "Advero", "Rantautype Studio", "Futuristic blocks")
     ];
+    /// Where this font is, or null when it isn't here yet.
+    public static string? Kept(string folder, string name) => All.FirstOrDefault(t => t.Name == name) is { } tip && Path.Combine(folder, "Fonts", tip.Id) is var file && File.Exists(file) ? file : null;
 }
 
+/// Gets mods from GameBanana, or from a file you have, and keeps them.
 public sealed class Shop {
     public sealed record Choice(string Name, string Detail, Func<Pack?> Take);
-    readonly string packs, work; readonly IHost host; int number;
+    readonly string folder, packs, work; readonly IHost host; int number;
     readonly HttpClient client = new(new SocketsHttpHandler { UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(20) }) { Timeout = TimeSpan.FromSeconds(60), DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("NovaLauncher", "1.0") } } };
     public List<Pack> Packs { get; private set; } = []; public List<Choice> Choices { get; private set; } = [];
     public string Message { get; private set; } = ""; public bool Busy { get; private set; }
     /// The font that the last step found, when it was a font and not a mod.
     public (string Name, string File)? Font { get; private set; }
+    /// The fonts from DaFont that are here.
+    public string[] Fonts => [.. FontTip.All.Select(t => t.Name).Where(n => FontTip.Kept(folder, n) != null)];
+    /// Downloads a font's zip. Tests pretend to be the site.
+    public Action<FontTip, string> FromDaFont { get; set; }
 
     public Shop(string folder, IHost host) {
-        packs = Path.Combine(folder, "Packs"); work = Path.Combine(folder, "Downloads"); this.host = host;
+        this.folder = folder; packs = Path.Combine(folder, "Packs"); work = Path.Combine(folder, "Downloads"); this.host = host;
+        FromDaFont = (tip, to) => { using var reply = Ask("https://dl.dafont.com/dl/?f=" + tip.Id, site: "dafont.com", name: "DaFont"); using var file = File.Create(to); ModFiles.Copy(reply.Content.ReadAsStream(), file, 20_000_000); };
         try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         if (Directory.Exists(packs)) foreach (var each in Directory.GetDirectories(packs))
             try { if (JsonSerializer.Deserialize<Pack>(File.ReadAllText(Path.Combine(each, "pack.json"))) is { Name: not null, Files.Count: > 0 } pack && pack.Id == Path.GetFileName(each) && Guid.TryParse(pack.Id, out _) && pack.Files.All(ModFiles.Allowed)) Packs.Add(pack); }
@@ -201,10 +208,17 @@ public sealed class Shop {
         return Offer([.. page.Files.Select(f => new Choice(f.Name, Size(f.Size), () => Get(page, f)))]);
     });
     public Task<Pack?> Get(FontTip tip) => Run(() => {
-        Choices = []; Message = $"Getting {tip.Name}…"; if (Directory.Exists(work)) Directory.Delete(work, true);
-        var file = Temporary(".zip"); using (var reply = Ask("https://dl.dafont.com/dl/?f=" + tip.Id, site: "dafont.com", name: "DaFont")) Save(reply.Content.ReadAsStream(), file, Math.Min(reply.Content.Headers.ContentLength ?? 19_000_000, 19_000_000));
-        Take(ModFiles.Unpack(file, Temporary(""))); Font = (tip.Name, Font!.Value.File); return null;
+        Choices = []; Message = $"Getting {tip.Name}…"; Fetch(tip); Font = (tip.Name, FontTip.Kept(folder, tip.Name)!); return null;
     });
+    /// Gets a font from DaFont and keeps it. It has a folder of its own, so a mod can download at the same time.
+    public void Fetch(FontTip tip) {
+        var fonts = Path.Combine(folder, "Fonts"); var place = Directory.CreateDirectory(Path.Combine(fonts, Guid.NewGuid().ToString())).FullName;
+        try {
+            var zip = Path.Combine(place, "font.zip"); FromDaFont(tip, zip);
+            var found = ModFiles.Font(ModFiles.Unpack(zip, Path.Combine(place, "in"))) ?? throw new NovaException("There is no font in this download.");
+            File.Move(found.File, Path.Combine(fonts, tip.Id), true);
+        } finally { Directory.Delete(place, true); }
+    }
     public Task<Pack?> Pick(int index) => Run(() => (Choices.ElementAtOrDefault(index) ?? throw new NovaException("Pick one of the choices.")).Take());
     public Task<Pack?> Open(string file) => Run(() => { Choices = []; if (new FileInfo(file).Length > 600_000_000) throw new NovaException("That file is too large."); return ModFiles.IsArchive(file) ? Unpack(file, ModFiles.Title(file), null) : Take([(file, file)]); });
     Pack? Take(List<(string, string)> files) { Font = ModFiles.Font(files) ?? throw new NovaException("Nova found no sky, cursor, texture, sound or font for Roblox in this file."); return null; }

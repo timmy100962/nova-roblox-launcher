@@ -110,10 +110,23 @@ final class ModDownloader: ObservableObject {
     }
     func get(_ tip: FontTip) {
         reset()
-        work("Getting \(tip.name)…") { [fontSite] in
+        work("Getting \(tip.name)…") {
             let file = try self.newFolder().appendingPathComponent("font.zip")
-            try await fontSite.file(URL(string: "https://dl.dafont.com/dl/?f=\(tip.id)")!, to: file) { _ in }
+            try await self.download(tip, to: file)
             try self.use(font: file)
+        }
+    }
+    private func download(_ tip: FontTip, to file: URL) async throws {
+        try await fontSite.file(URL(string: "https://dl.dafont.com/dl/?f=\(tip.id)")!, to: file) { _ in }
+    }
+    /// Gets the fonts from DaFont that aren't here yet, without touching your picks. What doesn't work is tried again the next time Nova opens.
+    func getFonts(from site: ((FontTip, URL) async throws -> Void)? = nil) async {
+        let place = FileManager.default.temporaryDirectory.appendingPathComponent("NovaFonts-\(UUID().uuidString)", isDirectory: true)
+        try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: place) }
+        for tip in FontTip.all where store?.state.importedFonts[tip.font] == nil {
+            let file = place.appendingPathComponent(tip.id + ".zip")
+            do { try await (site ?? download)(tip, file); _ = try store?.addFont(file) } catch { continue }
         }
     }
     private func use(font file: URL) throws {
@@ -205,7 +218,7 @@ final class ModDownloader: ObservableObject {
     }
 }
 
-/// Fonts that many players use, but that nobody may hand out inside an app. Nova gets one from DaFont, where its maker put it, when you press it.
+/// Fonts that many players use, but that nobody may hand out inside an app. Each copy of Nova gets them from DaFont, where their makers put them.
 struct FontTip: Identifiable {
     /// DaFont's own name for it, and the macOS name of the font.
     let id: String, font: String, name: String, author: String, detail: String
@@ -234,7 +247,7 @@ struct FontTips: View {
                 }
                 if asked, !downloader.message.isEmpty { Text(downloader.message).font(store.font(12, .medium)).foregroundStyle(downloader.failed ? Color(hex: "#FFB4A8") : store.accent) }
                 if asked, downloader.installed { HUDBuildCopy(done: "This font is in your copy.") }
-                Text("Free for personal use only, so they can't come with Nova. Press one, and Nova downloads it from DaFont to your fonts. If you make money with what you do, ask the maker first.")
+                Text("Nova gets these from DaFont by itself when it opens. If one is still here, press it to try again. They are free for personal use only, so if you make money with what you do, ask the maker first.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }

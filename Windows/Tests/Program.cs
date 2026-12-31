@@ -261,6 +261,20 @@ Check(new Launcher(data, host).State is { Games.Count: 0, Theme.Accent: "#9B7BFF
     for (var i = 0; i < 60; i++) again.Played(new((1000 + i).ToString(), first, new DateTime(2027, 1, 1).AddMinutes(i), false), new((1000 + i).ToString(), "x")); Check(again.State.Games.Count(g => g.Seen) == 40 && again.State.Games.Count(g => !g.Seen) == 3 && again.State.Games.Any(g => g.Place == "1059"), "the oldest games make room, yours stay");
     await watch.Tick(false); Check(own.Playing == null, "Roblox was closed");
 }
+{
+    // Every copy of Nova gets the fonts from DaFont by itself. No internet needed here: a pretend site hands out the zips.
+    var here = Path.Combine(folder, "tips"); var fresh = new Launcher(here, host); var got = new List<string>(); var told = 0; fresh.Changed += () => told++;
+    fresh.Shop.FromDaFont = (tip, to) => { got.Add(tip.Id); if (tip.Id == "sundori") throw new NovaException("DaFont can't find this file."); File.Copy(tip.Id == "advero" ? Path.Combine(folder, "bad.zip") : star, to); };
+    async Task<string> Pick(string action, string name) { try { await fresh.Handle(new() { ["action"] = action, ["font"] = name }); return ""; } catch (NovaException e) { return e.Message; } }
+    Check(await Pick("mods", "Starborn") != "" && await Pick("theme", "Starborn") != "", "a font that isn't here yet can't be picked");
+    await fresh.GetFonts();
+    Check(got.Count == 7 && fresh.Shop.Fonts.SequenceEqual(["Starborn", "Minecraftia", "BubbleGum", "Sundries Script", "Daydream"]) && told == 5, "all fonts are fetched, and one that fails doesn't stop the rest: " + string.Join(", ", fresh.Shop.Fonts));
+    Check(fresh.State is { OwnFont: "", Mods.Font: "Original", Theme.Font: "" } && !fresh.Shop.Busy && fresh.Shop.Message == "", "getting them changes nothing you picked");
+    Check(File.ReadAllBytes(FontTip.Kept(here, "Sundries Script")!).SequenceEqual(font) && FontTip.Kept(here, "Sundori") == null && FontTip.Kept(here, "../../star") == null && Directory.GetDirectories(Path.Combine(here, "Fonts")).Length == 0, "the font itself is kept, nothing else");
+    Check(await Pick("mods", "Starborn") == "" && await Pick("theme", "Daydream") == "" && fresh.Snapshot()["fonts"]!.AsArray().Count == 5, "they can be picked for Roblox and for Nova");
+    got.Clear(); fresh.Shop.FromDaFont = (tip, to) => { got.Add(tip.Id); File.Copy(star, to); }; var later = new Launcher(here, host); later.Shop.FromDaFont = fresh.Shop.FromDaFont; await later.GetFonts();
+    Check(got.SequenceEqual(["sundori", "advero"]) && later.Shop.Fonts.Length == 7 && later.State is { Mods.Font: "Starborn", Theme.Font: "Daydream" }, "the next time only the missing ones are fetched, and your picks stay: " + string.Join(", ", got));
+}
 Check(FontTip.All.Select(t => t.Id).Distinct().Count() == 7 && await Refused("fontGet", new { id = "../x" }) == "Unknown font.", "only the listed fonts can be asked for");
 Directory.Delete(folder, true); // Only this test's own temporary folder.
 Console.WriteLine($"Passed {count} Windows logic checks.");

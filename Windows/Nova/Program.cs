@@ -41,12 +41,12 @@ sealed class MainWindow : Form, IHost {
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.DarkTitle(Handle); }
     /// Pictures that you picked yourself.
     byte[]? Own(string name) {
-        var file = name switch { "home.jpg" => HomeArt.File(folder), "window.jpg" => HomeArt.File(folder, "window-picture"), "loading.jpg" => HomeArt.File(folder, "loading-picture"), "own/font.ttf" => mods.Own("font"), "own/sound.ogg" => mods.Own("sound"), _ => null };
+        var file = name switch { "home.jpg" => HomeArt.File(folder), "window.jpg" => HomeArt.File(folder, "window-picture"), "loading.jpg" => HomeArt.File(folder, "loading-picture"), "own/font.ttf" => mods.Own("font"), "own/sound.ogg" => mods.Own("sound"), _ => name.StartsWith("fonts/") ? FontTip.Kept(folder, Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(name))) : null };
         return name == "cursor.png" ? mods.Cursor(Nova.State.Mods) : file != null && File.Exists(file) ? File.ReadAllBytes(file) : null;
     }
     protected override async void OnLoad(EventArgs e) {
         base.OnLoad(e);
-        try { await View.Start(folder); timer.Start(); }
+        try { await View.Start(folder); timer.Start(); _ = Nova.GetFonts(); }
         catch (WebView2RuntimeNotFoundException) {
             if (MessageBox.Show(this, "Nova needs Microsoft Edge WebView2, a free part of Windows that this PC doesn't have.\n\nOpen Microsoft's page to get it?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes) Open("https://developer.microsoft.com/microsoft-edge/webview2/");
             Close();

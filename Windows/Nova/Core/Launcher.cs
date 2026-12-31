@@ -46,6 +46,7 @@ public sealed partial class Launcher(string folder, IHost host) {
         all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, setups = Mods.Setups, shapes = Crosshair.Shapes, regions = Region.All, fontTips = FontTip.All }, NovaState.Json);
         all["packs"] = JsonSerializer.SerializeToNode(Shop.Packs.Select(p => new { p.Id, p.Name, p.Kinds, p.Credit, page = GameBanana.PageId(p.Credit), on = State.Mods.Packs.Contains(p.Id) }), NovaState.Json);
         all["shop"] = JsonSerializer.SerializeToNode(new { Shop.Message, Shop.Busy, choices = Shop.Choices.Select(c => new { c.Name, c.Detail }) }, NovaState.Json);
+        all["fonts"] = JsonSerializer.SerializeToNode(Shop.Fonts);
         all["playing"] = Playing is { } now ? new JsonObject { ["name"] = now.Place.Name, ["place"] = now.Place.Root } : null;
         all["live"] = host.Status();
         return all;
@@ -66,8 +67,15 @@ public sealed partial class Launcher(string folder, IHost host) {
         var mods = State.Mods; mods.Packs.RemoveAll(id => id == pack.Id || pack.OnlySky && Shop.Packs.Any(p => p.Id == id && p.OnlySky)); mods.Packs.Add(pack.Id);
         if (pack.Has("/sky512_")) mods.Sky = Mods.Original; if (pack.Has("/ArrowCursor.png")) mods.Cursor = Mods.Original; if (pack.Has("/MouseLockedCursor.png")) mods.ShiftLock = null;
     }
-    /// Your own font can be picked once you have one.
-    string[] Mine(string kind) => kind == "font" && State.OwnFont != "" ? [Mods.Own] : [];
+    /// Your own font and the ones from DaFont can be picked once they are here.
+    string[] Mine(string kind) => kind != "font" ? [] : State.OwnFont != "" ? [Mods.Own, .. Shop.Fonts] : Shop.Fonts;
+    /// Gets the fonts from DaFont that aren't here yet, without touching your picks. What doesn't work is tried again the next time Nova opens.
+    public async Task GetFonts() {
+        foreach (var tip in FontTip.All.Where(t => FontTip.Kept(folder, t.Name) == null)) {
+            try { await Task.Run(() => Shop.Fetch(tip)); } catch (Exception e) when (e is NovaException or IOException or HttpRequestException or OperationCanceledException or InvalidDataException or UnauthorizedAccessException) { continue; }
+            Changed?.Invoke();
+        }
+    }
     public JsonNode Got(Pack? pack) { if (pack != null) Use(pack); if (Shop.Font is { } font) { host.KeepFont(font.File); State.OwnFont = ModFiles.Title(font.Name); State.Mods.Font = Mods.Own; } Save(); return pack != null; }
 
     /// The game you're in.
@@ -171,7 +179,7 @@ public sealed partial class Launcher(string folder, IHost host) {
                 break;
             }
             case "modFind": return Got(await Shop.Find(Text(m, "link")));
-            case "fontGet": return Got(await Shop.Get(FontTip.All.FirstOrDefault(t => t.Id == Text(m, "id")) ?? throw new NovaException("Unknown font.")));
+            case "fontGet": { var tip = FontTip.All.FirstOrDefault(t => t.Id == Text(m, "id")) ?? throw new NovaException("Unknown font."); await Shop.Get(tip); if (Shop.Font != null) State.Mods.Font = tip.Name; break; }
             case "modPick": return Got(await Shop.Pick((int)(Number(m, "index") ?? -1)));
             case "pack": {
                 var pack = Shop.Packs.FirstOrDefault(p => p.Id == Text(m, "id")) ?? throw new NovaException("That mod is no longer there.");

@@ -46,7 +46,7 @@ struct Sidebar: View {
                 }.foregroundStyle(.white.opacity(0.78))
                 Text("Preferences stay on this Mac.")
                     .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
-                Text("NOVA  /  3.9").font(.system(size: 9,weight: .medium,design: .monospaced))
+                Text("NOVA  /  3.9.1").font(.system(size: 9,weight: .medium,design: .monospaced))
                     .tracking(1).foregroundStyle(store.accent.opacity(0.75))
             }
             .padding(14).frame(maxWidth: .infinity,alignment: .leading)
@@ -432,7 +432,7 @@ struct PreferencesView: View {
                 Panel {
                     VStack(alignment: .leading,spacing: 12) {
                         Label("About Nova",systemImage: "info.circle").font(store.font(17,.bold))
-                        Text("Nova Launcher 3.9 · Independent macOS launcher")
+                        Text("Nova Launcher 3.9.1 · Independent macOS launcher")
                             .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                         Text("Nova opens games using Roblox links and the official Roblox client. Your library and themes are stored locally.")
                             .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
