@@ -233,6 +233,8 @@ struct SkyMatch {
     var gain = SIMD4<Float>(repeating: 1), bias = SIMD4<Float>()
     /// How far off a color may be, which is learned from the game, and how well everything fits together.
     var fair: Float = 20, score: Float = 0
+    /// Which part of the picture it was found in.
+    var part: Int?
 }
 
 /// Lines up a known sky with what a game shows.
@@ -249,15 +251,19 @@ final class SkyMatcher: @unchecked Sendable {
         return ((2 * Float(x) + 1 - Float(s.wide)) / height, (1 + s.top - (2 * Float(y) + 1) / Float(s.high)) / (1 - s.top))
     }
     @inline(__always) private static func rgb(_ m: SIMD4<Int16>) -> SIMD4<Float> { SIMD4(Float(m.z), Float(m.y), Float(m.x), 0) }
-    private func gather(_ s: Squares) {
+    /// The top of the picture in four parts that overlap. Over the whole picture, a little sky between walls gets lost.
+    private static let parts = 4
+    private func gather(_ s: Squares, part: Int? = nil) {
         samples.removeAll(keepingCapacity: true); few.removeAll(keepingCapacity: true)
-        let from = Int((s.top * Float(s.high)).rounded(.up))
-        for y in stride(from: from + 1, to: s.high, by: 3) { for x in stride(from: 1, to: s.wide, by: 3) where s.range[y * s.wide + x] < 90 {
+        let from = Int((s.top * Float(s.high)).rounded(.up)), step = part == nil ? 3 : 2
+        let left = part.map { s.wide * $0 / 5 } ?? 0, right = part.map { s.wide * ($0 + 2) / 5 } ?? s.wide, end = part == nil ? s.high : s.high * 37 / 100
+        for y in stride(from: from + 1, to: end, by: step) { for x in stride(from: left + 1, to: right, by: step) where s.range[y * s.wide + x] < 90 {
             let (px, py) = Self.place(x, y, s); samples.append(Sample(x: px, y: py, color: Self.rgb(s.mean[y * s.wide + x])))
         } }
-        for y in stride(from: from + 2, to: s.high - 2, by: 5) { for x in stride(from: 2, to: s.wide - 2, by: 5) {
-            var sum = SIMD4<Float>(); for j in -2...2 { for i in -2...2 { sum += Self.rgb(s.mean[(y + j) * s.wide + x + i]) } }
-            let (px, py) = Self.place(x, y, s); few.append(Sample(x: px, y: py, color: sum / 25))
+        guard part != nil else { return }
+        for y in stride(from: from + 2, to: end - 1, by: 4) { for x in stride(from: left + 1, to: right - 1, by: 4) {
+            var sum = SIMD4<Float>(); for j in -1...1 { for i in -1...1 { sum += Self.rgb(s.mean[(y + j) * s.wide + x + i]) } }
+            let (px, py) = Self.place(x, y, s); few.append(Sample(x: px, y: py, color: sum / 9))
         } }
     }
     /// Moves the camera until the sky lies on what is in the picture. What isn't sky counts less and less.
@@ -296,37 +302,34 @@ final class SkyMatcher: @unchecked Sendable {
         m.camera = SkyCamera(yaw: Double(yaw), pitch: Double(pitch)); m.slope = Double(slope); return m
     }
     /// The most likely places for the camera when nothing is known yet.
-    private func guesses(_ sky: GameSky, _ slopes: [Double], gain: SIMD4<Float>, bias: SIMD4<Float>) -> [SkyMatch] {
+    private func guesses(_ sky: GameSky, _ slope: Double, gain: SIMD4<Float>, bias: SIMD4<Float>) -> [SkyMatch] {
         let turns = GameSky.turns, rises = GameSky.rises, pitches = 26, ways = turns / 2, count = few.count
-        let scores = Grid(slopes.count * pitches * ways, Float(0)), one = Grid(count * pitches * ways, Float(0)), shown = Grid(sky.map.count, SIMD4<Float>()), map = shown.at
-        for (k, slope) in slopes.enumerated() {
-            let slope = Float(slope), total = Float(pitches * ways)
-            // The map as this game shows it.
-            for i in 0..<shown.count { shown.at[i] = GameSky.tint(sky.map.at[i] * gain + bias) }
-            few.withUnsafeBufferPointer { few in
-                for i in 0..<count {
-                    let s = few[i], color = GameSky.tint(s.color), x = s.x * slope, y = s.y * slope, long = 1 / (x * x + y * y + 1).squareRoot(), row = one.at + i * pitches * ways; var sum: Float = 0
-                    for p in 0..<pitches {
-                        let pitch = Float(p) * 0.105 - 1.2, sp = sin(pitch), cp = cos(pitch), around = atan2(x, cp - y * sp), up = asin(max(-1, min(1, (y * cp + sp) * long)))
-                        let line = map + min(rises - 1, max(0, Int((up / .pi + 0.5) * Float(rises)))) * turns, first = Int((around / (2 * .pi) * Float(turns)).rounded(.down)) + turns
-                        for w in 0..<ways {
-                            let r = line[(first + w * 2) & (turns - 1)] - color, near = 1 / (1 + dot(r, r) / 500)
-                            row[p * ways + w] = near * near; sum += near * near
-                        }
+        let scores = Grid(pitches * ways, Float(0)), one = Grid(count * pitches * ways, Float(0)), shown = Grid(sky.map.count, SIMD4<Float>()), map = shown.at, wide = Float(slope), total = Float(pitches * ways)
+        // The map as this game shows it.
+        for i in 0..<shown.count { shown.at[i] = GameSky.tint(sky.map.at[i] * gain + bias) }
+        few.withUnsafeBufferPointer { few in
+            for i in 0..<count {
+                let s = few[i], color = GameSky.tint(s.color), x = s.x * wide, y = s.y * wide, long = 1 / (x * x + y * y + 1).squareRoot(), row = one.at + i * pitches * ways; var sum: Float = 0
+                for p in 0..<pitches {
+                    let pitch = Float(p) * 0.105 - 1.2, sp = sin(pitch), cp = cos(pitch), around = atan2(x, cp - y * sp), up = asin(max(-1, min(1, (y * cp + sp) * long)))
+                    let line = map + min(rises - 1, max(0, Int((up / .pi + 0.5) * Float(rises)))) * turns, first = Int((around / (2 * .pi) * Float(turns)).rounded(.down)) + turns
+                    for w in 0..<ways {
+                        let r = line[(first + w * 2) & (turns - 1)] - color, near = 1 / (1 + dot(r, r) / 500)
+                        row[p * ways + w] = near * near; sum += near * near
                     }
-                    // A gray floor looks a bit like clouds wherever the camera points, so what always fits says little.
-                    let share = 1 / (0.04 + sum / total), out = scores.at + k * pitches * ways
-                    for j in 0..<pitches * ways { out[j] += row[j] * share }
                 }
+                // A gray floor looks a bit like clouds wherever the camera points, so what always fits says little.
+                let share = 1 / (0.04 + sum / total)
+                for j in 0..<pitches * ways { scores.at[j] += row[j] * share }
             }
         }
-        var list: [SkyMatch] = [], taken: [(Int, Int, Int)] = []
+        var list: [SkyMatch] = [], taken: [(Int, Int)] = []
         for i in (0..<scores.count).sorted(by: { scores.at[$0] > scores.at[$1] }).prefix(600) {
-            let k = i / (pitches * ways), p = i / ways % pitches, w = i % ways
-            if taken.contains(where: { $0.0 == k && abs($0.1 - p) < 2 && min(abs($0.2 - w), ways - abs($0.2 - w)) < 2 }) { continue }
-            taken.append((k, p, w))
-            list.append(SkyMatch(sky: sky, camera: SkyCamera(yaw: (Double(w) * 2 + 0.5) / Double(turns) * 2 * .pi, pitch: Double(p) * 0.105 - 1.2), slope: slopes[k], gain: gain, bias: bias))
-            if list.count == 48 { break }
+            let p = i / ways, w = i % ways
+            if taken.contains(where: { abs($0.0 - p) < 2 && min(abs($0.1 - w), ways - abs($0.1 - w)) < 2 }) { continue }
+            taken.append((p, w))
+            list.append(SkyMatch(sky: sky, camera: SkyCamera(yaw: (Double(w) * 2 + 0.5) / Double(turns) * 2 * .pi, pitch: Double(p) * 0.105 - 1.2), slope: slope, gain: gain, bias: bias))
+            if list.count == 24 { break }
         }
         return list
     }
@@ -367,8 +370,8 @@ final class SkyMatcher: @unchecked Sendable {
             let a = around(x, y, 6), n = a[0], pp = a[3] / n - a[1] * a[1] / n / n, qq = a[4] / n - a[2] * a[2] / n / n, pq = a[5] / n - a[1] * a[2] / n / n
             // A plain wall can have a cloud's color, but not its shape.
             if pp > 30, pq < 0.55 * (pp * max(qq, 1)).squareRoot() || qq < pp * 0.2 { continue }
-            let c = wanted[y * w + x]
-            marks[y * w + x] = pp <= 30 && c.z < c.x + 10 && qq < 1.5 && a[0] < a[6] * 0.9 ? 3 : 1 // Flat and gray counts only as a part of more sky.
+            let c = wanted[y * w + x]; if pp > 30 { hits[y * w + x] = 2 }
+            marks[y * w + x] = pp <= 30 && c.z < c.x + 10 ? 3 : 1 // Flat and gray counts only as a part of more sky.
         } }
         // The real sky ends where something stands in front of it, so the color jumps there. A patch of gray floor that only looks like a cloud fades into more floor.
         let stack = stack.at
@@ -377,12 +380,13 @@ final class SkyMatcher: @unchecked Sendable {
             stack[0] = Int32(start); marks[start] = 255
             while next < count {
                 let i = Int(stack[next]), x = i % w, c = Self.rgb(s.mean[i]); next += 1
-                @inline(__always) func reach(_ n: Int) {
-                    let other = Self.rgb(s.mean[n]), jump = other - c
-                    if marks[n] != 0, marks[n] != 2, abs(jump - (wanted[n] - wanted[i])).max() < 14 { if marks[n] == 1 || marks[n] == 3 { if marks[n] == 3 { plain += 1 }; marks[n] = 255; stack[count] = Int32(n); count += 1 } }
+                // A square on an edge has half of each side's color, so the jump shows in full only one further.
+                @inline(__always) func reach(_ n: Int, _ step: Int, _ inside: Bool) {
+                    let jump = Self.rgb(s.mean[n]) - c, on = n + step
+                    if marks[n] != 0, marks[n] != 2, abs(jump - (wanted[n] - wanted[i])).max() < 14, !inside || marks[on] == 0 || marks[on] == 2 || abs(Self.rgb(s.mean[on]) - c - (wanted[on] - wanted[i])).max() < 14 { if marks[n] == 1 || marks[n] == 3 { if marks[n] == 3 { plain += 1 }; marks[n] = 255; stack[count] = Int32(n); count += 1 } }
                     else { edge += 1; if abs(jump).max() < 8 { faint += 1 } }
                 }
-                if x > 0 { reach(i - 1) }; if x < w - 1 { reach(i + 1) }; if i >= (from + 1) * w { reach(i - w) }; if i < w * (h - 1) { reach(i + w) }
+                if x > 0 { reach(i - 1, -1, x > 1) }; if x < w - 1 { reach(i + 1, 1, x < w - 2) }; if i >= (from + 1) * w { reach(i - w, -w, i >= (from + 2) * w) }; if i < w * (h - 1) { reach(i + w, w, i < w * (h - 2)) }
             }
             if count < 12 || faint * 2 > edge || plain * 2 > count { for n in 0..<count { marks[Int(stack[n])] = 2 } }
         }
@@ -402,10 +406,12 @@ final class SkyMatcher: @unchecked Sendable {
         for y in from..<h { for x in 0..<w {
             guard marks[y * w + x] == 255 else { marks[y * w + x] = 0; continue }
             let c = wanted[y * w + x], p = c.x * 0.3 + c.y * 0.59 + c.z * 0.11 - 128, m2 = s.mean[y * w + x], q = Float(m2.z) * 0.3 + Float(m2.y) * 0.59 + Float(m2.x) * 0.11 - 128
-            all += SIMD8(1, p, q, p * p, q * q, p * q, (p - q) * (p - q), 0); far += abs(c - Self.rgb(m2)).max()
+            // How far off the colors are is learned where clouds have a shape. A wall that got in would allow for more wall.
+            let shaped: Float = hits[y * w + x] == 2 ? 1 : 0.02
+            all += SIMD8(1, p, q, p * p, q * q, p * q, (p - q) * (p - q), shaped); far += abs(c - Self.rgb(m2)).max() * shaped
         } }
         let n = max(1, all[0]), qq = all[4] / n - all[2] * all[2] / n / n
-        return (Double(all[0]) / Double(w * (h - from)), (qq + 4) / (all[6] / n + 4), far / n)
+        return (Double(all[0]) / Double(w * (h - from)), (qq + 4) / (all[6] / n + 4), far / max(0.02, all[7]))
     }
     /// Follows the sky from the last picture. Fills `marks` and returns nil when it isn't there.
     func follow(_ s: Squares, _ last: SkyMatch, marks: UnsafeMutablePointer<UInt8>) -> SkyMatch? {
@@ -418,45 +424,52 @@ final class SkyMatcher: @unchecked Sendable {
     }
     /// Takes over a spot that was found in a picture from a moment ago.
     func take(_ s: Squares, _ found: SkyMatch, marks: UnsafeMutablePointer<UInt8>) -> SkyMatch? {
-        gather(s)
+        gather(s, part: found.part)
         var m = fit(fit(found, rounds: 6, soft: 4, loose: true), rounds: 16, soft: 0, loose: false)
-        guard m.score > Self.least else { return nil }
+        return clear(&m, s, marks) ? m : nil
+    }
+    /// Whether a spot is surely the sky. In 206 real pictures and 168 made-up ones of a game like RIVALS, wrong spots that explained enough of the picture scored up to 1.73,
+    /// and up to 1.93 with a made-up sky that has large plain clouds. Right ones that could be told apart scored over 2.2 and explained 30 or more.
+    private func clear(_ m: inout SkyMatch, _ s: Squares, _ marks: UnsafeMutablePointer<UInt8>) -> Bool {
+        guard m.score > 2.2 else { return false }
         m.fair = 20; m.fair = min(20, max(9, mark(m, s, into: marks).off * 2.5 + 5))
         let now = mark(m, s, into: marks)
-        return now.share > 0.03 && now.fit > 4 ? m : nil
+        return now.share > 0.02 && now.fit > 12
     }
-    /// Measured with a real game's sky over gray buildings: the right spot scores 0.7 to 3.9, and a wrong one far away up to 0.87, but rarely more than 0.6.
-    /// Where trees and buildings hide most of the sky, the right one scores 0.38. It still beats every other spot by far, and wrong ones don't.
-    /// Those are for a sky that belongs to the game. Among the skies of other games, the best wrong one scored 0.94 and the right one 1.08 or more, so the first time it has to be clear.
-    private static let enough: Float = 0.75, least: Float = 0.3, clear: Float = 1
     private static let log = Logger(subsystem: "NovaLauncher", category: "sky")
-    /// Looks in every direction. That takes a few pictures long, so it runs next to the game, and `result` has the answer.
-    /// `sure` says whether a sky belongs to the game. `last` is how the sky showed before it was lost. Without it, `turn` says which sky, which colors and which width of view to try now.
-    func search(_ s: Squares, last: SkyMatch?, known: [GameSky], sure: @escaping (GameSky) -> Bool, turn: Int, wait: Bool) {
-        guard free, last != nil || !known.isEmpty else { return }
-        gather(s)
+    /// Looks in every direction for one sky, a different one each `turn`. That takes a few pictures long, so it runs next to the game, and `result` has the answer.
+    /// `last` is how the sky showed before it was lost.
+    func search(_ s: Squares, last: SkyMatch?, known: [GameSky], turn: Int, wait: Bool) {
+        guard free, let sky = last?.sky ?? (known.isEmpty ? nil : known[turn % known.count]) else { return }
+        // The next picture of the game goes in the same place, so this works on a copy.
+        let count = s.wide * s.high, mean = Grid(count, SIMD4<Int16>()), range = Grid(count, UInt8(0))
+        mean.at.update(from: s.mean, count: count); range.at.update(from: s.range, count: count)
+        let copy = Squares(mean: mean.at, range: range.at, wide: s.wide, high: s.high, top: s.top)
         lock.withLock { busy = true; answer = nil }
-        // Three at once, so all the skies had a turn within about a second.
-        let ways = last == nil ? 3 : 1
         let work = { [self] in
             let results = NSLock(); var top: SkyMatch?
-            DispatchQueue.concurrentPerform(iterations: ways) { way in
-                let n = turn * ways + way, sky = last?.sky ?? known[n / 2 % known.count]
-                // Most games see 70 degrees up and down. Some let players change it.
-                let slope = last?.slope ?? tan([70.0, 85, 60, 100][n / 2 / known.count % 4] * .pi / 360), faded = n % 2 == 1 // Many games make their sky paler than its pictures.
-                let gain = last?.gain ?? (faded ? SIMD4(0.55, 0.55, 0.55, 1) : .one), bias = last?.bias ?? (faded ? SIMD4(83, 83, 83, 0) : .zero)
-                let starts = guesses(sky, [slope], gain: gain, bias: bias).prefix(last == nil ? 48 : 20).map { fit($0, rounds: 7, soft: 7, loose: true, quick: true) }
-                let spots = starts.sorted { $0.score > $1.score }.prefix(6).map { fit($0, rounds: 12, soft: 0, loose: false) }.sorted { $0.score > $1.score }, best = spots[0]
-                let other = spots.first { abs(remainder($0.camera.yaw - best.camera.yaw, 2 * .pi)) > 0.2 || abs($0.camera.pitch - best.camera.pitch) > 0.2 }?.score ?? 0
-                let good = sure(sky) ? best.score > Self.enough || best.score > max(Self.least, other * 1.8) : best.score > Self.clear
-                if good || turn % 40 == 0 { Self.log.notice("\(good ? "Found" : "No", privacy: .public) sky \(sky.names[0].prefix(4), privacy: .public), score \(best.score), next \(other), view \(atan(slope) * 360 / .pi)") }
-                if good { results.withLock { if best.score > top?.score ?? 0 { top = best } } }
+            DispatchQueue.concurrentPerform(iterations: Self.parts) { part in
+                let m = helpers[part], marks = Grid(count, UInt8(0)); var starts: [SkyMatch] = []
+                m.gather(copy, part: part)
+                // Most games see 70 degrees up and down, and RIVALS about 116. Many games make their sky paler than its pictures.
+                for slope in last.map({ [$0.slope] }) ?? [70.0, 95, 116].map({ tan($0 * .pi / 360) }) {
+                    for (gain, bias) in last.map({ [($0.gain, $0.bias)] }) ?? [(.one, .zero), (SIMD4(0.55, 0.55, 0.55, 1), SIMD4(83, 83, 83, 0))] {
+                        starts += m.guesses(sky, slope, gain: gain, bias: bias).map { m.fit($0, rounds: 7, soft: 7, loose: true, quick: true) }.sorted { $0.score > $1.score }.prefix(4)
+                    }
+                }
+                for var spot in starts.sorted(by: { $0.score > $1.score }).prefix(8).map({ m.fit($0, rounds: 12, soft: 0, loose: false) }).sorted(by: { $0.score > $1.score }).prefix(3) where m.clear(&spot, copy, marks.at) {
+                    spot.part = part; results.withLock { if spot.score > top?.score ?? 0 { top = spot } }
+                }
             }
+            withExtendedLifetime((mean, range)) {}
+            if let top { Self.log.notice("Found sky \(sky.names[0].prefix(4), privacy: .public), score \(top.score), view \(atan(top.slope) * 360 / .pi)") }
+            else if turn % 40 == 0 { Self.log.notice("No sky, \(known.count) known") }
             if top?.sky.faces == nil { top = nil }
             lock.withLock { busy = false; answer = top }
         }
         if wait { work() } else { Self.queue.async(execute: work) }
     }
+    private lazy var helpers = (0..<Self.parts).map { _ in SkyMatcher() }
     private static let queue = DispatchQueue(label: "nova.sky-search", qos: .userInitiated)
     private let lock = NSLock()
     private var busy = false, answer: SkyMatch?

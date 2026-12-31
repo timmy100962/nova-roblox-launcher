@@ -9,16 +9,20 @@ extension LauncherStore {
         modBuildMessage = p.hasEnabledMods ? "\(text) \(next)" : text; modBuildFailed = false
         gameShaders.refresh(askForPermission: liveSky && LiveSky(p, directory: directory) != nil) // It draws the sky.
     }
-    func setSky(_ sky: RobloxSky?) { choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.") { $0.sky = sky?.rawValue } }
+    func setSky(_ sky: RobloxSky?) {
+        if sky != nil { state.liveSky = true } // Whoever picks a sky wants to see it, also when painting was switched off before.
+        choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.") { $0.sky = sky?.rawValue }
+    }
     /// Whether the picked sky is also painted over games that bring their own. The copy replaces only Roblox's built-in one.
-    var liveSky: Bool { state.liveSky ?? true }
+    /// Until the player decides, it's on, except in FPS mode.
+    var liveSky: Bool { state.liveSky ?? (mods.fpsMode != true) }
     /// Whether a downloaded mod brings the sky.
     var packSky: Bool { mods.sky == nil && RobloxPacks.list(directory).contains { mods.packIDs.contains($0.id) && $0.files.contains { $0.contains("/sky512_") } } }
     func setLiveSky(_ on: Bool) { state.liveSky = on; gameShaders.refresh(askForPermission: on) }
     func setFPSMode(_ on: Bool) {
         // Shaders cost frames, and so does drawing the sky.
         if on, gameShader.shader != .off { setGameShader { $0.shader = .off } }
-        if on, liveSky { setLiveSky(false) }
+        if on, liveSky { state.liveSky = nil } // So it comes back when FPS mode is turned off.
         choose(on ? "FPS mode selected." : "FPS mode turned off.") { $0.fpsMode = on ? true : nil }
     }
     func setShiftLock(_ look: Crosshair?) { choose(look == nil ? "Roblox's own Shift Lock crosshair selected." : "Shift Lock crosshair selected.") { $0.shiftLock = look } }

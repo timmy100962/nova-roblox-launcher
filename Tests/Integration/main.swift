@@ -543,6 +543,25 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
     let shading = SkyPainter(faces: red); shading.finder.known = skies.all; shading.finder.waits = true
     let shaded = color(gpu.image(scene, look: .init(shader: .shadows), sky: shading), 300, 60)
     require(shaded[0] > 120 && shaded[2] < 40, "A shader goes over the new sky: \(shaded)")
+    // RIVALS sees very far around and shows only a little sky between gray walls. That little has to be enough, and with another game's sky nothing may change.
+    let room = SkyCamera(yaw: 0.5, pitch: 0.3), roomWide = 1440, roomHigh = 780, roomSlope = tan(58 * Double.pi / 180); var skyShown = Set<Int>()
+    let range = picture(roomWide, roomHigh) { x, y in
+        let px = (Double(x) + 0.5 - Double(roomWide) / 2) / Double(roomHigh / 2) * roomSlope, py = (1 - (Double(y) + 0.5) / Double(roomHigh / 2)) * roomSlope, ahead = cos(room.pitch) - py * sin(room.pitch), up = py * cos(room.pitch) + sin(room.pitch)
+        // A long room without a roof: 44 wide, 40 high, and 160 to the end.
+        let side = 22 / max(1e-6, abs(px)), end = 160 / max(1e-6, ahead), ground = up < 0 ? -5 / up : .infinity, t = min(side, end, ground), at = SIMD3(px, up, ahead) * t
+        if t == ground { return Int(at.z / 25) % 2 == 0 ? SIMD3(0.9, 0.55, 0.3) : SIMD3(0.35, 0.6, 0.85) }
+        if at.y < 35 { return SIMD3(0.6, 0.6, 0.66) * (t == side ? (px > 0 ? 1.05 : 0.93) : 1) * (Int(at.y + 100) % 8 == 0 ? 0.9 : 1) }
+        skyShown.insert(y * roomWide + x)
+        return cloudy(SIMD3(px * cos(room.yaw) + ahead * sin(room.yaw), up, px * sin(room.yaw) - ahead * cos(room.yaw))) * 0.78 + 0.13
+    }
+    let little = SkyPainter(faces: red); little.finder.known = skies.all; little.finder.waits = true
+    let ranged = gpu.image(range, look: .init(), sky: little); var over = 0, off = 0, shows = 0
+    for y in stride(from: 5, to: roomHigh, by: 26) { for x in stride(from: 5, to: roomWide, by: 30) {
+        let c = color(ranged, x, y), changed = c[0] > 230 && c[1] < 30 && c[2] < 30
+        if skyShown.contains(y * roomWide + x) { shows += 1; if changed { over += 1 } } else if changed { off += 1 }
+    } }
+    require(little.finder.match != nil && abs(remainder(little.finder.camera.yaw - 0.5, 2 * .pi)) < 0.03, "A little sky is enough (\(skyShown.count * 100 / roomWide / roomHigh) % of the picture): \(little.finder.camera)")
+    require(over * 100 > shows * 85 && off * 200 < shows, "Only the little sky is swapped: \(over) of \(shows), and \(off) spots of the walls")
 }
 print("Passed live sky checks.")
 

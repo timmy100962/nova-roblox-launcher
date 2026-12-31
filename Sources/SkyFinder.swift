@@ -38,7 +38,7 @@ final class SkyFinder {
     private let matcher = SkyMatcher(), seeker = SkyMatcher()
     /// For tests: waits for a search instead of going on with the next picture.
     var waits = false
-    private var searched = 0, tries = 0, lost: SkyMatch?, asked = SkyCamera(), joined = Date()
+    private var searched = 0, tries = 0, lost: SkyMatch?, asked = SkyCamera()
     /// Whether a known sky was in the picture since the game was joined.
     private(set) var matched = false
     private var followed = false, turn = (yaw: 0.0, pitch: 0.0)
@@ -48,7 +48,7 @@ final class SkyFinder {
     var inside: UnsafePointer<UInt8> { UnsafePointer(marks.at) }
     var near: UnsafePointer<SIMD4<UInt16>> { UnsafePointer(around.at) }
 
-    func forget() { followed = false; match = nil; lost = nil; matched = false; searched = 0; tries = 0; joined = Date() }
+    func forget() { followed = false; match = nil; lost = nil; matched = false; searched = 0; tries = 0 }
 
     /// True when there is sky to draw on. The bytes are BGRA. `top` is how much of the picture the window's title takes.
     func look(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int, row: Int, scale: Int, top: Double = 0) -> Bool {
@@ -65,8 +65,8 @@ final class SkyFinder {
                 if searched < 6 || searched % (searched < 200 ? 4 : searched < 3600 ? 10 : 30) == 0, seeker.free {
                     asked = camera
                     // A game can have more than one sky, like for day and night, so the others get a turn too.
-                    let mine = lost?.sky, only = tries % 4 == 1 ? mine : nil, joined = joined
-                    seeker.search(squares, last: tries % 2 == 0 || searched < 6 ? lost : nil, known: only.map { [$0] } ?? known, sure: { $0 === mine || $0.saved > joined }, turn: tries / (lost == nil ? 1 : 4), wait: waits); tries += 1
+                    let only = tries % 4 == 1 ? lost?.sky : nil
+                    seeker.search(squares, last: tries % 2 == 0 || searched < 6 ? lost : nil, known: only.map { [$0] } ?? known, turn: tries / (lost == nil ? 1 : 4), wait: waits); tries += 1
                 }
                 searched += 1
                 if var found = seeker.result {
