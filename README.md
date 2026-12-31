@@ -158,7 +158,7 @@ or control Roblox. The built-in games check secret answers locally.
 
 These are in Roblox Mods.
 
-- **Sky changer** has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. Pick one and press **Build and open Roblox**. Your sky replaces the files of Roblox's built-in sky inside a modded copy. Many games download a sky of their own, and a copy can't change those. For them, Nova reads the game's six sky pictures from Roblox's downloads, works out where the camera points, and paints your sky exactly where the old one shows, clouds included. It only reads those pictures and never changes them. This starts when Nova has seen enough of the old sky, so look up at it for a moment after you join. It needs Screen Recording permission, and can show the old sky for a moment when you turn very quickly. In games whose sky it can't recognize, or while only a little of it is in view, the game's own sky stays. You can turn it off with **Also cover the sky in games that bring their own**.
+- **Sky changer** (under works) has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. Pick one and press **Build and open Roblox**. Your sky replaces the files of Roblox's built-in sky inside a modded copy. Many games download a sky of their own, and a copy can't change those. For them, Nova reads the game's six sky pictures from Roblox's downloads, works out where the camera points, and paints your sky exactly where the old one shows, clouds included. It only reads those pictures and never changes them. This starts when Nova has seen enough of the old sky, so look up at it for a moment after you join. It needs Screen Recording permission. This part isn't finished: the old sky can flash while you move, and in some games yours doesn't show at all. In games whose sky it can't recognize, or while only a little of it is in view, the game's own sky stays. You can turn it off with **Also cover the sky in games that bring their own**.
 - **FPS mode** makes plastic, studs and water flat, and asks Roblox for the lowest texture quality and graphics level, no grass and less detail far away. It only uses settings on Roblox's public list, and only in the copy. Roblox decides which ones it follows.
 - **Crosshair** draws one of 16 shapes on the middle of the game, in a window that clicks go through. It doesn't aim, click or read the game. Use as cursor too turns it into Roblox's cursor.
 - **Roblox cursor** has 20 cursors, a colored arrow and your own PNG. The red dot in the preview shows the spot that clicks. Arrows click with their tip, also those from downloaded mods, and you can switch that. Cursors need a built copy.
@@ -186,7 +186,7 @@ Because these work on the finished picture, they can't add real light, real
 shadows or real reflections. They stay off on the Roblox home page. In a game,
 Nova finds menus and text by watching what stays still while the game moves, and
 leaves those parts alone, so a look starts once you move or look around. It can
-miss some, mostly big menus that open over the whole game. They use more battery, add a small delay and run at up to 60 frames a second.
+miss some, mostly big menus that open over the whole game. They use more battery, add a small delay and run at up to the display's refresh rate, capped at 120 frames a second.
 
 Roblox Mods > Roblox background changes the flat color behind the games and
 friends in the Roblox app to a color, a gradient or your own picture. It is drawn

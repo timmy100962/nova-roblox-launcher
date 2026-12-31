@@ -312,10 +312,11 @@ final class GameShaderController: ObservableObject {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             guard run == self.run else { return }
             guard let source = content.windows.first(where: { $0.windowID == window.id }) else { throw CocoaError(.fileNoSuchFile) }
-            let scale = (NSScreen.screens.first { $0.frame.intersects(window.bounds) } ?? NSScreen.main)?.backingScaleFactor ?? 2
+            let screen = NSScreen.screens.first { $0.frame.intersects(window.bounds) } ?? NSScreen.main
+            let scale = screen?.backingScaleFactor ?? 2
             let config = SCStreamConfiguration()
             config.width = Int(window.bounds.width * scale); config.height = Int(window.bounds.height * scale)
-            config.minimumFrameInterval = CMTime(value: 1, timescale: 60) // shortcut: 60 FPS at most, raise it if players on 120 Hz screens ask.
+            config.minimumFrameInterval = CMTime(value: 1, timescale: Int32(min(120, max(60, screen?.maximumFramesPerSecond ?? 60))))
             config.pixelFormat = kCVPixelFormatType_32BGRA // No color space: on a display that isn't sRGB, macOS would change the colors, and then the game's sky no longer looks like its pictures.
             config.showsCursor = false; config.ignoreShadowsSingleWindow = true; config.queueDepth = 3
             let output = GameShaderStream(gpu: gpu, look: look, art: inGame ? nil : art, sky: faces, scale: scale, bar: RobloxWindow.bar(window.bounds, screens: NSScreen.screens.map(\.frame))) { [weak self] error in
@@ -540,7 +541,7 @@ struct HUDSkies: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Skies", systemImage: "moon.stars").font(store.font(18,.bold))
+                HStack(spacing: 8) { Label("Skies", systemImage: "moon.stars").font(store.font(18,.bold)); UnderWorks() }
                 SkyChoices(small: true)
                 if store.liveSky, store.mods.sky != nil, !controller.message.isEmpty { Text(controller.message).font(store.font(12,.semibold)).foregroundStyle(Color(hex: store.hud.accent)) }
                 HUDBuildCopy(done: "This sky is in your copy.")

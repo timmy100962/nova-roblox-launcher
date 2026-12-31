@@ -266,15 +266,24 @@ struct SkyPanel: View {
     var body: some View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
-                Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold))
+                HStack(spacing: 10) { Label("Sky changer", systemImage: "moon.stars").font(store.font(20, .bold)); UnderWorks() }
                 Text("Pick a sky, then press Build and open Roblox at the top.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 SkyChoices()
                 Toggle("Also cover the sky in games that bring their own", isOn: Binding(get: { store.liveSky }, set: { store.setLiveSky($0) })).tint(store.accent).font(store.font(13))
                 if store.liveSky, store.mods.sky != nil || store.packSky, !controller.message.isEmpty { Text(controller.message).font(store.font(12, .semibold)).foregroundStyle(store.accent) }
-                Text("Games with Roblox's built-in sky get yours from the copy, so build again after you change it. Many games, like RIVALS, download a sky of their own, and only the game can really replace that. For those, Nova finds the game's sky pictures on your Mac and paints yours exactly where they show, clouds included. That starts a little after you join, and very quick turns can show the old sky for a moment. It needs Screen Recording permission.")
+                Text("Games with Roblox's built-in sky get yours from the copy, so build again after you change it. Many games, like RIVALS, download a sky of their own, and only the game can really replace that. For those, Nova finds the game's sky pictures on your Mac and paints yours exactly where they show, clouds included. This part isn't finished: the old sky can flash while you move, and in some games yours doesn't show at all. It needs Screen Recording permission.")
                     .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
+    }
+}
+
+/// Marks a part of Nova that isn't finished.
+struct UnderWorks: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View {
+        Label("Under works", systemImage: "hammer.fill").font(store.font(11, .bold)).foregroundStyle(.black).lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 4).background(.yellow, in: Capsule())
     }
 }
 

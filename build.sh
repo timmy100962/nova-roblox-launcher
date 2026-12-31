@@ -7,6 +7,8 @@ APP="$ROOT/Nova Launcher.app"
 mkdir -p "$BUILD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
 echo "Building Nova Launcher for $(uname -m)…"
 swiftc -swift-version 5 -O -target "$(uname -m)-apple-macosx14.0" \
+  -module-cache-path "$BUILD/ModuleCache" \
+  -Xcc -fmodules-cache-path="$BUILD/ClangModuleCache" \
   -framework SwiftUI -framework AppKit -framework CoreText -framework UniformTypeIdentifiers -framework MetalKit -framework WebKit -Xlinker -weak_framework -Xlinker FoundationModels \
   Sources/*.swift -o "$APP/Contents/MacOS/NovaLauncher"
 cp Info.plist "$APP/Contents/Info.plist"
