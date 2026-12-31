@@ -321,7 +321,8 @@ function go(name){
   for(const b of document.querySelectorAll('#nav [data-page]'))if(b.dataset.page===name){b.setAttribute('aria-current','page');b.scrollIntoView({block:'nearest',inline:'nearest'});}else b.removeAttribute('aria-current');
 }
 // Pressing the bar opens or closes the panel, and dragging it moves the panel. Windows moves it, so here a press that went somewhere is only not a click.
-function grip(bar,flip){let from;bar.addEventListener('mousedown',e=>e.preventDefault());bar.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('.symbol'))return;from=[e.screenX,e.screenY];ask('drag').catch(()=>{});});bar.addEventListener('click',e=>{if(e.target.closest('.symbol'))return;const moved=from&&e.detail&&Math.abs(e.screenX-from[0])+Math.abs(e.screenY-from[1])>5;from=undefined;if(!moved)flip();});}
+// Windows puts the focus on the bar when the panel wakes up. It only stays there, with its ring, after the Tab key.
+function grip(bar,flip){let from,tab;addEventListener('keydown',e=>tab=e.key==='Tab',true);bar.firstChild.addEventListener('focus',e=>{if(!tab)e.target.blur();tab=false;});bar.addEventListener('mousedown',e=>e.preventDefault());bar.addEventListener('pointerdown',e=>{if(e.button||e.target.closest('.symbol'))return;from=[e.screenX,e.screenY];ask('drag').catch(()=>{});});bar.addEventListener('click',e=>{if(e.target.closest('.symbol'))return;const moved=from&&e.detail&&Math.abs(e.screenX-from[0])+Math.abs(e.screenY-from[1])>5;from=undefined;if(!moved)flip();});}
 const link=(page,label,icon=page)=>{const b=plain('',()=>go(page));b.dataset.page=page;b.title=label;b.append(svg(icon),el('span',{},label));return b;};
 if(floats){
   document.body.classList.add('hud',mode);const flip=()=>isHud?act('hud',{open:!state.hud.open}):act('chat',{open:!state.chat.open});

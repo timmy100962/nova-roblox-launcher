@@ -116,6 +116,7 @@ static class Program {
             Check(nova.Chat.Region is { } round && !round.IsVisible(2, 2) && round.IsVisible(spot.Width / 2, 2), "the button is round");
             await Mouse(new(spot.X + spot.Width / 2, spot.Y + spot.Height / 2));
             Check(await Until(() => nova.Nova.State.Chat.Open && nova.Chat.Height > 300, 5) && client.Contains(nova.Chat.Bounds) && !nova.Chat.Bounds.IntersectsWith(nova.Hud.Bounds), $"a click opens the chat there: {nova.Chat.Bounds}"); await Task.Delay(3000); using (Shot("game-chat-open")) { }
+            Check(await nova.Chat.View!.CoreWebView2.ExecuteScriptAsync("document.querySelector(':focus-visible')?.className??'none'") == "\"none\"", "no keyboard ring after a click");
             var was = nova.Chat.Location; await Mouse(new(was.X + 60, was.Y + 18), new(-90, 20)); var now2 = nova.Chat.Location;
             Check(Math.Abs(now2.X - was.X + 90) < 3 && Math.Abs(now2.Y - was.Y - 20) < 3 && nova.Nova.State.Chat is { X: not null, Open: true }, $"a drag moves the chat and it stays open: {was} became {now2}");
             await Mouse(new(now2.X + 60, now2.Y + 18)); Check(await Until(() => !nova.Nova.State.Chat.Open && nova.Chat.Height < 100, 5) && nova.Chat.Visible, "a click on its bar makes it a button again");
