@@ -24,16 +24,8 @@ extension LauncherStore {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let pack = try RobloxPacks.importFolder(url, directory: directory)
-            var p = mods; p.packIDs.append(pack.id); state.robloxMods = p
-            notify("Mod pack imported.")
+            use(pack); notify("Mod pack imported.")
         } catch { notify(error.localizedDescription) }
-    }
-    func togglePack(_ id: String, enabled: Bool) {
-        var p = mods
-        p.packIDs.removeAll { $0 == id }
-        if enabled { p.packIDs.append(id) }
-        state.robloxMods = p
-        gameShaders.refresh() // It draws the sky of a mod.
     }
     var mods: RobloxModProfile { state.robloxMods ?? RobloxModProfile() }
     func modBinding<T>(_ key: WritableKeyPath<RobloxModProfile, T>) -> Binding<T> {
@@ -248,6 +240,27 @@ struct RobloxModsView: View {
                     }
                 }
                 GetModsPanel(downloader: store.modDownloader) { dialog = .build }
+                Panel {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("Your mods",systemImage: "square.stack.3d.up").font(store.font(17,.bold))
+                        Text("Everything you downloaded is here. Turn a mod on or off, then press Build and open Roblox at the top. A sky is six pictures, one for each side, and only one sky can be on. You can also import a folder that has a content or PlatformContent folder inside, like Roblox has. Built-in choices take priority.")
+                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                        NovaButton(title: "Import mod folder",icon: "folder.badge.plus") { store.importPack() }
+                        ForEach(RobloxPacks.list(store.directory)) { pack in
+                            HStack(spacing: 12) {
+                                Toggle(isOn: Binding(
+                                    get: { store.mods.packIDs.contains(pack.id) },
+                                    set: { store.togglePack(pack.id, enabled: $0) }
+                                )) {
+                                    Text("\(pack.name) · \(ModDownloader.kinds(pack.files))").font(store.font(13,.semibold))
+                                    if let credit = pack.credit { Text(credit).font(store.font(11)).foregroundStyle(.white.opacity(0.74)) }
+                                }.tint(store.accent)
+                                if let page = pack.page { NovaButton(title: "More from this mod",icon: "square.grid.2x2") { store.modDownloader.get(id: page) }.disabled(store.modDownloader.busy) }
+                                RoundIcon(icon: "trash",label: "Delete \(pack.name)") { deleting = pack }
+                            }
+                        }
+                    }
+                }
                 SkyPanel(controller: store.gameShaders)
                 FPSPanel()
                 CrosshairPanel()
@@ -300,26 +313,6 @@ struct RobloxModsView: View {
                             Spacer()
                             NovaButton(title: "Clear texture preset") {
                                 var p = store.mods; p.texturePreset = nil; store.state.robloxMods = p
-                            }
-                        }
-                    }
-                }
-                Panel {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Label("Mod packs",systemImage: "square.stack.3d.up").font(store.font(17,.bold))
-                        Text("Mods you got with a link are here, too. You can also import a folder that has a content or PlatformContent folder inside, like Roblox has. Built-in choices take priority.")
-                            .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
-                        NovaButton(title: "Import mod folder",icon: "folder.badge.plus") { store.importPack() }
-                        ForEach(RobloxPacks.list(store.directory)) { pack in
-                            HStack(spacing: 12) {
-                                Toggle(isOn: Binding(
-                                    get: { store.mods.packIDs.contains(pack.id) },
-                                    set: { store.togglePack(pack.id, enabled: $0) }
-                                )) {
-                                    Text("\(pack.name) · \(pack.files.count) files").font(store.font(13,.semibold))
-                                    if let credit = pack.credit { Text(credit).font(store.font(11)).foregroundStyle(.white.opacity(0.74)) }
-                                }.tint(store.accent)
-                                RoundIcon(icon: "trash",label: "Delete \(pack.name)") { deleting = pack }
                             }
                         }
                     }

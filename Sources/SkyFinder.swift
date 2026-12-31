@@ -59,13 +59,20 @@ final class SkyFinder {
             if followed { follow() }
             swap(&fine, &lastFine); swap(&rough, &lastRough); followed = true
             let squares = SkyMatcher.Squares(mean: mean.at, range: range.at, wide: wide, high: high, top: Float(top))
+            let before = match?.fit ?? 0
             if var last = match { last.camera = camera; match = matcher.follow(squares, last, marks: marks.at); lost = last }
+            // A quick turn can also leave it on another part of the sky that looks a bit alike, and then much less fits than before.
+            if match.map({ $0.fit < 25 && $0.fit < before * 0.5 }) ?? (searched < 200 || searched % 4 == 0), var last = lost {
+                last.camera = camera; let kept = match
+                match = matcher.again(squares, last, marks: marks.at)
+                if let kept, match?.fit ?? 0 < kept.fit { match = kept; _ = matcher.mark(kept, squares, into: marks.at) }
+            }
             // Before a new search starts, because that one throws the last answer away.
             func pick() {
                 guard match == nil, var found = seeker.result else { return }
                 // The camera went on turning during the search.
                 found.camera.yaw += camera.yaw - asked.yaw; found.camera.pitch += camera.pitch - asked.pitch
-                match = matcher.take(squares, found, marks: marks.at)
+                match = matcher.take(squares, found, marks: marks.at) ?? matcher.again(squares, found, marks: marks.at)
             }
             pick()
             if match == nil {

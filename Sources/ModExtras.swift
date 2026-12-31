@@ -35,14 +35,22 @@ extension LauncherStore {
         var c = crosshair; change(&c); state.crosshair = c
         crosshairs.refresh()
     }
-    /// Turns a downloaded pack on, and turns off the built-in choices that would cover it.
+    /// Turns a downloaded pack on, and turns off what would clash with it: the built-in choices that cover it, and any other downloaded sky.
     func use(_ pack: RobloxPack) {
-        choose("\(pack.name) is installed.") { p in
+        func isSky(_ files: [String]) -> Bool { files.allSatisfy { $0.contains("/sky/") } }
+        let skies = isSky(pack.files) ? RobloxPacks.list(directory).filter { isSky($0.files) }.map(\.id) : []
+        choose("\(pack.name) is on.") { p in
+            p.packIDs.removeAll { $0 == pack.id || skies.contains($0) }
             p.packIDs.append(pack.id)
             if pack.files.contains(where: { $0.contains("/sky512_") }) { p.sky = nil }
             if pack.files.contains(where: { $0.hasSuffix("ArrowCursor.png") }) { p.cursorEnabled = false }
             if pack.files.contains(where: { $0.hasSuffix("MouseLockedCursor.png") }) { p.shiftLock = nil }
         }
+    }
+    func togglePack(_ id: String, enabled: Bool) {
+        let pack = RobloxPacks.list(directory).first { $0.id == id }
+        if enabled { if let pack { use(pack) } }
+        else { choose("\(pack?.name ?? "The mod") is off.") { $0.packIDs.removeAll { $0 == id } } }
     }
     func removePack(_ id: String) {
         togglePack(id, enabled: false)
@@ -158,7 +166,7 @@ final class ModDownloader: ObservableObject {
         let credit = page?.credit, directory = store.directory
         let pack = try await Task.detached { try ModFiles.install(look, credit: credit, directory: directory, roblox: RobloxModBuilder.installed.appendingPathComponent("Contents/Resources")) }.value
         store.use(pack); installed = true
-        say("\(pack.name) is installed and turned on (\(Self.kinds(pack.files))). Build the copy to use it.", failed: false)
+        say("\(pack.name) is in the right place and turned on (\(Self.kinds(pack.files))). One step left: put it in your Roblox copy.", failed: false)
     }
     private func newFolder() throws -> URL {
         clean()
@@ -227,7 +235,18 @@ struct GetModsPanel: View {
                     if let page = downloader.page { Text("\(page.name) by \(page.author)").font(store.font(14, .bold)) }
                     Text(downloader.message).font(store.font(13, .medium)).foregroundStyle(Color(hex: downloader.failed ? "#FF9999" : "#52E3AE")).fixedSize(horizontal: false, vertical: true)
                 }
-                if downloader.installed { NovaButton(title: "Build modded copy", icon: "shippingbox", primary: true, action: build).disabled(store.modBusy) }
+                if downloader.installed {
+                    if store.managedReady { NovaButton(title: "Launch Roblox", icon: "play.fill", primary: true) { store.openManaged() }.disabled(store.modBusy) }
+                    // The first copy asks first. Later ones only need this one press.
+                    else if store.managedRecord == nil { NovaButton(title: "Build modded copy", icon: "shippingbox", primary: true, action: build).disabled(store.modBusy) }
+                    else {
+                        NovaButton(title: store.modBusy ? "Building…" : "Build and open Roblox", icon: "play.fill", primary: true) { store.buildManagedRoblox(open: true) }.disabled(store.modBusy)
+                        Text("This closes Roblox if it's open.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                    }
+                    if let text = store.modBuildMessage {
+                        Text(text).font(store.font(12)).foregroundStyle(Color(hex: store.modBuildFailed ? "#FF9999" : "#52E3AE")).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 if !downloader.choices.isEmpty {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 170, maximum: 300), spacing: 8)], spacing: 8) {

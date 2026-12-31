@@ -22,6 +22,8 @@ enum GameBanana {
         guard parts.first == "mods", let id = parts.dropFirst().compactMap({ Int($0) }).first, id > 0 else { return nil }
         return id
     }
+    /// The page a pack came from, which stands at the end of its credit line.
+    static func pageID(_ credit: String?) -> Int? { credit?.components(separatedBy: " · ").last.flatMap(modID) }
     static func pageURL(_ id: Int) -> URL { URL(string: "https://gamebanana.com/apiv11/Mod/\(id)/ProfilePage")! }
     static func page(_ data: Data, id: Int) throws -> ModPage {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let name = json["_sName"] as? String else {

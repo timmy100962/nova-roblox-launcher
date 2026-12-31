@@ -232,7 +232,7 @@ struct SkyMatch {
     var sky: GameSky, camera: SkyCamera, slope: Double
     var gain = SIMD4<Float>(repeating: 1), bias = SIMD4<Float>()
     /// How far off a color may be, which is learned from the game, and how well everything fits together.
-    var fair: Float = 20, score: Float = 0
+    var fair: Float = 20, score: Float = 0, fit: Float = 0
     /// Which part of the picture it was found in.
     var part: Int?
 }
@@ -420,7 +420,23 @@ final class SkyMatcher: @unchecked Sendable {
         let now = mark(m, s, into: marks)
         // In a plain part of the sky there is little to explain. Anywhere else a wrong spot shows at once.
         guard now.share > 0.004, now.off < m.fair * 0.6, now.fit > 3 || now.off < m.fair * 0.35 else { return nil }
-        m.fair += (min(20, max(9, now.off * 2.5 + 5)) - m.fair) * 0.1; return m
+        m.fair += (min(20, max(9, now.off * 2.5 + 5)) - m.fair) * 0.1; m.fit = now.fit; return m
+    }
+    /// Looks for a sky again around where it should be, all in one picture. After a quick turn, or after looking at the ground, that guess is some degrees off,
+    /// and a search in every direction takes so long that the old sky flashes.
+    func again(_ s: Squares, _ last: SkyMatch, marks: UnsafeMutablePointer<UInt8>) -> SkyMatch? {
+        var spots: [SkyMatch] = []
+        for part in 0..<Self.parts {
+            gather(s, part: part); var best: SkyMatch?
+            for up in -2...2 { for side in -2...2 {
+                var m = last; m.camera.yaw += Double(side) * 0.15; m.camera.pitch += Double(up) * 0.15; m.score = 0
+                m = fit(m, rounds: 6, soft: 6, loose: true, quick: true)
+                if m.score > best?.score ?? 1 { best = m }
+            } }
+            if var m = best { m = fit(m, rounds: 14, soft: 0, loose: false); m.part = part; spots.append(m) }
+        }
+        for var m in spots.sorted(by: { $0.score > $1.score }).prefix(2) where clear(&m, s, marks) { return m }
+        return nil
     }
     /// Takes over a spot that was found in a picture from a moment ago.
     func take(_ s: Squares, _ found: SkyMatch, marks: UnsafeMutablePointer<UInt8>) -> SkyMatch? {
@@ -435,7 +451,7 @@ final class SkyMatcher: @unchecked Sendable {
         guard m.score > 2.2 else { return false }
         m.fair = 20; m.fair = min(20, max(9, mark(m, s, into: marks).off * 2.5 + 5))
         let now = mark(m, s, into: marks)
-        return now.share > 0.02 && now.fit > 12
+        m.fit = now.fit; return now.share > 0.02 && now.fit > 12
     }
     private static let log = Logger(subsystem: "NovaLauncher", category: "sky")
     /// Looks in every direction for one sky, a different one each `turn`. That takes a few pictures long, so it runs next to the game, and `result` has the answer.

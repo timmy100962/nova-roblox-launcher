@@ -548,6 +548,14 @@ if let gpu = GameShaderGPU.shared, let red = SkyPainter.texture((0..<6).map { _ 
         let turn = remainder(follower.finder.camera.yaw - start, 2 * .pi)
         require(follower.finder.match != nil && abs(turn - angle) < angle * 0.12, "The sky turns with the game: \(turn) for \(angle)")
     }
+    // A sudden turn is more than it can follow. It has to be back in the same picture, without the long search, or the old sky flashes.
+    for angle in [0.2, -0.3] {
+        let sudden = SkyPainter(faces: red); sudden.finder.known = skies.all; sudden.finder.waits = true
+        _ = gpu.image(scene, look: .init(), sky: sudden); let start = sudden.finder.camera.yaw
+        sudden.finder.waits = false; _ = gpu.image(turned(scene, by: angle), look: .init(), sky: sudden)
+        let turn = remainder(sudden.finder.camera.yaw - start, 2 * .pi)
+        require(sudden.finder.match != nil && abs(turn - angle) < abs(angle) * 0.12, "The sky stays after a sudden turn: \(turn) for \(angle)")
+    }
     let shading = SkyPainter(faces: red); shading.finder.known = skies.all; shading.finder.waits = true
     let shaded = color(gpu.image(scene, look: .init(shader: .shadows), sky: shading), 300, 60)
     require(shaded[0] > 120 && shaded[2] < 40, "A shader goes over the new sky: \(shaded)")

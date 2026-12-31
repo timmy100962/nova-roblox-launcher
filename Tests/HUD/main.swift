@@ -107,6 +107,23 @@ MainActor.assumeIsolated {
     store.use(RobloxPack(id: UUID().uuidString, name: "x", files: ["PlatformContent/pc/textures/sky/sky512_ft.tex"]))
     guard store.mods.sky == nil, store.mods.shiftLock != nil, store.mods.packIDs.count == 1 else { fatalError("A downloaded sky doesn't replace the built-in one") }
     store.state.robloxMods = nil
+    // Two downloaded skies: turning one on turns the other off, and the switch also beats a built-in sky.
+    let packed = FileManager.default.temporaryDirectory.appendingPathComponent("two-skies-\(UUID().uuidString)")
+    let skies = try! ["Aurora", "Sunset"].map { name -> RobloxPack in
+        for side in RobloxSky.faces {
+            let file = packed.appendingPathComponent("\(name)/\(RobloxSky.path(side))"); try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Crosshair().png!.write(to: file)
+        }
+        return try RobloxPacks.importFolder(packed.appendingPathComponent(name), directory: store.directory, credit: "Skies by x · gamebanana.com/mods/566572")
+    }
+    store.use(skies[0]); store.use(skies[1])
+    guard store.mods.packIDs == [skies[1].id] else { fatalError("Two downloaded skies are on") }
+    store.setSky(.galaxy); store.togglePack(skies[0].id, enabled: true)
+    guard store.mods.packIDs == [skies[0].id], store.mods.sky == nil else { fatalError("The switch doesn't show the downloaded sky") }
+    store.togglePack(skies[0].id, enabled: false)
+    guard store.mods.packIDs.isEmpty, skies[0].page == 566572 else { fatalError("A downloaded sky can't be turned off, or its page is lost") }
+    skies.forEach { store.removePack($0.id) }; try? FileManager.default.removeItem(at: packed)
+    store.state.robloxMods = nil
     print("Passed crosshair and mod choice checks.")
 
     // The helper's talk with Claude, with Claude played by canned replies.

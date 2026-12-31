@@ -7,6 +7,7 @@ struct RobloxPack: Codable, Identifiable {
     var name: String
     var files: [String]
     var credit: String? = nil
+    var page: Int? { GameBanana.pageID(credit) }
 }
 
 enum RobloxPacks {
