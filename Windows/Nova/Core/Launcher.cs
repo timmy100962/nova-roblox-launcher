@@ -43,9 +43,10 @@ public sealed partial class Launcher(string folder, IHost host) {
         State.Daily.Turn(DateTime.Now);
         var all = JsonSerializer.SerializeToNode(State, NovaState.Json)!.AsObject();
         all["daily"]!["puzzles"] = new JsonArray([.. DailySet.Today(DateTime.Now).Select(p => (JsonNode)new JsonObject { ["title"] = p.Title, ["prompt"] = p.Prompt, ["hint"] = p.Hint })]);
-        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, setups = Mods.Setups, shapes = Crosshair.Shapes, regions = Region.All }, NovaState.Json);
+        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, setups = Mods.Setups, shapes = Crosshair.Shapes, regions = Region.All, fontTips = FontTip.All }, NovaState.Json);
         all["packs"] = JsonSerializer.SerializeToNode(Shop.Packs.Select(p => new { p.Id, p.Name, p.Kinds, p.Credit, page = GameBanana.PageId(p.Credit), on = State.Mods.Packs.Contains(p.Id) }), NovaState.Json);
         all["shop"] = JsonSerializer.SerializeToNode(new { Shop.Message, Shop.Busy, choices = Shop.Choices.Select(c => new { c.Name, c.Detail }) }, NovaState.Json);
+        all["playing"] = Playing is { } now ? new JsonObject { ["name"] = now.Place.Name, ["place"] = now.Place.Root } : null;
         all["live"] = host.Status();
         return all;
     }
@@ -68,6 +69,26 @@ public sealed partial class Launcher(string folder, IHost host) {
     /// Your own font can be picked once you have one.
     string[] Mine(string kind) => kind == "font" && State.OwnFont != "" ? [Mods.Own] : [];
     public JsonNode Got(Pack? pack) { if (pack != null) Use(pack); if (Shop.Font is { } font) { host.KeepFont(font.File); State.OwnFont = ModFiles.Title(font.Name); State.Mods.Font = Mods.Own; } Save(); return pack != null; }
+
+    /// The game you're in.
+    public (Joined Join, RobloxPlace Place)? Playing { get => playing; set { if (playing == value) return; playing = value; Changed?.Invoke(); } }
+    (Joined Join, RobloxPlace Place)? playing;
+    void Remember(Bookmark spot) {
+        State.LastServer = spot; State.History.RemoveAll(b => b.Place == spot.Place && b.Server == spot.Server); State.History.Insert(0, spot);
+        if (State.History.Count > 12) State.History.RemoveRange(12, State.History.Count - 12);
+    }
+    /// Puts a game on top of your played games.
+    public void Played(Joined join, RobloxPlace place) {
+        if (!(State.PlayedUntil > join.Date)) State.PlayedUntil = join.Date;
+        if (State.Games.Find(g => g.Place == place.Root || g.Place == join.Place) is { } game) { if (!(game.Played > join.Date)) game.Played = join.Date; }
+        else {
+            State.Games.Add(new() { Name = place.Name, Place = place.Root, Played = join.Date, Seen = true });
+            // The oldest ones that Nova added by itself make room.
+            foreach (var old in State.Games.Where(g => g.Seen && !g.Favorite).OrderByDescending(g => g.Played).Skip(40).ToList()) State.Games.Remove(old);
+        }
+        if (!join.Closed && join.Place == place.Root) Remember(new() { Place = join.Place, Server = join.Server, Name = place.Name, Date = join.Date });
+        Save();
+    }
 
     public async Task<JsonNode?> Handle(JsonObject m) {
         var action = Text(m, "action") ?? "";
@@ -112,8 +133,7 @@ public sealed partial class Launcher(string folder, IHost host) {
                 }
                 if (!host.HasRoblox) throw new NovaException("Install Roblox first, then join.");
                 Open(link);
-                State.LastServer = spot; State.History.RemoveAll(Same); State.History.Insert(0, spot);
-                if (State.History.Count > 12) State.History.RemoveRange(12, State.History.Count - 12);
+                Remember(spot);
                 foreach (var game in State.Games.Where(g => g.Place == spot.Place)) game.Played = DateTime.UtcNow;
                 break;
             }
@@ -151,6 +171,7 @@ public sealed partial class Launcher(string folder, IHost host) {
                 break;
             }
             case "modFind": return Got(await Shop.Find(Text(m, "link")));
+            case "fontGet": return Got(await Shop.Get(FontTip.All.FirstOrDefault(t => t.Id == Text(m, "id")) ?? throw new NovaException("Unknown font.")));
             case "modPick": return Got(await Shop.Pick((int)(Number(m, "index") ?? -1)));
             case "pack": {
                 var pack = Shop.Packs.FirstOrDefault(p => p.Id == Text(m, "id")) ?? throw new NovaException("That mod is no longer there.");
@@ -208,8 +229,9 @@ public sealed partial class Launcher(string folder, IHost host) {
                 host.WriteSecret(token); return true;
             case "openInvite": Open(RobloxLinks.Invite(Text(m, "url")) ?? throw new NovaException("Invalid Roblox invite.")); return true;
             case "context":
-                return new JsonObject { ["invite"] = State.LastServer is { } last ? $"{RobloxLinks.WebUrl(last.Place)}&gameInstanceId={last.Server}"
-                    : State.Games.Where(g => g.Played != null).MaxBy(g => g.Played) is { } recent ? RobloxLinks.PageUrl(recent.Place) : "" };
+                // The server you're in, or else the game you played last. Roblox only lets people start in a game's first place.
+                if (Playing is { } here) return new JsonObject { ["invite"] = RobloxLinks.WebUrl(here.Place.Root) + (here.Join.Closed || here.Join.Place != here.Place.Root ? "" : "&gameInstanceId=" + here.Join.Server), ["game"] = here.Place.Name };
+                var recent = State.Games.Where(g => g.Played != null).MaxBy(g => g.Played); return new JsonObject { ["invite"] = recent == null ? "" : RobloxLinks.PageUrl(recent.Place), ["game"] = recent?.Name ?? "" };
 
             default: return await host.Handle(action, m);
         }

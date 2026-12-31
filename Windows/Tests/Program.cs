@@ -106,7 +106,7 @@ Check(host.Opened.Last() == "https://www.roblox.com/games/start?placeId=92058723
 host.Roblox = true;
 await Ask("join", new { place = "42", server, name = "Test" });
 Check(host.Opened.Last() == RobloxLinks.ServerUrl("42", server) && nova.State.LastServer?.Server == server && nova.State.History.Count == 1, "join a server");
-Check((await Ask("context"))!["invite"]!.GetValue<string>() == $"https://www.roblox.com/games/start?placeId=42&gameInstanceId={server}", "invite to the last server");
+Check((await Ask("context"))!["invite"]!.GetValue<string>() == "https://www.roblox.com/games/42", "when you aren't playing, an invite is for your last game");
 Check(await Refused("join", new { place = "42", server = "x" }) != "", "bad server refused");
 await Ask("saveServer", new { place = "42", server, name = "Test" });
 Check(nova.State.Saved.Count == 1, "save a server");
@@ -154,7 +154,7 @@ foreach (var shape in Crosshair.Shapes) {
     Check(Enumerable.Range(0, 64 * 32).All(i => { var (x, y) = (i % 64 / 2, i / 64 * 2); return Math.Abs((int)(At(bare, x, y) >> 24) - (int)(At(bare, 63 - x, y) >> 24)) < 3; }), "the same on both sides: " + shape);
 }
 Check(new Crosshair().Pixels(80, 1)[40 * 80 + 40] == 0xFFFFFFFF && new Crosshair().Png().AsSpan(1, 3).SequenceEqual("PNG"u8), "its middle is the middle");
-Check(Mods.Choices["font"].Length == 73 && Mods.Choices["cursor"].Length == 20 && Mods.Choices["sky"].Length == 12 && Crosshair.Shapes.Length == 16, "as many as on the Mac");
+Check(Mods.Choices["font"].Length == 76 && Mods.Choices["cursor"].Length == 20 && Mods.Choices["sky"].Length == 12 && Crosshair.Shapes.Length == 16, "as many as on the Mac");
 var presets = Directory.GetFiles("Resources/Presets", "*.*", SearchOption.AllDirectories).Select(Path.GetFileNameWithoutExtension).ToList();
 Check(Mods.Choices["font"].All(f => presets.Any(p => Mods.FontFile(f, p!))) && Mods.Choices["cursor"].All(c => presets.Contains(c.Replace(" ", ""))) && Mods.Choices["sky"].All(s => File.Exists($"Windows/Nova/web/skies/{s.ToLowerInvariant().Replace(' ', '-')}.jpg")), "every choice has its file");
 
@@ -234,6 +234,34 @@ File.WriteAllText(Path.Combine(data, "state.json"), "{broken");
 Check(new Launcher(data, host).State.Games.Count == 3 && Directory.GetFiles(data, "state-unreadable-*").Length == 1, "damaged settings are backed up");
 File.WriteAllText(Path.Combine(data, "state.json"), """{"Games":[{"Name":"x","Place":"../evil"},null],"Theme":{"Accent":"red"},"Shader":{"Look":"?","Strength":9},"Hud":null,"Mods":{"Sky":"?","Packs":null},"Crosshair":{"Shape":"?","Size":1e9}}""");
 Check(new Launcher(data, host).State is { Games.Count: 0, Theme.Accent: "#9B7BFF", Shader.Look: "Off", Hud.Enabled: true, Mods: { Sky: "Original", Packs.Count: 0 }, Crosshair: { Shape: "Cross and dot", Size: 60 } }, "edited settings are checked");
+// Which game you're in, from Roblox's log. Joining from Roblox itself once counted for nothing, so invites were for the last game you started in Nova.
+{
+    var logs = Directory.CreateDirectory(Path.Combine(folder, "logs")).FullName; var player = Path.Combine(logs, "0.751_20261231T045826Z_Player_AAAAA_last.log"); var own = new Launcher(Path.Combine(folder, "watch"), host); var asked = new List<string>(); var online = true;
+    string Line(string time, string text) => $"2026-12-31T{time}Z,46.6,f634e240,6 {text}\n"; const string first = "b529252d-3b78-4fea-9e82-907d6a97b2f9", second = "e1647fc0-73ba-4da8-8cc9-3dcebded85ad", third = "f22f332d-7183-4a72-9694-5ed670f54a07";
+    void Add(params string[] lines) => File.AppendAllText(player, string.Concat(lines)); string Join(string time, string to, string place) => Line(time, $"[FLog::Output] ! Joining game '{to}' place {place} at 10.190.0.73");
+    var watch = new GameWatch(own, logs, place => { asked.Add(place); return !online ? throw new NovaException("offline") : Task.FromResult(place == "777" ? new RobloxPlace("700", "Big Game") : new RobloxPlace(place, "Game " + place)); });
+    async Task<(string Invite, string Game)> Invite() { var c = (await own.Handle(new() { ["action"] = "context" }))!; return ((string)c["invite"]!, (string)c["game"]!); }
+    Add(Line("04:59:12.607", "[FLog::GameJoinUtil] GameJoinUtil::joinGamePostStandard: URL: https://gamejoin.roblox.com/v1/join-game"), Line("04:59:12.610", "[FLog::SingleSurfaceApp] setStage: (stage:UGCGame)"), Join("04:59:13.159", first, "555"));
+    // Roblox opens itself again, hidden, when you quit it. Then the newest log has no games in it.
+    var older = Path.Combine(logs, "0.751_20261230T205826Z_Player_BBBBB_last.log"); File.WriteAllText(older, $"2026-12-30T21:00:00.000Z,46.6,f634e240,6 [FLog::Output] ! Joining game '{third}' place 333 at 10.190.0.73\n"); File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddHours(-1));
+    await watch.Tick(false); Check(own.Playing == null && own.State.Games.Single(g => g.Place == "555") is { Name: "Game 555", Seen: true, Favorite: false } g && g.Played == new DateTime(2026, 12, 31, 4, 59, 13, 159, DateTimeKind.Utc), "a game played while Nova was closed is in the list");
+    Check(await Invite() == ("https://www.roblox.com/games/555", "Game 555"), "after playing, the invite is for that game");
+    await watch.Tick(true); Check(own.Playing?.Place.Name == "Game 555" && await Invite() == ($"https://www.roblox.com/games/start?placeId=555&gameInstanceId={first}", "Game 555"), "the invite goes to the server you're in");
+    Check(own.State.Games.Any(g => g.Place == "333" && g.Played == new DateTime(2026, 12, 30, 21, 0, 0, DateTimeKind.Utc)), "a game from before Roblox was opened again is in the list too");
+    Check(RobloxLinks.Invite((await Invite()).Invite) == (await Invite()).Invite, "the invite can be opened"); Check(own.State.LastServer is { Place: "555", Server: first } && own.Snapshot()["playing"]!["name"]!.GetValue<string>() == "Game 555", "the server is the last one, and the pages know the game");
+    Add(Line("05:10:00.000", "[FLog::SingleSurfaceApp] setStage: (stage:LuaApp)")); await watch.Tick(true); Check(own.Playing == null, "back on the home page");
+    var half = Join("05:26:09.787", second, own.State.Games[0].Place); Add(half[..70]); await watch.Tick(true); Check(own.Playing == null, "half a line is nothing yet"); Add(half[70..]); await watch.Tick(true);
+    Check(own.State.Games.Count == 5 && own.State.Games[0] is { Seen: false, Favorite: true, Played: not null } && own.Playing?.Join.Server == second, "a game you already had stays yours");
+    Add(Line("05:30:00.000", "[FLog::GameJoinUtil] GameJoinUtil::initiateTeleportToReservedServer: URL: x"), Join("05:30:01.000", third, "777")); await watch.Tick(true);
+    Check(await Invite() == ("https://www.roblox.com/games/start?placeId=700", "Big Game") && own.State.LastServer!.Server == second && own.State.Games.Any(g => g.Place == "700"), "nobody can follow into a reserved server, so the invite is for the game");
+    Add(Line("05:40:00.000", "[FLog::GameJoinUtil] GameJoinUtil::joinGamePostPrivateServer: URL: x"), Join("05:40:01.000", first, "888")); await watch.Tick(true); Check(await Invite() == ("https://www.roblox.com/games/start?placeId=888", "Game 888"), "a private server stays private");
+    Add(Join("05:50:01.000", second, "999")); online = false; await watch.Tick(true); Check(own.Playing == null && own.State.Games.All(g => g.Place != "999"), "without internet it waits"); var tries = asked.Count; await watch.Tick(true); Check(asked.Count == tries, "and doesn't keep asking");
+    online = true; var again = new Launcher(Path.Combine(folder, "watch"), host); again.State.Games.RemoveAll(g => g.Place == "555"); asked.Clear(); await new GameWatch(again, logs, place => { asked.Add(place); return Task.FromResult(new RobloxPlace(place, "Game " + place)); }).Tick(true);
+    Check(asked.SequenceEqual(["999"]) && again.Playing?.Place.Root == "999" && again.State.Games.All(g => g.Place != "555"), "after a restart only the new game is added, and a game you removed stays away");
+    for (var i = 0; i < 60; i++) again.Played(new((1000 + i).ToString(), first, new DateTime(2027, 1, 1).AddMinutes(i), false), new((1000 + i).ToString(), "x")); Check(again.State.Games.Count(g => g.Seen) == 40 && again.State.Games.Count(g => !g.Seen) == 3 && again.State.Games.Any(g => g.Place == "1059"), "the oldest games make room, yours stay");
+    await watch.Tick(false); Check(own.Playing == null, "Roblox was closed");
+}
+Check(FontTip.All.Select(t => t.Id).Distinct().Count() == 7 && await Refused("fontGet", new { id = "../x" }) == "Unknown font.", "only the listed fonts can be asked for");
 Directory.Delete(folder, true); // Only this test's own temporary folder.
 Console.WriteLine($"Passed {count} Windows logic checks.");
 

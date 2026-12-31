@@ -24,11 +24,11 @@ static class Program {
 /// Nova's window, and everything that runs while it's open.
 sealed class MainWindow : Form, IHost {
     public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; public readonly CrosshairWindow Cross = new(); readonly ModBuilder mods;
-    readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 };
+    readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 }; readonly GameWatch watch; DateTime watched;
     readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking;
 
     public MainWindow(string folder, string logs) {
-        this.folder = folder; mods = new(folder); Nova = new(folder, this);
+        this.folder = folder; mods = new(folder); Nova = new(folder, this); watch = new(Nova, logs);
         Text = "Nova Launcher"; ClientSize = new(1120, 740); MinimumSize = new(640, 480); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ColorTranslator.FromHtml(Nova.State.Theme.Background); Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         Controls.Add(View = new(Nova, "", Own)); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs);
@@ -55,8 +55,14 @@ sealed class MainWindow : Form, IHost {
     protected override void OnFormClosed(FormClosedEventArgs e) {
         timer.Stop(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
     }
+    void Watch() {
+        if (DateTime.UtcNow - watched < TimeSpan.FromSeconds(3)) return;
+        watched = DateTime.UtcNow; var running = Process.GetProcessesByName(RobloxFinder.Name); foreach (var p in running) p.Dispose();
+        _ = watch.Tick(running.Length > 0);
+    }
     void Tick() {
         if (ticking || !timer.Enabled) return; // Showing a window can bring on another tick.
+        Watch();
         ticking = true;
         try { var roblox = finder.Front(Hud.IsHandleCreated ? Hud.Handle : 0, Chat.IsHandleCreated ? Chat.Handle : 0); Hud.Follow(roblox); Chat.Follow(roblox);
             var hud = Hud.Visible ? Hud.Handle : 0; Cross.Follow(Nova.State.Crosshair.Enabled && roblox != null && Shaders.InGame() ? roblox : null, Nova.State.Crosshair, hud); Shaders.Tick(roblox, Cross.Visible ? Cross.Handle : hud); Tell(false); } finally { ticking = false; }

@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 
 namespace Nova;
 
-public sealed class Game { public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string Place { get; set; } = ""; public string? Link { get; set; } public bool Favorite { get; set; } public DateTime? Played { get; set; } }
+public sealed class Game { public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public string Place { get; set; } = ""; public string? Link { get; set; } public bool Favorite { get; set; } public DateTime? Played { get; set; } /* Nova added it by itself, because you played it. */ public bool Seen { get; set; } }
 public sealed class Bookmark { public string Place { get; set; } = ""; public string Server { get; set; } = ""; public string Name { get; set; } = ""; public DateTime Date { get; set; } }
 public sealed class Note { public Guid Id { get; set; } = Guid.NewGuid(); public string Text { get; set; } = ""; public bool Done { get; set; } }
 public sealed record Theme {
@@ -52,7 +52,7 @@ public sealed record Mods {
     /// The names match the files in Resources/Presets.
     public static readonly Dictionary<string, string[]> Choices = new() {
         ["sky"] = ["Deep Space", "Milky Way", "Spiral Galaxy", "Purple Nebula", "Ocean Nebula", "Ember Nebula", "Black Hole", "Ringed Planet", "Northern Lights", "Sunset", "Cotton Candy", "Clear Day"], // In the order the sky code numbers them.
-        ["font"] = ["Lilita One", "Luckiest Guy", "Titan One", "Bangers", "Chewy", "Boogaloo", "Rubik Bubbles", "Comic Neue", "Patrick Hand", "Indie Flower", "Permanent Marker", "Pacifico", "Lobster", "Bungee", "Bebas Neue", "Anton", "Poppins", "Righteous", "Russo One", "Black Ops One", "Audiowide", "Michroma", "Monoton", "Rubik Glitch", "Press Start 2P", "VT323", "Silkscreen", "Jersey 10", "Creepster", "Nosifer", "Rubik Wet Paint", "Pirata One", "MedievalSharp", "UnifrakturCook",
+        ["font"] = ["Lilita One", "Luckiest Guy", "Titan One", "Bangers", "Chewy", "Boogaloo", "Rubik Bubbles", "Comic Neue", "Patrick Hand", "Indie Flower", "Permanent Marker", "Pacifico", "Lobster", "Bungee", "Bebas Neue", "Anton", "Poppins", "Montserrat", "Roboto", "Open Sans", "Righteous", "Russo One", "Black Ops One", "Audiowide", "Michroma", "Monoton", "Rubik Glitch", "Press Start 2P", "VT323", "Silkscreen", "Jersey 10", "Creepster", "Nosifer", "Rubik Wet Paint", "Pirata One", "MedievalSharp", "UnifrakturCook",
             "Pixel Blocks", "Soft Arcade", "Terminal", "Dot Matrix", "Micro Dots", "Ring Dot", "Diamond Pixel", "Hex Pixel", "Soft Tile", "Scanline", "Stencil Cut", "Circuit Trace", "Cross Pixel", "Outline Tile", "Double Tile", "Slant Block", "Wide Block", "Narrow Block", "Bar Code", "Brick Pixel", "Star Pixel", "Neon Slash", "Corner Pixel", "Triangle Tile", "Octagon Pixel", "Split Horizontal", "Split Vertical", "Checker Tile", "Fine Grid", "Wire Matrix", "Signal Dot", "Double Slash", "Arrow Pixel", "Wave Tile", "Diamond Ring", "Half Tone", "Square Ring", "Step Pixel", "Line Matrix"],
         ["cursor"] = ["Violet Arrow", "Mint Arrow", "Amber Arrow", "Violet Pixel", "Mint Pixel", "Amber Pixel", "White Arrow", "Black Arrow", "Red Arrow", "Blue Arrow", "Pink Arrow", "Rainbow Arrow", "Galaxy Arrow", "Neon Arrow", "Hand", "Sword", "Dot", "Ring", "Star", "Heart"],
         ["sound"] = ["Brick Clatter", "Soft Pop", "Digital Blip", "Retro Hit"],
@@ -87,6 +87,8 @@ public sealed record Mods {
 
 public sealed partial class NovaState {
     public List<Game> Games { get; set; } = [new() { Name = "Adopt Me!", Place = "920587237", Favorite = true }, new() { Name = "Blox Fruits", Place = "2753915549", Favorite = true }, new() { Name = "Brookhaven RP", Place = "4924922222", Favorite = true }];
+    /// Games in Roblox's log up to here are already in your list.
+    public DateTime? PlayedUntil { get; set; }
     public Bookmark? LastServer { get; set; }
     public List<Bookmark> History { get; set; } = [];
     public List<Bookmark> Saved { get; set; } = [];

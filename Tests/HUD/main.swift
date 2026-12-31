@@ -230,3 +230,56 @@ MainActor.assumeIsolated {
     guard !store.modBuildFailed, store.mods.fontLabel == "Lilita One" else { fatalError("Your font can't be picked again") }
     print("Passed own font checks.")
 }
+
+// Which game you're in, from Roblox's log. Joining from Roblox itself once counted for nothing, so invites were for the last game you started in Nova.
+MainActor.assumeIsolated {
+    let fm = FileManager.default, logs = fm.temporaryDirectory.appendingPathComponent("NovaWatchTest-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fm.removeItem(at: logs) }
+    try! fm.createDirectory(at: logs, withIntermediateDirectories: true)
+    let log = logs.appendingPathComponent("0.751_20261231T045826Z_Player_AAAAA_last.log"), first = "b529252d-3b78-4fea-9e82-907d6a97b2f9", second = "e1647fc0-73ba-4da8-8cc9-3dcebded85ad", third = "f22f332d-7183-4a72-9694-5ed670f54a07"
+    fm.createFile(atPath: log.path, contents: nil)
+    func add(_ text: String) { let h = try! FileHandle(forWritingTo: log); h.seekToEndOfFile(); h.write(Data(text.utf8)); try! h.close() }
+    func line(_ time: String, _ text: String) -> String { "2026-12-31T\(time)Z,46.6,f634e240,6 \(text)\n" }
+    func join(_ time: String, _ server: String, _ place: String) -> String { line(time, "[FLog::Output] ! Joining game '\(server)' place \(place) at 10.190.0.73") }
+    func expect(_ ok: Bool, _ what: String) { if !ok { fatalError("Played games: " + what) } }
+    let store = LauncherStore(); store.state = LauncherState()
+    var asked: [String] = [], online = true
+    @MainActor func make() -> GameWatch {
+        GameWatch(store: store, games: RobloxGames(log: RobloxStage(folder: logs))) { place in
+            asked.append(place); if !online { throw URLError(.notConnectedToInternet) }
+            return place == "777" ? RobloxPlace(root: "700", name: "Big Game") : RobloxPlace(root: place, name: "Game \(place)")
+        }
+    }
+    @MainActor func tick(open: Bool = true) { store.gameWatch.tick(open: open); let limit = Date().addingTimeInterval(0.25); while Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
+    store.gameWatch = make()
+    add(line("04:59:12.607", "[FLog::GameJoinUtil] GameJoinUtil::joinGamePostStandard: URL: https://gamejoin.roblox.com/v1/join-game") + line("04:59:12.610", "[FLog::SingleSurfaceApp] setStage: (stage:UGCGame)") + join("04:59:13.159", first, "555"))
+    // Roblox opens itself again, hidden, when you quit it. Then the newest log has no games in it.
+    let older = logs.appendingPathComponent("0.751_20261230T205826Z_Player_BBBBB_last.log")
+    try! Data("2026-12-30T21:00:00.000Z,46.6,f634e240,6 [FLog::Output] ! Joining game '\(third)' place 333 at 10.190.0.73\n".utf8).write(to: older)
+    try! fm.setAttributes([.modificationDate: Date().addingTimeInterval(-3600)], ofItemAtPath: older.path)
+    tick(open: false)
+    expect(store.state.games.contains { $0.placeID == "333" && abs($0.lastLaunched!.timeIntervalSince1970 - 1798664400) < 0.01 }, "a game from before Roblox was opened again")
+    let game = store.state.games.first { $0.placeID == "555" }
+    expect(store.gameWatch.playing == nil && game?.name == "Game 555" && game?.seen == true && game?.favorite == false && abs(game!.lastLaunched!.timeIntervalSince1970 - 1798693153.159) < 0.01, "a game played while Nova was closed: \(String(describing: game))")
+    expect(store.socialInvite == ("https://www.roblox.com/games/555", "Game 555"), "after playing, the invite is for that game")
+    tick()
+    expect(store.gameWatch.playing?.place.name == "Game 555" && store.socialInvite == ("https://www.roblox.com/games/start?placeId=555&gameInstanceId=\(first)", "Game 555"), "the invite goes to the server you're in: \(store.socialInvite)")
+    expect(SocialURL.invite(store.socialInvite.link)?.absoluteString == store.socialInvite.link && store.state.lastServer?.serverID == first, "the invite can be opened, and the server is the last one")
+    add(line("05:10:00.000", "[FLog::SingleSurfaceApp] setStage: (stage:LuaApp)")); tick(); expect(store.gameWatch.playing == nil, "back on the home page")
+    let half = join("05:26:09.787", second, "920587237"); add(String(half.prefix(70))); tick(); expect(store.gameWatch.playing == nil, "half a line is nothing yet")
+    add(String(half.dropFirst(70))); tick()
+    expect(store.state.games.count == 5 && store.state.games[0].seen == nil && store.state.games[0].lastLaunched != nil && store.gameWatch.playing?.join.server == second, "a game you already had stays yours")
+    add(line("05:30:00.000", "[FLog::GameJoinUtil] GameJoinUtil::initiateTeleportToReservedServer: URL: x") + join("05:30:01.000", third, "777")); tick()
+    expect(store.socialInvite == ("https://www.roblox.com/games/start?placeId=700", "Big Game") && store.state.lastServer?.serverID == second && store.state.games.contains { $0.placeID == "700" }, "nobody can follow into a reserved server: \(store.socialInvite)")
+    add(line("05:40:00.000", "[FLog::GameJoinUtil] GameJoinUtil::joinGamePostPrivateServer: URL: x") + join("05:40:01.000", first, "888")); tick()
+    expect(store.socialInvite.link == "https://www.roblox.com/games/start?placeId=888", "a private server stays private")
+    add(join("05:50:01.000", second, "999")); online = false; tick(); expect(store.gameWatch.playing == nil && !store.state.games.contains { $0.placeID == "999" }, "without internet it waits")
+    let tries = asked.count; tick(); expect(asked.count == tries, "it doesn't keep asking")
+    online = true; asked = []; store.state.games.removeAll { $0.placeID == "555" }; store.gameWatch = make(); tick()
+    expect(asked == ["999"] && store.gameWatch.playing?.place.root == "999" && !store.state.games.contains { $0.placeID == "555" }, "after a restart only the new game is added, and a removed one stays away: \(asked)")
+    for i in 0..<60 { store.played(RobloxJoin(place: "\(1000 + i)", server: first, date: Date(timeIntervalSince1970: 1_800_000_000 + Double(i)), closed: false), RobloxPlace(root: "\(1000 + i)", name: "x")) }
+    expect(store.state.games.filter { $0.seen == true }.count == 40 && store.state.games.filter { $0.seen == nil }.count == 3 && store.state.games.contains { $0.placeID == "1059" }, "the oldest games make room, yours stay")
+    tick(open: false); expect(store.gameWatch.playing == nil, "Roblox was closed")
+    let old = try! JSONDecoder().decode(GameEntry.self, from: Data(#"{"id":"6B29FC40-CA47-1067-B31D-00DD010662DA","name":"Old","placeID":"5","favorite":true}"#.utf8)); expect(old.seen == nil, "games saved by older versions still open")
+    print("Passed played games checks.")
+}

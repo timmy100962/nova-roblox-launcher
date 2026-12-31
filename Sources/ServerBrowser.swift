@@ -121,12 +121,7 @@ extension LauncherStore {
             notify("Invalid server information."); return
         }
         guard openRoblox(link) else { return }
-        let bookmark = ServerBookmark(placeID: id, serverID: server, name: name, date: Date())
-        state.lastServer = bookmark
-        var history = state.serverHistory ?? []
-        history.removeAll { $0.placeID == id && $0.serverID == server }
-        history.insert(bookmark, at: 0)
-        state.serverHistory = Array(history.prefix(12))
+        state.remember(ServerBookmark(placeID: id, serverID: server, name: name, date: Date()))
         if let i = state.games.firstIndex(where: { $0.placeID == id }) { state.games[i].lastLaunched = Date() }
         notify("Opening server…")
     }
@@ -144,7 +139,7 @@ struct ServerBrowser: View {
     @State private var loadedRegion: ServerRegion = .all
     @State private var consentAlert = false
     private var lastGame: GameEntry? {
-        store.state.games.filter { $0.lastLaunched != nil }.max { ($0.lastLaunched ?? .distantPast) < ($1.lastLaunched ?? .distantPast) }
+        store.lastPlayed
     }
     var body: some View {
         ScrollView {
@@ -154,11 +149,11 @@ struct ServerBrowser: View {
                         Label("Quick join",systemImage: "clock.arrow.circlepath").font(store.font(19,.bold))
                         if let game = lastGame {
                             HStack {
-                                Text("Last launched · \(game.name)").font(store.font(13))
+                                Text("Last played · \(game.name)").font(store.font(13))
                                 Spacer()
                                 NovaButton(title: "Join game",icon: "play.fill") { store.launch(game) }
                             }
-                        } else { Text("Launch a game from your library to enable quick join.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
+                        } else { Text("Play a game to enable quick join.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
                         if let last = store.state.lastServer {
                             HStack {
                                 Text("Last selected server · \(last.name)").font(store.font(13))

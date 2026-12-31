@@ -52,6 +52,14 @@ public static class Web {
         }
         return [];
     }
+    sealed record Universe(long? UniverseId);
+    sealed record Details(string? Name, long RootPlaceId);
+    sealed record Found(List<Details>? Data);
+    /// Which game a place belongs to. Throws when Roblox doesn't answer, so Nova can try again later.
+    public static async Task<RobloxPlace> FindPlace(string id) =>
+        (await Get<Universe>($"https://apis.roblox.com/universes/v1/places/{id}/universe")).UniverseId is { } universe
+        && (await Get<Found>($"https://games.roblox.com/v1/games?universeIds={universe}")).Data?.FirstOrDefault() is { Name: { } name } game
+            ? new(game.RootPlaceId.ToString(), name.Length > 70 ? name[..70] : name) : new(id, "Place " + id);
     sealed record Picture(long TargetId, string? State, string? ImageUrl);
     sealed record Pictures(List<Picture>? Data);
     static readonly Dictionary<string, (string Link, DateTime Found)> Known = []; // Roblox's picture links expire.

@@ -118,7 +118,7 @@ struct LibraryView: View {
                             VStack(alignment: .leading,spacing: 8) {
                                 Image(systemName: filter == "Recent" ? "clock" : "square.grid.2x2")
                                     .font(.system(size: 25)).foregroundStyle(store.accent)
-                                Text(filter == "Recent" ? "No launches yet" : "No games found")
+                                Text(filter == "Recent" ? "No games played yet" : "No games found")
                                     .font(store.font(17,.semibold))
                                 Text("Try another filter or add a game using its Roblox link.")
                                     .font(store.font(13)).foregroundStyle(.white.opacity(0.74))

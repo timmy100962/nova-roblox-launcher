@@ -169,6 +169,7 @@ struct PresetGallery: View {
                         }
                     }
                 }
+                if category == "Fonts" { FontTips(downloader: store.modDownloader) }
                 Text("Presets change selected assets. Build the copy to use them. Graphics flags require Apply flags.")
                     .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }

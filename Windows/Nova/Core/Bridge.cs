@@ -22,8 +22,8 @@ public static class Bridge {
     /// Gives the chat page the message channel it knows from the Mac's web view.
     public const string Chat = """
         ;(()=>{const waiting=new Map();let number=0;
-        window.chrome.webview.addEventListener('message',({data})=>{const w=waiting.get(data.id);if(!w)return;waiting.delete(data.id);if(data.error)w.reject(Error(data.error));else w.resolve(data.result);});
-        window.webkit={messageHandlers:{nova:{postMessage:m=>new Promise((resolve,reject)=>{waiting.set(++number,{resolve,reject});window.chrome.webview.postMessage({...m,id:number});})}}};
+        window.chrome.webview.addEventListener('message',({data})=>{const w=waiting.get(data.call);if(!w)return;waiting.delete(data.call);if(data.error)w.reject(Error(data.error));else w.resolve(data.result);});
+        window.webkit={messageHandlers:{nova:{postMessage:m=>new Promise((resolve,reject)=>{waiting.set(++number,{resolve,reject});window.chrome.webview.postMessage({...m,call:number});})}}};
         })();
         """;
 }

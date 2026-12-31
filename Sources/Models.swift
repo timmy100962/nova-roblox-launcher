@@ -87,7 +87,10 @@ struct GameEntry: Codable, Identifiable, Equatable {
     var placeID: String
     var privateLink: String? = nil
     var favorite = false
+    /// When you played it last, from Nova or straight from Roblox.
     var lastLaunched: Date? = nil
+    /// Nova added it by itself, because you played it.
+    var seen: Bool? = nil
     var pageURL: URL { URL(string: "https://www.roblox.com/games/\(placeID)")! }
     var launchURL: URL {
         if let privateLink, let url = RobloxLinks.privateURL(privateLink) { return url }
@@ -464,6 +467,8 @@ struct LauncherState: Codable {
     var dailyChallenges: DailyChallengeProgress? = nil
     var gameHUD: GameHUDPreferences? = nil
     var appearance: LauncherAppearance? = nil
+    /// Games in Roblox's log up to here are already in your list.
+    var playedUntil: Date? = nil
     var lastServer: ServerBookmark? = nil
     var serverHistory: [ServerBookmark]? = nil
     var savedServers: [ServerBookmark]? = nil
@@ -481,4 +486,9 @@ struct LauncherState: Codable {
     var importedFonts: [String: String] = [:]
     var showThumbnails = true
     var schema = 1
+    /// Puts a server on top of the recently joined ones.
+    mutating func remember(_ server: ServerBookmark) {
+        lastServer = server
+        serverHistory = Array(([server] + (serverHistory ?? []).filter { $0.placeID != server.placeID || $0.serverID != server.serverID }).prefix(12))
+    }
 }

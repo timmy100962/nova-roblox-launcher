@@ -59,7 +59,7 @@ Nova is open source under the [MIT License](LICENSE). Parts made by others are l
 3. Open Appearance to preview sidebar or top navigation, cards or lists, compact spacing, and a color, gradient, image or looping muted video. Apply saves the layout to Nova.
 4. Theme Studio and Cursor Lab style Nova's colors, fonts, shaders and pointer effects.
 5. In Roblox Mods, select a preset or choose a TTF/OTF font (a .zip from a font site is fine), PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. The crosshair and game shaders on the same page need no build.
-6. Servers lists public servers by place ID. Quick join remembers games launched through Nova and the last public server selected in Nova. If Roblox is already open, Join sends it to the new server, so you leave the game you're in. Servers may fill or close.
+6. Servers lists public servers by place ID. Quick join remembers the last game you played and the last public server you were in. If Roblox is already open, Join sends it to the new server, so you leave the game you're in. Servers may fill or close.
 
 ## Region lookup
 
@@ -73,7 +73,7 @@ Optional graphics flags affect all Roblox launches on this Mac. Nova asks before
 
 ## Assets and guide
 
-The Guide page includes a walkthrough and links to Google Fonts, OpenGameArt, Kenney and Freesound. Check each asset's license and attribution requirements. Nova's cursor art, textures and sound effects are original, and so are 39 of its 73 fonts. The other 34 are free fonts with [their own licenses](Resources/Presets/Fonts/Open/LICENSES.txt). The font presets cover basic Latin characters.
+The Guide page includes a walkthrough and links to Google Fonts, OpenGameArt, Kenney and Freesound. Check each asset's license and attribution requirements. Nova's cursor art, textures and sound effects are original, and so are 39 of its 76 fonts. The other 37 are free fonts with [their own licenses](Resources/Presets/Fonts/Open/LICENSES.txt). The font presets cover basic Latin characters.
 
 ## Build and test
 
@@ -167,7 +167,7 @@ These are in Roblox Mods.
 
 ## Shader and font galleries
 
-Theme Studio includes 24 GPU shader looks and 73 fonts: 34 free ones made by
+Theme Studio includes 24 GPU shader looks and 76 fonts: 37 free ones made by
 other people, from cartoon and handwriting to horror and pixels, and 39 of
 Nova's own. The free ones are under the SIL Open Font License or the Apache
 License, listed in Resources/Presets/Fonts/Open/LICENSES.txt.
@@ -175,6 +175,9 @@ Choose a shader to apply its colors and effect to Nova. Appearance offers an
 icon rail with dot-matrix labels inspired by retro sidebars. Select a font
 in the gallery for Nova or for the Roblox mod profile. Press Add your own to put
 your own font in the gallery, as a TTF, OTF or .zip. It stays on your computer.
+Popular fonts from DaFont, like Starborn and Minecraftia, are one press away. They
+are free for personal use only, so Nova downloads them from DaFont for you and
+doesn't include them.
 Nova's fonts cover basic
 Latin characters and are available in the preset gallery too.
 
@@ -197,7 +200,9 @@ the same way, on top of the window. Very bright choices are darkened so the text
 stays readable. Very dark game pictures can let some of it show through.
 
 To know whether a game or the home page is showing, Nova reads the newest Roblox
-log in ~/Library/Logs/Roblox. It only looks for that and doesn't keep or send it.
+log in ~/Library/Logs/Roblox. From the same log it sees which game and server you
+join, also when you start it from Roblox itself, and puts the game under Recent.
+That list stays on your computer. Nova asks Roblox for the game's name.
 
 For an experience you own, Game HUD
 can export an optional Roblox Studio lighting script with eight looks. These
@@ -238,7 +243,7 @@ The HUD is a separate macOS window, and fullscreen behavior can vary.
 
 Game HUD settings let you show, hide and reorder tabs, choose the opening tab,
 and apply Minimal, Explorer or All tabs profiles. Quick includes searchable
-favorites and recent games. Servers includes saved and recent server joins.
+favorites and recent games, and the game you're in. Servers includes saved and recent server joins.
 Tools includes a session clock, countdown, stopwatch and laps, plus HUD
 appearance controls. Skies and Cursors have the same choices as Roblox Mods.
 Notes stores a local checklist on this Mac. The AFK
@@ -265,7 +270,9 @@ no password or invite.
 Everyone starts in Global chat, where each message shows who wrote it. Click a name
 to chat privately instead. New group makes a group from people you already chat with:
 they get an invitation, old messages are not copied, and your private chats stay as
-they are. You can also add friends and send game invites.
+they are. You can also add friends and send game invites. An invite starts with the
+server you're in. In a private or reserved server it starts with the game's page,
+and when you aren't playing, with the game you played last.
 
 Private chats and groups can have voice calls. They go through a relay, so players
 never see each other's internet address. The Call button is hidden until the person

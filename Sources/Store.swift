@@ -102,6 +102,7 @@ final class LauncherStore: ObservableObject {
         }
     }
 
+    lazy var gameWatch = GameWatch(store: self)
     lazy var gameOverlay = GameOverlayController(store: self)
     lazy var gameShaders = GameShaderController(store: self)
     lazy var crosshairs = CrosshairController(store: self)
@@ -202,6 +203,7 @@ final class LauncherStore: ObservableObject {
             state.games[i].name = title.isEmpty ? "Place \(valid)" : String(title.prefix(70))
             state.games[i].placeID = valid
             state.games[i].privateLink = privateLink
+            state.games[i].seen = nil // It's yours now.
         } else {
             state.games.insert(GameEntry(name: title.isEmpty ? "Place \(valid)" : String(title.prefix(70)),
                                          placeID: valid, privateLink: privateLink, favorite: true), at: 0)

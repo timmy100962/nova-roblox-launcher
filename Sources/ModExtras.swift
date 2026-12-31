@@ -77,7 +77,7 @@ final class ModDownloader: ObservableObject {
     @Published private(set) var installed = false
     private weak var store: LauncherStore?
     private var task: Task<Void, Never>?, folder: URL?
-    private let transfer = ModTransfer()
+    private let transfer = ModTransfer(), fontSite = ModTransfer(site: "dafont.com", name: "DaFont")
     init(store: LauncherStore) { self.store = store }
 
     func get(_ link: String) {
@@ -106,6 +106,14 @@ final class ModDownloader: ObservableObject {
         work("Opening \(file.lastPathComponent)…") {
             if ModFiles.isFont(file.lastPathComponent) { try self.use(font: file) }
             else { try await self.unpack(file, title: ModFiles.title(file.lastPathComponent), in: self.newFolder()) }
+        }
+    }
+    func get(_ tip: FontTip) {
+        reset()
+        work("Getting \(tip.name)…") { [fontSite] in
+            let file = try self.newFolder().appendingPathComponent("font.zip")
+            try await fontSite.file(URL(string: "https://dl.dafont.com/dl/?f=\(tip.id)")!, to: file) { _ in }
+            try self.use(font: file)
         }
     }
     private func use(font file: URL) throws {
@@ -197,6 +205,42 @@ final class ModDownloader: ObservableObject {
     }
 }
 
+/// Fonts that many players use, but that nobody may hand out inside an app. Nova gets one from DaFont, where its maker put it, when you press it.
+struct FontTip: Identifiable {
+    /// DaFont's own name for it, and the macOS name of the font.
+    let id: String, font: String, name: String, author: String, detail: String
+    static let all: [FontTip] = [
+        .init(id: "starborn", font: "Starborn", name: "Starborn", author: "Hawtpixel", detail: "Bubbly, with stars"),
+        .init(id: "minecraftia", font: "Minecraftia-Regular", name: "Minecraftia", author: "Andrew Tyler", detail: "Like Minecraft"),
+        .init(id: "bubblegum", font: "BubbleGum", name: "BubbleGum", author: "Big Typephoon", detail: "Fat cartoon letters"),
+        .init(id: "sundori", font: "Sundori-Regular", name: "Sundori", author: "Achmad Yani", detail: "Retro. No numbers"),
+        .init(id: "sundries_script", font: "Sundries-Script", name: "Sundries Script", author: "Angin Studio", detail: "Old-school script"),
+        .init(id: "daydream", font: "Daydream", name: "Daydream", author: "NendesKombet", detail: "Handwritten. No numbers"),
+        .init(id: "advero", font: "Advero-Regular", name: "Advero", author: "Rantautype Studio", detail: "Futuristic blocks")
+    ]
+}
+/// The fonts from DaFont that you don't have yet.
+struct FontTips: View {
+    @EnvironmentObject var store: LauncherStore
+    @ObservedObject var downloader: ModDownloader
+    @State private var asked = false
+    private var left: [FontTip] { FontTip.all.filter { store.state.importedFonts[$0.font] == nil } }
+    var body: some View {
+        if !left.isEmpty || asked {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Popular fonts from DaFont").font(store.font(14, .bold))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 190, maximum: 280), spacing: 8)], spacing: 8) {
+                    ForEach(left) { tip in ModTile(name: tip.name, detail: "\(tip.detail)\nby \(tip.author)", icon: "arrow.down.circle", busy: downloader.busy) { asked = true; downloader.get(tip) } }
+                }
+                if asked, !downloader.message.isEmpty { Text(downloader.message).font(store.font(12, .medium)).foregroundStyle(downloader.failed ? Color(hex: "#FFB4A8") : store.accent) }
+                if asked, downloader.installed { HUDBuildCopy(done: "This font is in your copy.") }
+                Text("Free for personal use only, so they can't come with Nova. Press one, and Nova downloads it from DaFont to your fonts. If you make money with what you do, ask the maker first.")
+                    .fixedSize(horizontal: false, vertical: true).font(store.font(11)).foregroundStyle(.white.opacity(0.74))
+            }
+        }
+    }
+}
+
 /// Mods to start with. Nova downloads them from their own pages, so the makers get the credit and the download counts.
 private struct ModTip: Identifiable {
     let id: Int, name: String, author: String, icon: String
@@ -279,16 +323,23 @@ struct GetModsPanel: View {
         }
     }
     private func tile(_ name: String, _ detail: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        ModTile(name: name, detail: detail, icon: icon, busy: downloader.busy, action: action)
+    }
+}
+private struct ModTile: View {
+    @EnvironmentObject var store: LauncherStore
+    let name: String, detail: String, icon: String, busy: Bool, action: () -> Void
+    var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 Image(systemName: icon).foregroundStyle(store.accent).frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(name).font(store.font(13, .semibold)).lineLimit(1)
-                    Text(detail).font(store.font(11)).foregroundStyle(.white.opacity(0.74)).lineLimit(1)
+                    Text(detail).font(store.font(11)).foregroundStyle(.white.opacity(0.74)).lineLimit(detail.contains("\n") ? 2 : 1)
                 }
                 Spacer(minLength: 0)
             }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain).disabled(downloader.busy).opacity(downloader.busy ? 0.5 : 1)
+        }.buttonStyle(.plain).disabled(busy).opacity(busy ? 0.5 : 1)
     }
 }
 

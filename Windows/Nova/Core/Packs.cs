@@ -156,6 +156,15 @@ public static partial class ModFiles {
 }
 
 /// Gets mods from GameBanana, or from a file you have, and keeps them.
+/// Fonts that many players use, but that nobody may hand out inside an app. Nova gets one from DaFont, where its maker put it, when you press it.
+public sealed record FontTip(string Id, string Name, string Author, string Detail) {
+    public static readonly FontTip[] All = [
+        new("starborn", "Starborn", "Hawtpixel", "Bubbly, with stars"), new("minecraftia", "Minecraftia", "Andrew Tyler", "Like Minecraft"), new("bubblegum", "BubbleGum", "Big Typephoon", "Fat cartoon letters"),
+        new("sundori", "Sundori", "Achmad Yani", "Retro. No numbers"), new("sundries_script", "Sundries Script", "Angin Studio", "Old-school script"), new("daydream", "Daydream", "NendesKombet", "Handwritten. No numbers"),
+        new("advero", "Advero", "Rantautype Studio", "Futuristic blocks")
+    ];
+}
+
 public sealed class Shop {
     public sealed record Choice(string Name, string Detail, Func<Pack?> Take);
     readonly string packs, work; readonly IHost host; int number;
@@ -191,19 +200,24 @@ public sealed class Shop {
         using var reply = Ask($"https://gamebanana.com/apiv11/Mod/{id}/ProfilePage"); var page = GameBanana.Page(new StreamReader(reply.Content.ReadAsStream()).ReadToEnd(), id);
         return Offer([.. page.Files.Select(f => new Choice(f.Name, Size(f.Size), () => Get(page, f)))]);
     });
+    public Task<Pack?> Get(FontTip tip) => Run(() => {
+        Choices = []; Message = $"Getting {tip.Name}…"; if (Directory.Exists(work)) Directory.Delete(work, true);
+        var file = Temporary(".zip"); using (var reply = Ask("https://dl.dafont.com/dl/?f=" + tip.Id, site: "dafont.com", name: "DaFont")) Save(reply.Content.ReadAsStream(), file, Math.Min(reply.Content.Headers.ContentLength ?? 19_000_000, 19_000_000));
+        Take(ModFiles.Unpack(file, Temporary(""))); Font = (tip.Name, Font!.Value.File); return null;
+    });
     public Task<Pack?> Pick(int index) => Run(() => (Choices.ElementAtOrDefault(index) ?? throw new NovaException("Pick one of the choices.")).Take());
     public Task<Pack?> Open(string file) => Run(() => { Choices = []; if (new FileInfo(file).Length > 600_000_000) throw new NovaException("That file is too large."); return ModFiles.IsArchive(file) ? Unpack(file, ModFiles.Title(file), null) : Take([(file, file)]); });
     Pack? Take(List<(string, string)> files) { Font = ModFiles.Font(files) ?? throw new NovaException("Nova found no sky, cursor, texture, sound or font for Roblox in this file."); return null; }
     static string Size(long bytes) => bytes < 1_000_000 ? $"{Math.Max(1, bytes / 1000)} KB" : $"{bytes / 1_000_000} MB";
     Pack? Offer(List<Choice> found) { if (found.Count == 1) return found[0].Take(); Choices = found; return null; }
 
-    /// Only GameBanana itself may answer.
-    HttpResponseMessage Ask(string url, long? from = null, long? to = null) {
+    /// Only the site itself may answer.
+    HttpResponseMessage Ask(string url, long? from = null, long? to = null, string site = "gamebanana.com", string name = "GameBanana") {
         using var ask = new HttpRequestMessage(HttpMethod.Get, url); if (from != null) ask.Headers.Range = new(from, to);
         var reply = client.Send(ask, HttpCompletionOption.ResponseHeadersRead);
         try {
-            if (reply.RequestMessage?.RequestUri is not { Scheme: "https" } end || end.Host != "gamebanana.com" && !end.Host.EndsWith(".gamebanana.com")) throw new NovaException("The download came from a different site, so Nova stopped it.");
-            if ((int)reply.StatusCode != (from == null ? 200 : 206)) throw new NovaException((int)reply.StatusCode == 404 ? "GameBanana can't find this mod." : $"GameBanana didn't answer ({(int)reply.StatusCode}). Try again in a minute.");
+            if (reply.RequestMessage?.RequestUri is not { Scheme: "https" } end || end.Host != site && !end.Host.EndsWith("." + site)) throw new NovaException("The download came from a different site, so Nova stopped it.");
+            if ((int)reply.StatusCode != (from == null ? 200 : 206)) throw new NovaException((int)reply.StatusCode == 404 ? $"{name} can't find this file." : $"{name} didn't answer ({(int)reply.StatusCode}). Try again in a minute.");
             return reply;
         } catch { reply.Dispose(); throw; }
     }

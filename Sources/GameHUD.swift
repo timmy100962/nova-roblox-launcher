@@ -530,9 +530,6 @@ struct HUDQuickJoin: View {
     @EnvironmentObject var store: LauncherStore
     @State private var filter = "Favorites"
     @State private var query = ""
-    private var lastGame: GameEntry? {
-        store.state.games.filter { $0.lastLaunched != nil }.max { ($0.lastLaunched ?? .distantPast) < ($1.lastLaunched ?? .distantPast) }
-    }
     private var games: [GameEntry] {
         let list: [GameEntry]
         if filter == "Favorites" { list = store.state.games.filter(\.favorite) }
@@ -543,7 +540,8 @@ struct HUDQuickJoin: View {
         ScrollView {
             VStack(alignment: .leading,spacing: 12) {
                 Text("Quick join").font(store.font(18,.bold))
-                if let lastGame {
+                PlayingNow(watch: store.gameWatch)
+                if let lastGame = store.lastPlayed {
                     NovaButton(title: "Join \(lastGame.name)",icon: "play.fill",primary: true) { store.launch(lastGame) }
                 }
                 if let last = store.state.lastServer {
@@ -636,7 +634,7 @@ struct HUDCursors: View {
 }
 
 /// Builds the copy without leaving the game. The new one starts the next time Roblox opens.
-private struct HUDBuildCopy: View {
+struct HUDBuildCopy: View {
     @EnvironmentObject var store: LauncherStore
     let done: String
     var body: some View {
@@ -647,7 +645,7 @@ private struct HUDBuildCopy: View {
                     // The first time, the Mods page explains what a copy is.
                     if store.managedRecord == nil { store.gameOverlay.openSettings(.mods) } else { store.buildManagedRoblox(open: true) }
                 }.disabled(store.modBusy)
-                Text("This isn't in your copy yet. Roblox closes and opens again, so you leave this game.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                Text("This isn't in your copy yet. Roblox closes and opens again, so you leave your game.").font(store.font(12)).foregroundStyle(.white.opacity(0.74))
             }
             if store.modBuildFailed, let message = store.modBuildMessage { Text(message).font(store.font(12)).foregroundStyle(Color(hex: "#FFD078")) }
         }

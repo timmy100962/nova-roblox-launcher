@@ -4,9 +4,9 @@ const host=window.chrome.webview,mode=location.search.slice(1),isHud=mode==='hud
 const waiting=new Map(),pictures=new Map(),lives=new Set();
 let state,current,number=0,noticeTimer;
 
-function ask(action,extra={}){return new Promise((resolve,reject)=>{waiting.set(++number,{resolve,reject});host.postMessage({id:number,action,...extra});});}
+function ask(action,extra={}){return new Promise((resolve,reject)=>{waiting.set(++number,{resolve,reject});host.postMessage({...extra,action,call:number});});} // Not "id": games, notes and mods have one of their own.
 host.addEventListener('message',({data})=>{
-  if(data.id){const w=waiting.get(data.id);waiting.delete(data.id);if(data.error)w?.reject(Error(data.error));else w?.resolve(data.result);}
+  if(data.call){const w=waiting.get(data.call);waiting.delete(data.call);if(data.error)w?.reject(Error(data.error));else w?.resolve(data.result);}
   else if(data.state)update(data.state);
   else if(data.page)go(data.page);
 });
@@ -82,6 +82,8 @@ function loadPicture(place){
 
 const byPlayed=games=>games.filter(g=>g.played).sort((a,b)=>b.played.localeCompare(a.played));
 const play=g=>act('play',{id:g.id},'Opening '+g.name+'…'),join=s=>act('join',{place:s.place,server:s.server,name:s.name},'Opening server…');
+// The game you're in.
+const playingNow=()=>live(s=>s.playing,g=>g&&el('div',{className:'row playing'},art(g),el('div',{className:'grow'},el('small',{className:'accent'},'Playing now'),el('strong',{className:'clip'},g.name))));
 const favorite=g=>symbol(g.favorite?'starred':'star','Favorite '+g.name,()=>act('favorite',{id:g.id}),g.favorite?'gold':'',{'aria-pressed':String(g.favorite)});
 const filters={All:games=>games,Favorites:games=>games.filter(g=>g.favorite),Recent:byPlayed};
 // The filter, the search box and the games. `card` draws one.
@@ -209,6 +211,9 @@ function getMods(){
     live(s=>s.shop.busy,busy=>el('div',{className:'tiles small-tiles'},tips.map(([id,name,author,icon])=>{const t=tile(false,()=>get('gamebanana.com/mods/'+id),'wide',svg(icon),el('div',{className:'grow'},el('strong',{className:'clip'},name),el('small',{className:'clip'},'by '+author)));t.disabled=busy;t.removeAttribute('aria-pressed');return t;}))),
     small("These mods are made by other people, not by Nova. Nova only downloads files that GameBanana's virus scan marked as clean, only keeps pictures and sounds, and never runs anything from them."));
 }
+const fontTips=()=>live(s=>[s.ownFont,s.shop,s.mods.font],([mine,shop,font])=>{const left=state.options.fontTips.filter(t=>t.name!==mine);
+  return [el('h3',{},'Popular fonts from DaFont'),el('div',{className:'tiles small-tiles'},left.map(t=>{const b=tile(false,()=>act('fontGet',{id:t.id}),'wide',svg('download'),el('div',{className:'grow'},el('strong',{className:'clip'},t.name),el('small',{className:'clip'},t.detail),el('small',{className:'clip'},'by '+t.author)));b.disabled=shop.busy;b.removeAttribute('aria-pressed');return b;})),shop.message&&el('p',{className:shop.busy?'busy':'good'},shop.message),shop.message&&font==='My file'&&nextStep(),
+    small("Free for personal use only, so they can't come with Nova. Press one, and Nova downloads it from DaFont. It takes the place of the last font you added. If you make money with what you do, ask the maker first.")];});
 const yourMods=()=>live(s=>s.packs,packs=>packs.length&&panel(title('Your mods','layers'),
   text('Everything you downloaded is here. Turn a mod on or off, then press Build and open Roblox at the top. A sky is six pictures, one for each side, and only one sky can be on. Built-in choices take priority.'),
   packs.map(p=>[line(),el('div',{className:'row'},toggle('',p.on,on=>act('pack',{id:p.id,on})),el('div',{className:'grow'},el('strong',{},`${p.name} · ${p.kinds}`),p.credit&&el('small',{},p.credit)),
@@ -223,7 +228,7 @@ const visited=new Set();
 
 const pages={
   home:{name:'Home',sub:'Your games and Nova friends',draw(){return [
-    el('div',{className:'row between'},el('div',{},eyebrow('Nova home'),el('h1',{},'Play and connect')),button('Background','themes',()=>go('appearance'))),
+    el('div',{className:'row between'},el('div',{},eyebrow('Nova home'),el('h1',{},'Play and connect')),button('Background','themes',()=>go('appearance'))),playingNow(),
     live(s=>s.live.roblox,ok=>!ok&&panel('',row(el('span',{className:'grow'},"Roblox isn't installed on this PC yet."),button('Get Roblox','out',()=>act('open',{what:'roblox'}),true)))),
     el('div',{className:'row between'},title('Nova friends','people'),button('Social','chat',()=>go('chat'))),text('Chat with everyone who uses Nova, privately or in a group.'),row(button('Start chatting','add',()=>go('chat'))),line(),
     el('div',{className:'row between'},el('h2',{className:'large'},'Your games'),button('Add game','plus',()=>editGame())),
@@ -242,7 +247,7 @@ const pages={
       const guess=el('input',{type:'text',placeholder:'Your answer','aria-label':'Answer for '+p.title}),hint=text('','accent'),said=text(''),check=async()=>{if(guess.value.trim()&&await act('daily',{index,guess:guess.value})===false)said.textContent='Not quite. Try again.';};guess.onkeydown=e=>{if(e.key==='Enter')check();};
       return live(s=>s.daily.completed.includes(index),done=>panel(title(p.title,done?'check':'pad'),el('p',{className:'prompt'},p.prompt),done?text('Completed','accent'):[guess,row(button('Check','check',check,true),button('Hint','bulb',()=>{hint.textContent=hint.textContent?'':p.hint;})),hint,said]));}))];}},
   servers:{name:'Servers',sub:'Browse public servers and rejoin a saved instance',draw(){return [
-    panel(title('Quick join','clock'),live(s=>[byPlayed(s.games)[0],s.lastServer],([g,last])=>[g?el('div',{className:'row between'},el('span',{},'Last launched · '+g.name),button('Join game','play',()=>play(g))):text('Launch a game from your library to enable quick join.'),
+    panel(title('Quick join','clock'),live(s=>[byPlayed(s.games)[0],s.lastServer],([g,last])=>[g?el('div',{className:'row between'},el('span',{},'Last played · '+g.name),button('Join game','play',()=>play(g))):text('Play a game to enable quick join.'),
       last&&[el('div',{className:'row between'},el('span',{},'Last selected server · '+last.name),button('Rejoin server','reload',()=>join(last))),small('A server may close or fill before you rejoin.')]])),
     live(s=>[s.saved,s.history],([saved,history])=>(saved.length||history.length)&&panel(title('Saved servers','star'),saved.length?saved.map(s=>server(s,s.name,s.server.slice(0,8))):small('Star a search result to save it.'),history.length&&[line(),title('Recently joined','clock'),history.map(s=>server(s,s.name,s.server.slice(0,8)))])),
     panel(title('Find a server','servers'),finder(),small('Public lists come from Roblox. Region results are approximate and depend on the lookup service.'))];}},
@@ -286,7 +291,7 @@ const pages={
       row(button('Reset theme','reset',async()=>{if(await sure('Reset the theme?','Your game library stays intact.','Reset theme')){act('theme',{name:'Nova Violet'});act('theme',{font:''});}})),
       panel(title('Shader presets','sparkles'),text("Apply one of these color palettes to Nova. The moving backgrounds are only in the Mac version."),live(s=>[s.theme.accent,s.theme.background],([a,b])=>el('div',{className:'tiles palettes'},palettes.map(([name,accent,second,background])=>el('article',{className:'tile'+(a===accent&&b===background?' on':'')},(()=>{const p=el('div',{className:'preview'});p.style.background=`radial-gradient(90% 120% at 90% 0,${accent}99,transparent),radial-gradient(80% 110% at 0 110%,${second}80,transparent),${background}`;return p;})(),el('strong',{},name),row(button('Apply','check',()=>act('theme',{accent,second,background})))))))),
       panel(title('Color system','themes'),live(s=>s.theme,t=>[['accent','Accent'],['second','Secondary'],['background','Background'],['surface','Surface']].map(([key,label])=>color(label,t[key],v=>act('theme',{[key]:v}))))),
-      panel(title('Font gallery','font'),live(s=>s.ownFont,()=>text(allFonts().length+' fonts. Use one in Nova, or pick it for Roblox and build the copy.')),row(find,button('Add your own','folder',()=>act('modFile',{kind:'font'})),live(s=>s.theme.font,f=>f&&button("Use the PC's own font",'reset',()=>act('theme',{font:''})))),live(s=>[s.theme.font,s.ownFont],()=>{draw();return grid;}),small("Nova's fonts cover basic Latin letters. 34 of them are free fonts by other people, and their licenses come with Nova. A font you add stays on this PC."))];}},
+      panel(title('Font gallery','font'),live(s=>s.ownFont,()=>text(allFonts().length+' fonts. Use one in Nova, or pick it for Roblox and build the copy.')),row(find,button('Add your own','folder',()=>act('modFile',{kind:'font'})),live(s=>s.theme.font,f=>f&&button("Use the PC's own font",'reset',()=>act('theme',{font:''})))),fontTips(),live(s=>[s.theme.font,s.ownFont],()=>{draw();return grid;}),small("Nova's fonts cover basic Latin letters. 37 of them are free fonts by other people, and their licenses come with Nova. A font you add stays on this PC."))];}},
   guide:{name:'Guide',sub:'Get started and find customization resources',draw(){
     const steps=[['Add a game','Open Library, press +, then paste a Roblox game link or place ID. Star your favorites and press Play to launch.','library'],['Arrange your window','In Appearance, switch between sidebar and top navigation, choose cards or a list, and pick a color or picture behind it.','appearance'],['Choose Roblox assets','In Roblox Mods, try a preset or pick your own TTF/OTF font, PNG cursor and OGG sound. Brick Clatter targets the legacy death sound. Some games use their own assets.','mods'],
       ['Build and launch','Use Build modded copy and review the confirmation. Close Roblox before launching the copy. Your original installation stays where it is.','mods'],['Find a server','In Servers, enter a place ID and browse public servers. Rejoin your last selected instance if it is still open. Region lookup is optional and uses a third-party service.','servers'],['Style Nova','Theme Studio controls the colors and font in Nova. To change how Roblox looks, use Game shaders in Roblox Mods.','themes']];
@@ -301,7 +306,7 @@ const pages={
   // The HUD's own tabs.
   quick:{draw(){let list='Favorites';const find=el('input',{type:'text',placeholder:'Search games','aria-label':'Search games',oninput(){draw();}}),picker=el('div'),box=stack();
     const draw=()=>{picker.replaceChildren(choice('Games',['Favorites','Recent'],list,l=>{list=l;draw();}));const games=filters[list](state.games).filter(g=>g.name.toLowerCase().includes(find.value.trim().toLowerCase()));box.replaceChildren(...(games.length?games.map(g=>el('div',{className:'row'},el('span',{className:'grow clip'},g.name),favorite(g),button('Play','play',()=>play(g)))):[text(list==='Recent'?'Games you play show up here.':'Star a game in Nova to see it here.')]));};
-    return [el('h2',{},'Quick join'),picker,find,live(s=>s.games,()=>{draw();return box;}),live(s=>s.lastServer,last=>last&&row(button('Rejoin last server','reload',()=>join(last))))];}},
+    return [el('h2',{},'Quick join'),playingNow(),picker,find,live(s=>s.games,()=>{draw();return box;}),live(s=>s.lastServer,last=>last&&row(button('Rejoin last server','reload',()=>join(last))))];}},
   hudServers:{draw(){let list='Saved';const picker=el('div'),box=stack(),draw=()=>{picker.replaceChildren(choice('Server list',['Saved','Recent'],list,l=>{list=l;draw();}));const all=list==='Saved'?state.saved:state.history;box.replaceChildren(...(all.length?all.map(s=>server(s,s.name,s.server.slice(0,8))):[text(list==='Saved'?'Star a server to save it here.':'Servers you join show up here.')]));};
     return [picker,live(s=>[s.saved,s.history],()=>{draw();return box;}),line(),finder()];}},
   hudCircle:{draw(){return [walk(),row(button('AFK settings','settings',()=>act('show',{page:'circle'})))];}},

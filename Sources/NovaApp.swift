@@ -103,7 +103,7 @@ struct NovaRoot: View {
         .sheet(item: $store.editingGame) { game in GameEditor(game: game).environmentObject(store) }
         .onAppear {
             guard !didAppear else { return }; didAppear = true
-            store.gameOverlay.refresh(); store.gameShaders.refresh(); store.crosshairs.refresh()
+            store.gameOverlay.refresh(); store.gameShaders.refresh(); store.crosshairs.refresh(); store.gameWatch.start()
             if store.theme.intro && !reduceMotion && !store.theme.lowPower {
                 intro = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {

@@ -53,14 +53,14 @@ sealed class NovaView : WebView2 {
         return CoreWebView2.Environment.CreateWebResourceResponse(new MemoryStream(body), 200, "OK", headers);
     }
     async void Answer(string json, bool chat, Action<string> reply) {
-        JsonNode? id = null; JsonObject answer;
+        JsonNode? call = null; JsonObject answer;
         try {
             var m = JsonNode.Parse(json) as JsonObject ?? throw new NovaException("Unknown request.");
-            id = m["id"]?.DeepClone(); m["compact"] = mode != ""; m["from"] = mode;
+            call = m["call"]?.DeepClone(); m["compact"] = mode != ""; m["from"] = mode;
             if (chat && !Launcher.ChatActions.Contains(m["action"]?.ToString() ?? "")) throw new NovaException("Unknown request.");
             answer = new() { ["result"] = await nova.Handle(m) };
         } catch (Exception e) { answer = new() { ["error"] = e is NovaException ? e.Message : "Something went wrong: " + e.Message }; }
-        answer["id"] = id;
+        answer["call"] = call;
         if (!IsDisposed) reply(answer.ToJsonString());
     }
     public void Send(JsonObject message) { if (!IsDisposed && CoreWebView2 is { } web) web.PostWebMessageAsJson(message.ToJsonString()); }

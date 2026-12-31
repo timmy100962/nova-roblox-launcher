@@ -56,6 +56,9 @@ static class Program {
         nova.Nova.Got(await nova.Nova.Shop.Open(star)); await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = Mods.Own }); await Js("go('themes')");
         Check(await Page("document.querySelector('.fonts article strong')?.textContent==='Star'&&[...document.fonts].some(f=>f.family.includes('My file')&&f.status==='loaded')"), "your own font shows: " + nova.Nova.Shop.Message + await Js("JSON.stringify([...document.fonts].filter(f=>f.status!=='unloaded').map(f=>f.family+f.status).slice(0,3))"));
         await Js("document.querySelector('.fonts').scrollIntoView()"); await Picture("own-font"); nova.Nova.State.Mods.Font = Mods.Original; await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = "" });
+        // Games have an id of their own. It once took the place of the message's number, so the page never heard back.
+        await Js("window.r='';ask('favorite',{id:state.games[0].id}).then(()=>window.r='answered')"); Check(await Page("window.r==='answered'", 5), "the page hears back when it asks something about a game");
+        await Js("window.r='';ask('fontGet',{id:'none'}).catch(e=>window.r=e.message)"); Check(await Page("window.r==='Unknown font.'", 5), "and why something didn't work");
         await Js("go('chat')");
         Check(await Until(() => chat != null), "the chat page opens");
         for (var i = 0; i < 100 && await chat!.Js("document.body.innerText.includes('Get my code')") != "true"; i++) await Task.Delay(100);
@@ -101,6 +104,11 @@ static class Program {
             var client = Native.Client(roblox); Check(nova.Hud.Bounds == HudWindow.Place(client, nova.Nova.State.Hud, Native.GetDpiForWindow(roblox) / 96f), "the HUD is in its corner");
             await Task.Delay(1500); var middle = new Rectangle(client.X + client.Width / 2 - 100, client.Y + client.Height / 2 - 60, 200, 120); using var plain = Shot("game-plain"); var before = Average(plain, middle);
             async Task Ask(string action, object? extra = null) { var m = System.Text.Json.JsonSerializer.SerializeToNode(extra ?? new { })!.AsObject(); m["action"] = action; await nova.Nova.Handle(m); }
+
+            // Joining a game, the way Roblox writes it down. Its name comes from Roblox, or it waits when Roblox doesn't answer GitHub's PCs.
+            RobloxPlace? real = null; try { real = await Web.FindPlace("920587237"); } catch (NovaException) { }
+            File.AppendAllText(Path.Combine(logs, "0.1_Player_TEST_last.log"), $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss.fff}Z,1.5,abc,6 [FLog::Output] ! Joining game 'b529252d-3b78-4fea-9e82-907d6a97b2f9' place 920587237 at 10.0.0.1\n");
+            Check(real == null || await Until(() => nova.Nova.Playing?.Place == real, 20) && nova.Nova.State.Games.Single(g => g.Place == real.Root).Played != null && nova.Nova.State.LastServer?.Server.StartsWith("b529252d") == true, $"Nova sees which game you join: {real}, {nova.Nova.Playing}");
 
             await Ask("shader", new { look = "Moonlight" });
             Check(await Until(() => nova.Shaders.Current?.Frames > 60, 40), $"Moonlight is drawn on Roblox: {nova.Shaders.Current?.Frames} pictures, {nova.Shaders.Message}");

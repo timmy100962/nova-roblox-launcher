@@ -232,6 +232,7 @@ struct FontGallery: View {
                     TextField("Search fonts",text: $query).textFieldStyle(.nova)
                     NovaButton(title: "Add your own",icon: "plus") { store.importFont() }
                 }
+                FontTips(downloader: store.modDownloader)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 190,maximum: 280),spacing: 10)],spacing: 10) {
                     ForEach(fonts) { font in
                         VStack(alignment: .leading,spacing: 8) {

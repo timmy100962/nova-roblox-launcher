@@ -47,6 +47,7 @@ private struct HomeFeed: View {
                     Spacer()
                     NovaButton(title: "Background", icon: "paintpalette") { backgroundEditor = true }
                 }
+                PlayingNow(watch: store.gameWatch)
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Label("Nova friends", systemImage: "person.2.fill").font(store.font(19,.bold))

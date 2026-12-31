@@ -12,7 +12,7 @@ static class Serve {
         const send=async m=>(await fetch('/ask'+(chat?parent.location.search?'?page&small':'?page':location.search),{method:'POST',body:JSON.stringify(m)})).json();
         const tell=data=>listeners.forEach(f=>f({data}));
         const poll=async()=>{const r=await send({action:'state'});const now=JSON.stringify(r.result);if(now!==last){last=now;tell({state:r.result});}};
-        window.chrome={webview:{addEventListener:(_,f)=>listeners.push(f),postMessage:async m=>{const r=await send(m);if(!chat)await poll();tell({id:m.id,...r});}}};
+        window.chrome={webview:{addEventListener:(_,f)=>listeners.push(f),postMessage:async m=>{const r=await send(m);if(!chat)await poll();tell({call:m.call,...r});}}};
         if(!chat)setInterval(poll,1000);})();
         """;
     public static async Task Run(int port) {
@@ -26,7 +26,7 @@ static class Serve {
             var context = await listener.GetContextAsync(); var path = context.Request.Url!.AbsolutePath; var reply = context.Response;
             byte[] body;
             if (path == "/ask") {
-                var m = JsonNode.Parse(await new StreamReader(context.Request.InputStream).ReadToEndAsync())!.AsObject(); m.Remove("id");
+                var m = JsonNode.Parse(await new StreamReader(context.Request.InputStream).ReadToEndAsync())!.AsObject();
                 var from = context.Request.Url.Query; m["compact"] = from is "?hud" or "?chat" or "?page&small"; m["from"] = from.TrimStart('?');
                 JsonObject answer;
                 try {

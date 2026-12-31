@@ -204,15 +204,18 @@ enum ModFiles {
 
 /// Downloads from GameBanana only.
 final class ModTransfer: Sendable {
+    /// The only site that may answer.
+    private let site: String, name: String
+    init(site: String = "gamebanana.com", name: String = "GameBanana") { self.site = site; self.name = name }
     private let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 60; c.httpCookieStorage = nil // The time limit is for a stalled download, not a slow one.
         return URLSession(configuration: c)
     }()
-    private static func check(_ response: URLResponse?, part: Bool) throws {
-        guard let http = response as? HTTPURLResponse, http.url?.scheme == "https", let host = http.url?.host, host == "gamebanana.com" || host.hasSuffix(".gamebanana.com") else {
+    private func check(_ response: URLResponse?, part: Bool) throws {
+        guard let http = response as? HTTPURLResponse, http.url?.scheme == "https", let host = http.url?.host, host == site || host.hasSuffix("." + site) else {
             throw RobloxModError.message("The download came from a different site, so Nova stopped it.")
         }
-        guard http.statusCode == (part ? 206 : 200) else { throw RobloxModError.message(http.statusCode == 404 ? "GameBanana can't find this mod." : "GameBanana didn't answer (\(http.statusCode)). Try again in a minute.") }
+        guard http.statusCode == (part ? 206 : 200) else { throw RobloxModError.message(http.statusCode == 404 ? "\(name) can't find this file." : "\(name) didn't answer (\(http.statusCode)). Try again in a minute.") }
     }
     private static func request(_ url: URL, _ range: Range<Int>?) -> URLRequest {
         var r = URLRequest(url: url)
@@ -221,17 +224,17 @@ final class ModTransfer: Sendable {
     }
     func data(_ url: URL, range: Range<Int>? = nil) async throws -> Data {
         let (data, response) = try await session.data(for: Self.request(url, range))
-        try Self.check(response, part: range != nil); return data
+        try check(response, part: range != nil); return data
     }
     func file(_ url: URL, range: Range<Int>? = nil, to target: URL, progress: @escaping @Sendable (Double) -> Void) async throws {
         let box = Box()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-                let task = session.downloadTask(with: Self.request(url, range)) { file, response, error in
+                let task = session.downloadTask(with: Self.request(url, range)) { [self] file, response, error in
                     box.watch = nil
                     done.resume(with: Result {
                         if let error { throw (error as? URLError)?.code == .cancelled ? CancellationError() : error }
-                        try Self.check(response, part: range != nil)
+                        try check(response, part: range != nil)
                         guard let file else { throw CocoaError(.fileNoSuchFile) }
                         try FileManager.default.moveItem(at: file, to: target)
                     })

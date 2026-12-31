@@ -13,33 +13,38 @@ public static class CirclePath {
 /// Reads from Roblox's own log whether a game ("UGCGame") or the home page ("LuaApp") is showing.
 public sealed class RobloxStage {
     const string Mark = "setStage: (stage:";
-    readonly string folder; string? file, stage; long offset; string rest = "";
+    readonly string folder; string? stage; long offset; string rest = "";
+    public string? File { get; private set; }
+    /// What the last read found, with whole lines.
+    public string News { get; private set; } = "";
     public RobloxStage(string folder) { this.folder = folder; Look(); }
     static string? Latest(string text) {
         for (var at = text.LastIndexOf(Mark, StringComparison.Ordinal); at >= 0; at = at == 0 ? -1 : text.LastIndexOf(Mark, at - 1, StringComparison.Ordinal))
             if (text.IndexOf(')', at) is > 0 and var end) return text[(at + Mark.Length)..end];
         return null;
     }
+    public static List<FileInfo> Logs(string folder) {
+        try { return [.. new DirectoryInfo(folder).EnumerateFiles("*_Player_*").Where(f => !f.Name.Contains("CrashHandler"))]; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return [];
+    }
     /// Finds the log Roblox is writing now. shortcut: the newest one, so with two Robloxes open it follows the last one that started.
     public void Look() {
-        string? newest = null;
-        try {
-            newest = new DirectoryInfo(folder).EnumerateFiles("*_Player_*").Where(f => !f.Name.Contains("CrashHandler")).MaxBy(f => f.LastWriteTimeUtc)?.FullName;
-        } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        if (newest != file) { file = newest; offset = 0; rest = ""; stage = null; }
+        var newest = Logs(folder).MaxBy(f => f.LastWriteTimeUtc)?.FullName;
+        if (newest != File) { File = newest; offset = 0; rest = ""; stage = null; }
     }
     public string? Read() {
-        if (file == null) Look();
-        if (file == null) return stage;
+        News = "";
+        if (File == null) Look();
+        if (File == null) return stage;
         try {
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = new FileStream(File, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             stream.Seek(offset, SeekOrigin.Begin);
             using var copy = new MemoryStream(); stream.CopyTo(copy);
             if (copy.Length == 0) return stage;
             offset += copy.Length;
-            var text = rest + Encoding.UTF8.GetString(copy.GetBuffer(), 0, (int)copy.Length);
-            stage = Latest(text) ?? stage;
-            rest = text.Length > 60 ? text[^60..] : text; // A line can arrive in two parts.
+            News = rest + Encoding.UTF8.GetString(copy.GetBuffer(), 0, (int)copy.Length);
+            stage = Latest(News) ?? stage;
+            rest = News[(News.LastIndexOf('\n') + 1)..]; // A line can arrive in two parts.
         } catch (IOException) { } catch (UnauthorizedAccessException) { }
         return stage;
     }

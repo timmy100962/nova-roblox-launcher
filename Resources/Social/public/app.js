@@ -105,9 +105,9 @@ function personActions(p){
       await api('/api/block',{id:p.id});goto(GLOBAL,true);state.peopleAt=0;await refresh();render();},'danger'));
 }
 async function invitePrompt(){
-  let preset='';try{preset=(await bridge('context')).invite||'';}catch{}
-  const link=prompt('Roblox game or server link to share:',preset);if(!link)return;
-  await api('/api/message',{room:state.room,text:'Game invite',invite:link});await loadMessages();render();notice('Invite sent.');
+  let preset='',game='';try{({invite:preset='',game=''}=await bridge('context'));}catch{}
+  const link=prompt(game?`Invite to ${game}. Press OK, or paste another link:`:'Roblox game or server link to share:',preset);if(!link)return;
+  await api('/api/message',{room:state.room,text:game&&link===preset?'Game invite · '+game:'Game invite',invite:link});await loadMessages();render();notice('Invite sent.');
 }
 async function loadMessages(){const room=state.room,open=await api('/api/messages',{room});
   state.read?.set(room,open.last);if(room===state.room)state.open=open;}

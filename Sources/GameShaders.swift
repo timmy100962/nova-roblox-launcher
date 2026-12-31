@@ -364,29 +364,36 @@ final class GameShaderGPU: @unchecked Sendable {
 /// Reads from Roblox's own log whether a game ("UGCGame") or the home page ("LuaApp") is showing.
 struct RobloxStage {
     let folder: URL
-    private var file: URL?, offset: UInt64 = 0, rest = "", stage: String?
+    private(set) var file: URL?
+    /// What the last read found, with whole lines.
+    private(set) var news = ""
+    private var offset: UInt64 = 0, rest = "", stage: String?
     init(folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Roblox", isDirectory: true)) { self.folder = folder; look() }
     static func latest(in text: String) -> String? {
         guard let start = text.range(of: "setStage: (stage:", options: .backwards), let end = text[start.upperBound...].firstIndex(of: ")") else { return nil }
         return String(text[start.upperBound..<end])
     }
+    var logs: [(file: URL, date: Date)] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .filter { $0.lastPathComponent.contains("_Player_") && !$0.lastPathComponent.contains("CrashHandler") }
+            .map { ($0, (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+    }
     /// Finds the log Roblox is writing now. shortcut: the newest one, so with two Robloxes open it follows the last one that wrote.
     mutating func look() {
-        let logs = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
-        func date(_ url: URL) -> Date { (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast }
-        let newest = logs.filter { $0.lastPathComponent.contains("_Player_") && !$0.lastPathComponent.contains("CrashHandler") }.max { date($0) < date($1) }
+        let newest = logs.max { $0.date < $1.date }?.file
         if newest?.lastPathComponent != file?.lastPathComponent { file = newest; offset = 0; rest = ""; stage = nil }
     }
     mutating func read() -> String? {
+        news = ""
         if file == nil { look() }
         guard let file, let handle = try? FileHandle(forReadingFrom: file) else { return stage }
         defer { try? handle.close() }
         try? handle.seek(toOffset: offset)
         guard let new = try? handle.readToEnd(), !new.isEmpty else { return stage }
         offset += UInt64(new.count)
-        let text = rest + String(decoding: new, as: UTF8.self)
-        stage = Self.latest(in: text) ?? stage
-        rest = String(text.suffix(60)) // A line can arrive in two parts.
+        news = rest + String(decoding: new, as: UTF8.self)
+        stage = Self.latest(in: news) ?? stage
+        rest = news.lastIndex(of: "\n").map { String(news[news.index(after: $0)...]) } ?? news // A line can arrive in two parts.
         return stage
     }
 }

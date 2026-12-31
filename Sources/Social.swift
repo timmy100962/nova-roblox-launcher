@@ -109,15 +109,6 @@ extension LauncherStore {
     func openSocialChat(_ id: String) {
         socialFocusID = id; navigate(.social)
     }
-    var socialInvite: String {
-        if let s = state.lastServer, RobloxLinks.validID(s.placeID) != nil, ServerLookup.validServerID(s.serverID) {
-            return "https://www.roblox.com/games/start?placeId=\(s.placeID)&gameInstanceId=\(s.serverID)"
-        }
-        if let game = state.games.filter({ $0.lastLaunched != nil }).max(by: { ($0.lastLaunched ?? .distantPast) < ($1.lastLaunched ?? .distantPast) }) {
-            return game.pageURL.absoluteString
-        }
-        return ""
-    }
 }
 
 struct SocialWebView: NSViewRepresentable {
@@ -203,7 +194,7 @@ struct SocialWebView: NSViewRepresentable {
                     replyHandler(nil, "Invalid Roblox invite."); return
                 }
                 replyHandler(NSWorkspace.shared.open(url), nil)
-            case "context": replyHandler(["invite": store?.socialInvite ?? ""], nil)
+            case "context": let invite = store?.socialInvite; replyHandler(["invite": invite?.link ?? "", "game": invite?.game ?? ""], nil)
             default: replyHandler(nil, "Unknown action.")
             }
         }
