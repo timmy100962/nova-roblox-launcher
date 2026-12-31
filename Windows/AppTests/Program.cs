@@ -113,6 +113,7 @@ static class Program {
             async Task Mouse(Point at, Point by = default) { SetCursorPos(at.X, at.Y); await Task.Delay(200); mouse_event(2, 0, 0, 0, 0); await Task.Delay(300); if (by != default) { SetCursorPos(at.X + by.X, at.Y + by.Y); await Task.Delay(300); } mouse_event(4, 0, 0, 0, 0); await Task.Delay(300); }
             var scale = Native.GetDpiForWindow(roblox) / 96f; var gap = (int)(8 * scale); Rectangle spot = nova.Chat.Bounds, near = nova.Hud.Bounds;
             Check(nova.Chat.Visible && spot.Size == new Size((int)(42 * scale), (int)(42 * scale)) && (spot.Right + gap == near.Left || near.Right + gap == spot.Left) && spot.Top == near.Top, $"the chat button is beside the HUD: {spot}, {near}");
+            Check(nova.Chat.Region is { } round && !round.IsVisible(2, 2) && round.IsVisible(spot.Width / 2, 2), "the button is round");
             await Mouse(new(spot.X + spot.Width / 2, spot.Y + spot.Height / 2));
             Check(await Until(() => nova.Nova.State.Chat.Open && nova.Chat.Height > 300, 5) && client.Contains(nova.Chat.Bounds) && !nova.Chat.Bounds.IntersectsWith(nova.Hud.Bounds), $"a click opens the chat there: {nova.Chat.Bounds}"); await Task.Delay(3000); using (Shot("game-chat-open")) { }
             var was = nova.Chat.Location; await Mouse(new(was.X + 60, was.Y + 18), new(-90, 20)); var now2 = nova.Chat.Location;

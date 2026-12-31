@@ -130,7 +130,12 @@ sealed class HudWindow : Form {
     }
     protected override bool ShowWithoutActivation => true; // The game keeps the keyboard.
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x8 | 0x80; return p; } } // On top, and not in Alt + Tab.
-    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.RoundCorners(Handle); }
+    /// Round corners, as on the Mac. shortcut: Windows cuts along whole pixels, use a see-through window if the edge looks rough.
+    protected override void OnSizeChanged(EventArgs e) {
+        base.OnSizeChanged(e); var d = Math.Min(Math.Min(Width, Height), (int)(42 * scale)); if (d < 2) return;
+        using var shape = new System.Drawing.Drawing2D.GraphicsPath(); shape.AddArc(0, 0, d, d, 180, 90); shape.AddArc(Width - d, 0, d, d, 270, 90); shape.AddArc(Width - d, Height - d, d, d, 0, 90); shape.AddArc(0, Height - d, d, d, 90, 90); shape.CloseFigure();
+        var old = Region; Region = new(shape); old?.Dispose();
+    }
     /// Where the panel goes on a game that fills `client`. The chat gets the HUD as its `next`, and sits beside it until you drag it away.
     public static Rectangle Place(Rectangle client, Hud look, float scale, Hud? next = null) {
         int Px(int points) => (int)(points * scale); var (wide, high) = next == null ? look.Open ? (400, 480) : (156, 42) : look.Open ? (340, 480) : (42, 42);

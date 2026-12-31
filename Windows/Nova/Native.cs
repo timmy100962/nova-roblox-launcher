@@ -40,7 +40,6 @@ static class Native {
     public static readonly nint OnTop = -1;
 
     public static void DarkTitle(nint window) { var on = 1; DwmSetWindowAttribute(window, 20, ref on, sizeof(int)); }
-    public static void RoundCorners(nint window) { var round = 2; DwmSetWindowAttribute(window, 33, ref round, sizeof(int)); } // Windows 11 only. Windows 10 ignores it.
     /// The window without its invisible borders: the part that a picture of it shows.
     public static Rectangle Frame(nint window) => DwmGetWindowAttribute(window, 9, out var r, Marshal.SizeOf<Rect>()) == 0 ? r.Box : Rectangle.Empty;
     /// The window without its title bar, on the screen. Empty when it can't be seen.
