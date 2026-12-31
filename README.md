@@ -72,7 +72,7 @@ Optional graphics flags affect all Roblox launches on this Mac. Nova asks before
 
 ## Assets and guide
 
-The Guide page includes a walkthrough and links to Google Fonts, OpenGameArt, Kenney and Freesound. Check each asset's license and attribution requirements. Nova's bundled fonts, cursor art, textures and sound effects are original. The font presets cover basic Latin characters.
+The Guide page includes a walkthrough and links to Google Fonts, OpenGameArt, Kenney and Freesound. Check each asset's license and attribution requirements. Nova's cursor art, textures and sound effects are original, and so are 39 of its 73 fonts. The other 34 are free fonts with [their own licenses](Resources/Presets/Fonts/Open/LICENSES.txt). The font presets cover basic Latin characters.
 
 ## Build and test
 
@@ -166,7 +166,10 @@ These are in Roblox Mods.
 
 ## Shader and font galleries
 
-Theme Studio includes 24 GPU shader looks and 39 original display fonts.
+Theme Studio includes 24 GPU shader looks and 73 fonts: 34 free ones made by
+other people, from cartoon and handwriting to horror and pixels, and 39 of
+Nova's own. The free ones are under the SIL Open Font License or the Apache
+License, listed in Resources/Presets/Fonts/Open/LICENSES.txt.
 Choose a shader to apply its colors and effect to Nova. Appearance offers an
 icon rail with dot-matrix labels inspired by retro sidebars. Select a font
 in the gallery for Nova or for the Roblox mod profile. The fonts cover basic

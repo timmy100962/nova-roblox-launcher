@@ -227,6 +227,9 @@ if CommandLine.arguments.count > 1 {
     for font in BuiltInAssets.fonts {
         let data = try BuiltInAssets.data(font.file, root: assets)
         require(data.starts(with: [0, 1, 0, 0]), "Valid TrueType header")
+        // The gallery asks for a font by its file's name, and macOS shows a plain one instead when that isn't what the font calls itself.
+        let own = CTFontManagerCreateFontDescriptorFromData(data as CFData).map { CTFontCopyPostScriptName(CTFontCreateWithFontDescriptor($0, 12, nil)) as String }
+        require(own == ((font.file as NSString).lastPathComponent as NSString).deletingPathExtension, "\(font.name) is found by its name: \(own ?? "none")")
     }
     for cursor in BuiltInAssets.cursors {
         let data = try BuiltInAssets.data(cursor.file, root: assets)

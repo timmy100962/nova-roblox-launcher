@@ -1,3 +1,7 @@
+Nova Launcher for Mac contains 34 free fonts made by other people. Their licenses
+are in Resources/Presets/Fonts/Open/LICENSES.txt, and inside the app in
+Contents/Resources/Presets/Fonts/Open/LICENSES.txt.
+
 Nova Launcher for Windows contains these parts made by other people.
 
 ==============================================================================

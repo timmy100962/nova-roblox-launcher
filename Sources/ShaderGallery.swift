@@ -226,14 +226,14 @@ struct FontGallery: View {
         Panel {
             VStack(alignment: .leading,spacing: 14) {
                 Label("Font gallery",systemImage: "textformat").font(store.font(20,.bold))
-                Text("\(BuiltInAssets.fonts.count) original display fonts. Use them in Nova or select one for the Roblox mod copy.")
+                Text("\(BuiltInAssets.fonts.count) fonts. Use one in Nova, or pick it for Roblox and build the copy.")
                     .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                 TextField("Search fonts",text: $query).textFieldStyle(.nova)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 190,maximum: 280),spacing: 10)],spacing: 10) {
                     ForEach(fonts) { font in
                         let ps = ((font.file as NSString).lastPathComponent as NSString).deletingPathExtension
                         VStack(alignment: .leading,spacing: 8) {
-                            Text("NOVA  0123").font(.custom(ps,size: 19)).lineLimit(1)
+                            Text("Nova 0123").font(.custom(ps,size: 19)).lineLimit(1)
                                 .frame(maxWidth: .infinity,minHeight: 44,alignment: .leading)
                                 .foregroundStyle(store.accent)
                             Text(font.name).font(store.font(14,.semibold))
@@ -246,7 +246,7 @@ struct FontGallery: View {
                     }
                 }
                 if fonts.isEmpty { Text("No matching fonts.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
-                Text("Display fonts cover basic Latin. Roblox changes require building the copy.")
+                Text("They cover basic Latin letters. The first \(BuiltInAssets.fonts.filter { $0.file.contains("/Open/") }.count) are free fonts by other people, and their licenses come with Nova.")
                     .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }
