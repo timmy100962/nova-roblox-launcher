@@ -464,7 +464,7 @@ final class SkyMatcher: @unchecked Sendable {
         let copy = Squares(mean: mean.at, range: range.at, wide: s.wide, high: s.high, top: s.top)
         lock.withLock { busy = true; answer = nil }
         let work = { [self] in
-            let results = NSLock(); var top: SkyMatch?
+            let results = NSLock(), helpers = helpers; var top: SkyMatch? // The helpers have to exist before the parts start: made by all of them at once, they crashed Nova.
             DispatchQueue.concurrentPerform(iterations: Self.parts) { part in
                 let m = helpers[part], marks = Grid(count, UInt8(0)); var starts: [SkyMatch] = []
                 m.gather(copy, part: part)
