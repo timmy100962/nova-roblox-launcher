@@ -342,6 +342,9 @@ let loose = try ModFiles.looks(in: mod.appendingPathComponent("loose"), title: "
 require(loose.map(\.name) == ["Night"] && loose[0].files.map(\.path).sorted() == RobloxSky.faces.map(RobloxSky.path).sorted(), "Six loose files are a sky: \(loose)")
 require(try! ModFiles.looks(in: mod.appendingPathComponent("short"), title: "Short").isEmpty, "Five sides are no sky")
 fails("Damaged archives are refused") { try ModFiles.unpack(mod.appendingPathComponent("two/setup.exe"), to: mod.appendingPathComponent("bad")) }
+// A font has no place in a mod, so it is looked for by itself. The plain one wins, and the hidden files macOS adds don't count.
+for name in ["__MACOSX/._Star.ttf", "Star-Bold.ttf", "Star-Regular.otf", "Star-Regular.ttf", "license.txt"] { try put(Data([0, 1, 0, 0]), "font/" + name, in: mod) }
+require(ModFiles.font(in: mod.appendingPathComponent("font"))?.lastPathComponent == "Star-Regular.ttf" && ModFiles.font(in: mod.appendingPathComponent("two")) == nil, "Finds the plain font")
 
 // A stand-in Roblox gets everything at once.
 func dds(_ kind: String, _ blocks: Int, last: [UInt8]) -> Data {

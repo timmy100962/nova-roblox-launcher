@@ -51,6 +51,11 @@ static class Program {
         if (link != null) try { using var client = new HttpClient(); reply = ((int)(await client.GetAsync(link)).StatusCode).ToString(); } catch (HttpRequestException e) { reply = e.Message; }
         var pictures = await Js("JSON.stringify([...document.images].map(i=>new URL(i.src).host+' '+i.naturalWidth))"); Check(reply != "200" || pictures.Contains("rbxcdn.com 256"), $"game pictures show: {pictures}, picture server: {reply}");
         foreach (var page in new[] { "library", "servers", "mods", "circle", "daily", "hud", "appearance", "themes", "guide", "settings" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
+        // Your own font, in the zip it was downloaded in. The gallery shows it first, in its own letters.
+        var star = Path.Combine(data, "star.zip"); using (var zip = System.IO.Compression.ZipFile.Open(star, System.IO.Compression.ZipArchiveMode.Create)) using (var s = zip.CreateEntry("Star.ttf").Open()) s.Write(ModBuilder.Font("Lobster"));
+        nova.Nova.Got(await nova.Nova.Shop.Open(star)); await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = Mods.Own }); await Js("go('themes')");
+        Check(await Page("document.querySelector('.fonts article strong')?.textContent==='Star'&&[...document.fonts].some(f=>f.family.includes('My file')&&f.status==='loaded')"), "your own font shows: " + nova.Nova.Shop.Message + await Js("JSON.stringify([...document.fonts].filter(f=>f.status!=='unloaded').map(f=>f.family+f.status).slice(0,3))"));
+        await Js("document.querySelector('.fonts').scrollIntoView()"); await Picture("own-font"); nova.Nova.State.Mods.Font = Mods.Original; await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = "" });
         await Js("go('chat')");
         Check(await Until(() => chat != null), "the chat page opens");
         for (var i = 0; i < 100 && await chat!.Js("document.body.innerText.includes('Get my code')") != "true"; i++) await Task.Delay(100);

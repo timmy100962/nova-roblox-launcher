@@ -6,6 +6,10 @@ struct NovaPreset: Identifiable {
     let detail: String
     let file: String
     let icon: String
+    /// The macOS name of a font you added yourself. Its file is in Nova's own folder.
+    var added: String? = nil
+    /// The macOS name of a font. Nova's own files are called the same.
+    var font: String { added ?? ((file as NSString).lastPathComponent as NSString).deletingPathExtension }
 }
 
 enum BuiltInAssets {

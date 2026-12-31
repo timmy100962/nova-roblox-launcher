@@ -188,14 +188,14 @@ sealed class ModBuilder(string folder) {
     }
 
     public string Own(string kind) => Path.Combine(folder, "mod-" + kind);
-    public static string Filter(string kind) => kind switch { "font" => "Fonts|*.ttf;*.otf", "cursor" => "PNG pictures|*.png", "sound" => "OGG sounds|*.ogg", "mod" => "Mods|*.zip;*.rar;*.7z", _ => throw new NovaException("Unknown request.") };
+    public static string Filter(string kind) => kind switch { "font" => "Fonts|*.ttf;*.otf;*.zip;*.rar;*.7z", "cursor" => "PNG pictures|*.png", "sound" => "OGG sounds|*.ogg", "mod" => "Mods and fonts|*.zip;*.rar;*.7z;*.ttf;*.otf", _ => throw new NovaException("Unknown request.") };
     /// Checks a file you picked and keeps a copy of it.
     public void Keep(string kind, string file) {
-        if (new FileInfo(file).Length > (kind == "font" ? 12_000_000 : kind == "sound" ? 8_000_000 : 2_000_000)) throw new NovaException("That file is too large.");
+        if (new FileInfo(file).Length > (kind == "sound" ? 8_000_000 : 2_000_000)) throw new NovaException("That file is too large.");
         var data = File.ReadAllBytes(file); bool Starts(params byte[] with) => data.AsSpan().StartsWith(with);
-        var good = kind switch { "font" => Starts(0, 1, 0, 0) || Starts("OTTO"u8.ToArray()), "sound" => Starts("OggS"u8.ToArray()), _ => Starts(0x89, 0x50, 0x4E, 0x47) };
+        var good = kind == "sound" ? Starts("OggS"u8.ToArray()) : Starts(0x89, 0x50, 0x4E, 0x47);
         if (good && kind == "cursor") try { using var image = Image.FromStream(new MemoryStream(data)); good = image.Width <= 1024 && image.Height <= 1024; } catch (ArgumentException) { good = false; }
-        if (!good) throw new NovaException(kind switch { "font" => "Choose a valid TTF or OTF font.", "sound" => "Choose a valid OGG sound.", _ => "Choose a PNG picture up to 1024 pixels." });
+        if (!good) throw new NovaException(kind == "sound" ? "Choose a valid OGG sound." : "Choose a PNG picture up to 1024 pixels.");
         File.WriteAllBytes(Own(kind), data);
     }
 

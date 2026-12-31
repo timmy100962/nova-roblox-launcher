@@ -100,6 +100,8 @@ public sealed partial class NovaState {
     public Circle Circle { get; set; } = new();
     public Crosshair Crosshair { get; set; } = new();
     public Mods Mods { get; set; } = new();
+    /// What your own font is called, or nothing when you have none.
+    public string OwnFont { get; set; } = "";
     public Hud Hud { get; set; } = new();
     /// The chat button on the game. Until you drag it, it sits next to the HUD.
     public Hud Chat { get; set; } = new();
@@ -117,7 +119,8 @@ public sealed partial class NovaState {
         var plain = new Theme(); Theme ??= plain;
         Theme.Accent = Color(Theme.Accent) ?? plain.Accent; Theme.Second = Color(Theme.Second) ?? plain.Second; Theme.Background = Color(Theme.Background) ?? plain.Background; Theme.Surface = Color(Theme.Surface) ?? plain.Surface;
         Shader ??= new(); if (!Shader.Looks.Contains(Shader.Look)) Shader.Look = "Off"; Shader.Strength = Math.Clamp(Shader.Strength, 0, 1);
-        if (Theme.Font == null || !Mods.Choices["font"].Contains(Theme.Font)) Theme.Font = ""; Layout ??= new(); if (!Layout.Navs.Contains(Layout.Nav)) Layout.Nav = "Sidebar";
+        OwnFont ??= ""; if (OwnFont == "" && Mods?.Font == Mods.Own) OwnFont = "Your font"; // Older versions didn't keep its name.
+        if (Theme.Font == null || !Mods.Choices["font"].Contains(Theme.Font) && (Theme.Font != Mods.Own || OwnFont == "")) Theme.Font = ""; Layout ??= new(); if (!Layout.Navs.Contains(Layout.Nav)) Layout.Nav = "Sidebar";
         foreach (var h in new[] { Home ??= new(), Window ??= new() }) { if (!Home.Styles.Contains(h.Style)) h.Style = "Original"; h.Color = Color(h.Color) ?? "#10121E"; h.Second = Color(h.Second) ?? "#34245A"; }
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         foreach (var h in new[] { Hud ??= new(), Chat ??= new() }) { if (!Hud.Corners.Contains(h.Corner)) h.Corner = "topRight"; if (h is not { X: >= 0 and <= 1, Y: >= 0 and <= 1 }) h.X = h.Y = null; }

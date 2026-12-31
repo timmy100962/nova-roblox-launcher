@@ -18,6 +18,8 @@ public interface IHost {
     /// How wide or high a PNG or JPG is, whichever is more, and its RGBA pixels as a square.
     int PictureSide(byte[] picture);
     byte[] PictureSquare(byte[] picture, int side);
+    /// Keeps a copy of your own font.
+    void KeepFont(string file);
 }
 
 /// Nova's settings and everything its pages can ask for.
@@ -63,7 +65,9 @@ public sealed partial class Launcher(string folder, IHost host) {
         var mods = State.Mods; mods.Packs.RemoveAll(id => id == pack.Id || pack.OnlySky && Shop.Packs.Any(p => p.Id == id && p.OnlySky)); mods.Packs.Add(pack.Id);
         if (pack.Has("/sky512_")) mods.Sky = Mods.Original; if (pack.Has("/ArrowCursor.png")) mods.Cursor = Mods.Original; if (pack.Has("/MouseLockedCursor.png")) mods.ShiftLock = null;
     }
-    public JsonNode Got(Pack? pack) { if (pack != null) Use(pack); Save(); return pack != null; }
+    /// Your own font can be picked once you have one.
+    string[] Mine(string kind) => kind == "font" && State.OwnFont != "" ? [Mods.Own] : [];
+    public JsonNode Got(Pack? pack) { if (pack != null) Use(pack); if (Shop.Font is { } font) { host.KeepFont(font.File); State.OwnFont = ModFiles.Title(font.Name); State.Mods.Font = Mods.Own; } Save(); return pack != null; }
 
     public async Task<JsonNode?> Handle(JsonObject m) {
         var action = Text(m, "action") ?? "";
@@ -130,7 +134,7 @@ public sealed partial class Launcher(string folder, IHost host) {
                 State.Mods = new() { Font = s.Font, Cursor = s.Cursor, Sound = s.Sound, Texture = s.Texture, Quality = s.Quality, Smooth = s.Smooth }; break;
             }
             case "mods":
-                foreach (var (kind, names) in Mods.Choices) if (m.ContainsKey(kind)) State.Mods.Set(kind, OneOf(kind == "cursor" ? [Mods.Original, Mods.Colored, Mods.Drawn, .. names] : [Mods.Original, .. names], Text(m, kind)));
+                foreach (var (kind, names) in Mods.Choices) if (m.ContainsKey(kind)) State.Mods.Set(kind, OneOf(kind == "cursor" ? [Mods.Original, Mods.Colored, Mods.Drawn, .. names] : [Mods.Original, .. Mine(kind), .. names], Text(m, kind)));
                 if (Text(m, "sky") is { } sky && sky != Mods.Original) State.Mods.Packs.RemoveAll(id => Shop.Packs.Any(p => p.Id == id && p.Has("/sky512_") && p.OnlySky)); // One sky at a time.
                 if (m.ContainsKey("cursor")) { State.Mods.Tip = null; State.Mods.Aim = State.Mods.Cursor == Mods.Drawn ? State.Crosshair with { } : null; }
                 if (m.ContainsKey("sound")) State.Mods.Target = State.Mods.Sound == "Brick Clatter" ? "oof.ogg" : "ouch.ogg"; // The brick is meant for the old death sound.
@@ -167,7 +171,7 @@ public sealed partial class Launcher(string folder, IHost host) {
             }
             case "theme": {
                 if (Text(m, "name") is { } name) { State.Theme = (Theme.BuiltIn.FirstOrDefault(t => t.Name == name) ?? throw new NovaException("Unknown theme.")) with { Font = State.Theme.Font }; break; }
-                if (Text(m, "font") is { } font) { State.Theme.Font = OneOf(["", .. Mods.Choices["font"]], font); break; }
+                if (Text(m, "font") is { } font) { State.Theme.Font = OneOf(["", .. Mine("font"), .. Mods.Choices["font"]], font); break; }
                 var t = State.Theme;
                 State.Theme = new() { Name = "My colors", Accent = Color(Text(m, "accent") ?? t.Accent), Second = Color(Text(m, "second") ?? t.Second), Background = Color(Text(m, "background") ?? t.Background), Surface = Color(Text(m, "surface") ?? t.Surface), Font = t.Font };
                 break;

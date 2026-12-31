@@ -34,7 +34,7 @@ extension LauncherStore {
             var p = mods
             let list: [NovaPreset]
             switch kind {
-            case "Fonts": list = BuiltInAssets.fonts
+            case "Fonts": list = fonts
             case "Cursors": list = BuiltInAssets.cursors
             case "Sounds": list = BuiltInAssets.sounds
             default: list = BuiltInAssets.textures
@@ -42,8 +42,8 @@ extension LauncherStore {
             guard let item = list.first(where: { $0.id == id }) else { return }
             switch kind {
             case "Fonts":
-                p.fontData = try BuiltInAssets.data(item.file)
-                p.fontExtension = "ttf"; p.fontLabel = item.name; p.fontEnabled = true
+                p.fontData = try item.added == nil ? BuiltInAssets.data(item.file) : Data(contentsOf: directory.appendingPathComponent(item.file))
+                p.fontExtension = (item.file as NSString).pathExtension; p.fontLabel = item.name; p.fontEnabled = true
             case "Cursors":
                 p.cursorData = try BuiltInAssets.data(item.file)
                 p.cursorPresetName = item.name; p.cursorTip = nil; p.cursorEnabled = true
@@ -93,7 +93,7 @@ struct PresetGallery: View {
     private var items: [NovaPreset] {
         switch category {
         case "Cursors": return BuiltInAssets.cursors
-        case "Fonts": return BuiltInAssets.fonts
+        case "Fonts": return store.fonts
         case "Sounds": return BuiltInAssets.sounds
         case "Textures": return BuiltInAssets.textures
         default: return []
@@ -183,8 +183,7 @@ struct PresetGallery: View {
     }
     @ViewBuilder private func preview(_ item: NovaPreset) -> some View {
         if category == "Fonts" {
-            let name = ((item.file as NSString).lastPathComponent as NSString).deletingPathExtension
-            Text("Aa 123").font(.custom(name, size: 24))
+            Text("Aa 123").font(.custom(item.font, size: 24))
                 .frame(maxWidth: .infinity).frame(height: 55)
                 .foregroundStyle(store.accent)
         } else if category == "Cursors" || category == "Textures",

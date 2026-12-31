@@ -85,6 +85,15 @@ struct ModLook: Identifiable {
 enum ModFiles {
     static let archives: Set<String> = ["zip", "rar", "7z"]
     static func isArchive(_ name: String) -> Bool { archives.contains((name as NSString).pathExtension.lowercased()) && !(name as NSString).lastPathComponent.hasPrefix(".") && !name.contains("__MACOSX") }
+    static let fonts: Set<String> = ["ttf", "otf"]
+    static func isFont(_ name: String) -> Bool { fonts.contains((name as NSString).pathExtension.lowercased()) && !(name as NSString).lastPathComponent.hasPrefix(".") }
+    /// The font in a download. The plain one, if there are bold or slanted ones too.
+    static func font(in folder: URL) -> URL? {
+        // Some sites add the same TTF again, only renamed to OTF, so the TTF goes first.
+        func rank(_ path: String) -> (Int, Int, Int, String) { let name = (path as NSString).lastPathComponent.lowercased(); return (name.contains("regular") ? 0 : 1, name.count, name.hasSuffix(".ttf") ? 0 : 1, path) }
+        let all = FileManager.default.enumerator(atPath: folder.path)?.compactMap { $0 as? String } ?? []
+        return all.filter { isFont($0) && !$0.contains("__MACOSX") }.min { rank($0) < rank($1) }.map(folder.appendingPathComponent)
+    }
     static func title(_ name: String) -> String {
         let text = ((name as NSString).lastPathComponent as NSString).deletingPathExtension.replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
         return text.isEmpty ? "Mod" : String(text.prefix(60))

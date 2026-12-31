@@ -85,24 +85,22 @@ extension LauncherStore {
     func importRobloxAsset(_ kind: String) {
         let panel = NSOpenPanel()
         switch kind {
-        case "font": panel.allowedContentTypes = [UTType(filenameExtension: "ttf")!, UTType(filenameExtension: "otf")!]
+        case "font": panel.allowedContentTypes = Self.fontTypes
         case "cursor": panel.allowedContentTypes = [.png]
         default: panel.allowedContentTypes = [UTType(filenameExtension: "ogg")!]
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        if kind == "font" {
+            do { chooseBuiltIn("Fonts", try addFont(url).id) } catch { notify(error.localizedDescription) }
+            return
+        }
         do {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            let limit = kind == "font" ? 12_000_000 : kind == "cursor" ? 2_000_000 : 8_000_000
+            let limit = kind == "cursor" ? 2_000_000 : 8_000_000
             guard size > 0 && size <= limit else { notify("This file is too large."); return }
             let data = try Data(contentsOf: url)
             var p = mods
-            if kind == "font" {
-                guard let provider = CGDataProvider(data: data as CFData), CGFont(provider) != nil else {
-                    notify("This font could not be read."); return
-                }
-                p.fontData = data; p.fontExtension = url.pathExtension.lowercased()
-                p.fontLabel = url.lastPathComponent; p.fontEnabled = true
-            } else if kind == "cursor" {
+            if kind == "cursor" {
                 guard RobloxModBuilder.pngIsValid(data) else { notify("Choose a PNG up to 1024 × 1024."); return }
                 p.cursorData = data; p.cursorPresetName = nil; p.cursorTip = nil; p.cursorEnabled = true
             } else {
@@ -276,7 +274,7 @@ struct RobloxModsView: View {
                             Toggle("Replace UI fonts",isOn: store.modBinding(\.fontEnabled)).tint(store.accent)
                             Text(store.mods.fontLabel.isEmpty ? "No font selected" : store.mods.fontLabel)
                                 .font(store.font(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(2)
-                            NovaButton(title: "Choose TTF / OTF",icon: "folder") { store.importRobloxAsset("font") }
+                            NovaButton(title: "Choose TTF, OTF or ZIP",icon: "folder") { store.importRobloxAsset("font") }
                         }
                     }
                     Panel {

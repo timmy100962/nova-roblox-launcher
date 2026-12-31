@@ -261,22 +261,39 @@ final class LauncherStore: ObservableObject {
             notify(cursor ? "Cursor image imported." : "Background imported.")
         } catch { notify("Could not import image.") }
     }
+    /// What you can pick a font from. Font sites give you a zip.
+    static let fontTypes = (ModFiles.fonts.sorted() + ModFiles.archives.sorted()).compactMap { UTType(filenameExtension: $0) }
+    /// The fonts you added, then the ones that come with Nova.
+    var fonts: [NovaPreset] {
+        state.importedFonts.sorted { $0.key < $1.key }.map { NovaPreset(id: "added-" + $0.key, name: NSFont(name: $0.key, size: 12)?.displayName ?? $0.key, detail: "Added by you", file: $0.value, icon: "textformat", added: $0.key) } + BuiltInAssets.fonts
+    }
+    /// Keeps a TTF, an OTF or the zip it came in, so it stays in the galleries.
+    func addFont(_ url: URL) throws -> NovaPreset {
+        let fm = FileManager.default, temp = fm.temporaryDirectory.appendingPathComponent("NovaFont-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: temp) }
+        var file = url
+        if ModFiles.isArchive(url.lastPathComponent) {
+            try ModFiles.unpack(url, to: temp)
+            guard let inside = ModFiles.font(in: temp) else { throw RobloxModError.message("There is no TTF or OTF font in this file.") }
+            file = inside
+        }
+        guard try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 <= 12_000_000 else { throw RobloxModError.message("This font is too large.") }
+        let data = try Data(contentsOf: file)
+        guard let descriptor = CTFontManagerCreateFontDescriptorFromData(data as CFData),
+              let name = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String else { throw RobloxModError.message("This font could not be read. It may be damaged.") }
+        if state.importedFonts[name] == nil {
+            let filename = "\(UUID().uuidString).\(file.pathExtension.lowercased())", kept = directory.appendingPathComponent(filename)
+            try data.write(to: kept, options: .atomic)
+            CTFontManagerRegisterFontsForURL(kept as CFURL, .process, nil) // This fails when the Mac already has the font, which is fine.
+            guard NSFont(name: name, size: 14) != nil else { try? fm.removeItem(at: kept); throw RobloxModError.message("This font could not be read. It may be damaged.") }
+            state.importedFonts[name] = filename
+        }
+        return fonts.first { $0.added == name }!
+    }
     func importFont() {
-        guard let url = pickFile(types: [UTType(filenameExtension: "ttf")!, UTType(filenameExtension: "otf")!]) else { return }
-        do {
-            let filename = "\(UUID().uuidString).\(url.pathExtension.lowercased())"
-            let dest = directory.appendingPathComponent(filename)
-            try FileManager.default.copyItem(at: url, to: dest)
-            guard CTFontManagerRegisterFontsForURL(dest as CFURL, .process, nil),
-                  let descriptors = CTFontManagerCreateFontDescriptorsFromURL(dest as CFURL) as? [CTFontDescriptor],
-                  let descriptor = descriptors.first,
-                  let name = CTFontDescriptorCopyAttribute(descriptor, kCTFontNameAttribute) as? String,
-                  NSFont(name: name, size: 14) != nil else {
-                notify("This font could not be registered."); return
-            }
-            state.importedFonts[name] = filename; state.theme.fontName = name
-            notify("Font imported.")
-        } catch { notify("Could not import font.") }
+        guard let url = pickFile(types: Self.fontTypes) else { return }
+        do { let font = try addFont(url); state.theme.fontName = font.font; notify("\(font.name) added and used in Nova.") }
+        catch { notify(error.localizedDescription) }
     }
     func exportTheme(_ preset: LauncherTheme? = nil) {
         let panel = NSSavePanel()

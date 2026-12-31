@@ -220,25 +220,27 @@ struct FontGallery: View {
     @EnvironmentObject var store: LauncherStore
     @State private var query = ""
     private var fonts: [NovaPreset] {
-        BuiltInAssets.fonts.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+        store.fonts.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
     }
     var body: some View {
         Panel {
             VStack(alignment: .leading,spacing: 14) {
                 Label("Font gallery",systemImage: "textformat").font(store.font(20,.bold))
-                Text("\(BuiltInAssets.fonts.count) fonts. Use one in Nova, or pick it for Roblox and build the copy.")
+                Text("\(store.fonts.count) fonts. Use one in Nova, or pick it for Roblox and build the copy.")
                     .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
-                TextField("Search fonts",text: $query).textFieldStyle(.nova)
+                HStack {
+                    TextField("Search fonts",text: $query).textFieldStyle(.nova)
+                    NovaButton(title: "Add your own",icon: "plus") { store.importFont() }
+                }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 190,maximum: 280),spacing: 10)],spacing: 10) {
                     ForEach(fonts) { font in
-                        let ps = ((font.file as NSString).lastPathComponent as NSString).deletingPathExtension
                         VStack(alignment: .leading,spacing: 8) {
-                            Text("Nova 0123").font(.custom(ps,size: 19)).lineLimit(1)
+                            Text("Nova 0123").font(.custom(font.font,size: 19)).lineLimit(1)
                                 .frame(maxWidth: .infinity,minHeight: 44,alignment: .leading)
                                 .foregroundStyle(store.accent)
                             Text(font.name).font(store.font(14,.semibold))
                             HStack(spacing: 6) {
-                                NovaButton(title: "Nova") { store.state.theme.fontName = ps; store.notify("\(font.name) applied to Nova.") }
+                                NovaButton(title: "Nova") { store.state.theme.fontName = font.font; store.notify("\(font.name) applied to Nova.") }
                                 NovaButton(title: "Roblox") { store.chooseBuiltIn("Fonts",font.id); store.navigate(.mods) }
                             }
                         }.padding(10).frame(maxWidth: .infinity,alignment: .leading)
@@ -246,7 +248,7 @@ struct FontGallery: View {
                     }
                 }
                 if fonts.isEmpty { Text("No matching fonts.").font(store.font(13)).foregroundStyle(.white.opacity(0.74)) }
-                Text("They cover basic Latin letters. The first \(BuiltInAssets.fonts.filter { $0.file.contains("/Open/") }.count) are free fonts by other people, and their licenses come with Nova.")
+                Text("Nova's fonts cover basic Latin letters. \(BuiltInAssets.fonts.filter { $0.file.contains("/Open/") }.count) of them are free fonts by other people, and their licenses come with Nova. Fonts you add stay on this Mac.")
                     .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }

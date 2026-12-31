@@ -201,3 +201,32 @@ MainActor.assumeIsolated {
     guard token == "" else { fatalError("The chat login was not read") }
     print("Passed chat login checks.")
 }
+
+// A font comes as a TTF, an OTF or the zip it was downloaded in. Zips once ended in "Nova found nothing in here".
+MainActor.assumeIsolated {
+    let store = LauncherStore(), downloader = ModDownloader(store: store), fm = FileManager.default
+    let folder = fm.temporaryDirectory.appendingPathComponent("NovaFontTest-\(UUID().uuidString)", isDirectory: true)
+    defer { try? fm.removeItem(at: folder) }
+    let real = URL(fileURLWithPath: "Resources/Presets/Fonts/Open/LilitaOne.ttf"), inside = folder.appendingPathComponent("in")
+    try! fm.createDirectory(at: inside, withIntermediateDirectories: true)
+    try! fm.copyItem(at: real, to: inside.appendingPathComponent("Lilita.ttf"))
+    try! Data("not a font".utf8).write(to: inside.appendingPathComponent("Lilita Bold.otf"))
+    try! Data("free".utf8).write(to: inside.appendingPathComponent("license.txt"))
+    func zip(_ from: URL, _ name: String) -> URL { let to = folder.appendingPathComponent(name); _ = try! RobloxModBuilder.run("/usr/bin/ditto", ["-c", "-k", from.path, to.path]); return to }
+    @MainActor func open(_ file: URL) { downloader.openLocal(file); let limit = Date().addingTimeInterval(10); while downloader.busy, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
+    let count = store.fonts.count
+    open(zip(inside, "lilita.zip"))
+    guard downloader.installed, !downloader.failed, store.mods.fontEnabled, store.mods.fontData == (try! Data(contentsOf: real)), store.mods.fontExtension == "ttf" else { fatalError("A zipped font was not used: \(downloader.message)") }
+    guard store.fonts.count == count + 1, store.fonts[0].name == "Lilita One", NSFont(name: store.fonts[0].font, size: 12) != nil else { fatalError("The font is not in the gallery: \(store.fonts[0])") }
+    open(real)
+    guard downloader.installed, store.fonts.count == count + 1 else { fatalError("The same font was added twice") }
+    try! fm.removeItem(at: inside.appendingPathComponent("Lilita.ttf"))
+    open(zip(inside, "broken.zip"))
+    guard downloader.failed, !downloader.installed, store.fonts.count == count + 1 else { fatalError("A broken font was taken") }
+    try! fm.removeItem(at: inside.appendingPathComponent("Lilita Bold.otf"))
+    open(zip(inside, "none.zip"))
+    guard downloader.failed, downloader.message.contains("fonts") else { fatalError("An empty download says: \(downloader.message)") }
+    store.chooseBuiltIn("Fonts", store.fonts[0].id)
+    guard !store.modBuildFailed, store.mods.fontLabel == "Lilita One" else { fatalError("Your font can't be picked again") }
+    print("Passed own font checks.")
+}

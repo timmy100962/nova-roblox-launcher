@@ -31,7 +31,7 @@ sealed class MainWindow : Form, IHost {
         this.folder = folder; mods = new(folder); Nova = new(folder, this);
         Text = "Nova Launcher"; ClientSize = new(1120, 740); MinimumSize = new(640, 480); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ColorTranslator.FromHtml(Nova.State.Theme.Background); Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Controls.Add(View = new(Nova, "", Own)); Hud = new(Nova, folder); Chat = new(Nova, folder, true); Shaders = new(Nova, folder, logs);
+        Controls.Add(View = new(Nova, "", Own)); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs);
         Circle = new(() => finder.Front()?.Window); // The HUD doesn't count here: keys would go to it instead of the game.
         Nova.Changed += () => { Tick(); Tell(true); };
         timer.Tick += (_, _) => Tick();
@@ -86,6 +86,7 @@ sealed class MainWindow : Form, IHost {
     public string? RobloxFolder => ModBuilder.Installed();
     public int PictureSide(byte[] picture) => ModBuilder.Side(picture);
     public byte[] PictureSquare(byte[] picture, int side) => ModBuilder.Square(picture, side);
+    public void KeepFont(string file) => File.Copy(file, mods.Own("font"), true);
     string? Pick(string title, string filter) { using var pick = new OpenFileDialog { Title = title, Filter = filter }; return pick.ShowDialog(this) == DialogResult.OK ? pick.FileName : null; }
     const string Pictures = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif";
     async Task<JsonNode?> IHost.Handle(string action, JsonObject message) {
@@ -98,7 +99,7 @@ sealed class MainWindow : Form, IHost {
             case "modFile": {
                 var kind = message["kind"]?.ToString() ?? "";
                 if (Pick("Choose your own " + kind, ModBuilder.Filter(kind)) is not { } file) break;
-                if (kind == "mod") return Nova.Got(await Nova.Shop.Open(file));
+                if (kind is "mod" or "font") { var got = Nova.Got(await Nova.Shop.Open(file)); return kind == "font" && Nova.Shop.Font == null ? throw new NovaException(Nova.Shop.Message) : got; }
                 mods.Keep(kind, file); Nova.State.Mods.Set(kind, Mods.Own); if (kind == "cursor") Nova.State.Mods.Tip = null; Nova.Save(); break;
             }
             case "show":
@@ -120,12 +121,12 @@ sealed class MainWindow : Form, IHost {
 
 /// The small panel on top of Roblox.
 sealed class HudWindow : Form {
-    readonly Launcher nova; readonly string folder; readonly bool chat; bool ready, moved; Rectangle client, start; Point grabbed; float scale = 1; readonly System.Windows.Forms.Timer drag = new() { Interval = 10 };
+    readonly Launcher nova; readonly string folder; readonly Func<string, byte[]?> own; readonly bool chat; bool ready, moved; Rectangle client, start; Point grabbed; float scale = 1; readonly System.Windows.Forms.Timer drag = new() { Interval = 10 };
     public NovaView? View { get; private set; }
     Hud Look => chat ? nova.State.Chat : nova.State.Hud;
     /// With `chat` it is the chat button, which opens into the chat.
-    public HudWindow(Launcher nova, string folder, bool chat = false) {
-        this.nova = nova; this.folder = folder; this.chat = chat; Text = chat ? "Nova Chat" : "Nova HUD"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
+    public HudWindow(Launcher nova, string folder, Func<string, byte[]?> own, bool chat = false) {
+        this.nova = nova; this.folder = folder; this.own = own; this.chat = chat; Text = chat ? "Nova Chat" : "Nova HUD"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None;
         BackColor = ColorTranslator.FromHtml(nova.State.Theme.Background); drag.Tick += (_, _) => Dragged();
     }
     protected override bool ShowWithoutActivation => true; // The game keeps the keyboard.
@@ -161,7 +162,7 @@ sealed class HudWindow : Form {
     public async void Follow((nint Window, Rectangle Client)? roblox) {
         if (roblox is not { } r || !Look.Enabled) { if (Visible) Hide(); return; }
         if (View == null) {
-            Controls.Add(View = new(nova, chat ? "chat" : "hud")); _ = View.Handle; View.Shown += () => ready = true;
+            Controls.Add(View = new(nova, chat ? "chat" : "hud", own)); _ = View.Handle; View.Shown += () => ready = true;
             await View.Start(folder); return;
         }
         if (!ready) return;

@@ -1,4 +1,4 @@
-# Nova Launcher 3.8
+# Nova Launcher 3.9
 
 Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
@@ -58,7 +58,7 @@ Nova is open source under the [MIT License](LICENSE). Parts made by others are l
 2. Open Nova and add a game in Library with the + button.
 3. Open Appearance to preview sidebar or top navigation, cards or lists, compact spacing, and a color, gradient, image or looping muted video. Apply saves the layout to Nova.
 4. Theme Studio and Cursor Lab style Nova's colors, fonts, shaders and pointer effects.
-5. In Roblox Mods, select a preset or choose a TTF/OTF font, PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. The crosshair and game shaders on the same page need no build.
+5. In Roblox Mods, select a preset or choose a TTF/OTF font (a .zip from a font site is fine), PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. The crosshair and game shaders on the same page need no build.
 6. Servers lists public servers by place ID. Quick join remembers games launched through Nova and the last public server selected in Nova. If Roblox is already open, Join sends it to the new server, so you leave the game you're in. Servers may fill or close.
 
 ## Region lookup
@@ -173,7 +173,9 @@ Nova's own. The free ones are under the SIL Open Font License or the Apache
 License, listed in Resources/Presets/Fonts/Open/LICENSES.txt.
 Choose a shader to apply its colors and effect to Nova. Appearance offers an
 icon rail with dot-matrix labels inspired by retro sidebars. Select a font
-in the gallery for Nova or for the Roblox mod profile. The fonts cover basic
+in the gallery for Nova or for the Roblox mod profile. Press Add your own to put
+your own font in the gallery, as a TTF, OTF or .zip. It stays on your computer.
+Nova's fonts cover basic
 Latin characters and are available in the preset gallery too.
 
 Those looks change the launcher window. To change how Roblox looks, open Roblox

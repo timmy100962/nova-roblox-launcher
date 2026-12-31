@@ -96,11 +96,23 @@ final class ModDownloader: ObservableObject {
     /// A mod or sky that is already on this Mac.
     func openFile() {
         let panel = NSOpenPanel()
-        panel.message = "Pick a mod or sky, like a .zip with six .tex files."
-        panel.allowedContentTypes = ModFiles.archives.sorted().compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Pick a mod, a sky or a font. A .zip is fine."
+        panel.allowedContentTypes = LauncherStore.fontTypes
         guard panel.runModal() == .OK, let file = panel.url else { return }
+        openLocal(file)
+    }
+    func openLocal(_ file: URL) {
         reset()
-        work("Opening \(file.lastPathComponent)…") { try await self.unpack(file, title: ModFiles.title(file.lastPathComponent), in: self.newFolder()) }
+        work("Opening \(file.lastPathComponent)…") {
+            if ModFiles.isFont(file.lastPathComponent) { try self.use(font: file) }
+            else { try await self.unpack(file, title: ModFiles.title(file.lastPathComponent), in: self.newFolder()) }
+        }
+    }
+    private func use(font file: URL) throws {
+        guard let store else { return }
+        let font = try store.addFont(file)
+        store.chooseBuiltIn("Fonts", font.id); installed = true
+        say("\(font.name) is in your fonts now and picked for Roblox. One step left: put it in your Roblox copy.", failed: false)
     }
     func pick(_ choice: Choice) {
         work("Getting \(choice.name)…") {
@@ -151,13 +163,16 @@ final class ModDownloader: ObservableObject {
     }
     private func unpack(_ archive: URL, title: String, in place: URL) async throws {
         say("Opening the mod…", failed: false)
+        let out = place.appendingPathComponent("out", isDirectory: true)
         let looks = try await Task.detached {
-            let out = place.appendingPathComponent("out", isDirectory: true)
             try ModFiles.unpack(archive, to: out)
             return try ModFiles.looks(in: out, title: title)
         }.value
         try Task.checkCancellation()
-        guard let first = looks.first else { throw RobloxModError.message("Nova found nothing in here that it can install. It can install skies, cursors, pictures and sounds.") }
+        guard let first = looks.first else {
+            if let font = ModFiles.font(in: out) { return try use(font: font) }
+            throw RobloxModError.message("Nova found nothing in here that it can install. It can install skies, cursors, pictures, sounds and fonts.")
+        }
         if looks.count == 1 { try await install(first) }
         else { offer(looks.map { Choice(name: $0.name, detail: Self.kinds($0.files.map(\.path)), kind: .look($0)) }, "There's more than one look in this mod. Pick one.") }
     }
@@ -217,7 +232,7 @@ struct GetModsPanel: View {
                     Spacer()
                     NovaButton(title: "Find mods on GameBanana", icon: "safari") { NSWorkspace.shared.open(GameBanana.site) }
                 }
-                Text("Find a Roblox mod on GameBanana, copy its link and paste it here. Nova downloads it, unpacks it and puts the files in the right place. Do you already have a mod or a sky as a .zip? Press Open a file.")
+                Text("Find a Roblox mod on GameBanana, copy its link and paste it here. Nova downloads it, unpacks it and puts the files in the right place. Do you already have a mod, a sky or a font as a .zip? Press Open a file.")
                     .font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 HStack {
                     TextField("gamebanana.com/mods/566572", text: $link).textFieldStyle(.nova).onSubmit { downloader.get(link) }.accessibilityLabel("Mod link")

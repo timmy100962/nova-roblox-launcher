@@ -66,6 +66,14 @@ public static partial class ModFiles {
     }
     static string Extension(string path) => Path.GetExtension(path).TrimStart('.').ToLowerInvariant();
     public static bool IsArchive(string path) => Extension(path) is "zip" or "rar" or "7z" && !Path.GetFileName(path).StartsWith('.') && !path.Contains("__MACOSX");
+    static bool IsFont(string path) => Extension(path) is "ttf" or "otf" && !Path.GetFileName(path).StartsWith('.') && !path.Contains("__MACOSX");
+    /// The font in a download. The plain one, if there are bold or slanted ones too.
+    public static (string Name, string File)? Font(List<(string Name, string File)> files) =>
+        files.Where(f => IsFont(f.Name) && GoodFont(f.File)).OrderBy(f => !Path.GetFileName(f.Name).Contains("regular", StringComparison.OrdinalIgnoreCase)).ThenBy(f => Path.GetFileName(f.Name).Length).Select(f => ((string, string)?)f).FirstOrDefault();
+    static bool GoodFont(string file) {
+        using var s = File.OpenRead(file); var start = new byte[4]; s.ReadAtLeast(start, 4, false);
+        return s.Length <= 12_000_000 && start is [0, 1, 0, 0] or [(byte)'O', (byte)'T', (byte)'T', (byte)'O'];
+    }
     public static string Title(string path) { var t = Path.GetFileNameWithoutExtension(path).Replace('_', ' ').Trim(); return t == "" ? "Mod" : t.Length > 60 ? t[..60] : t; }
     /// 2 comes before 10.
     static string Order(string name) => Digits().Replace(name.ToLowerInvariant(), m => m.Value.PadLeft(9, '0'));
@@ -123,7 +131,7 @@ public static partial class ModFiles {
         if (start is [(byte)'P', (byte)'K']) {
             try {
                 using var zip = ZipFile.OpenRead(archive); if (zip.Entries.Count > 5000) throw new NovaException("This mod is too big when unpacked.");
-                var wanted = zip.Entries.Select(e => (Entry: e, Name: e.FullName.Replace('\\', '/'))).Where(e => Place(e.Name) != null || IsArchive(e.Name)).ToList(); Room(wanted.Sum(e => e.Entry.Length));
+                var wanted = zip.Entries.Select(e => (Entry: e, Name: e.FullName.Replace('\\', '/'))).Where(e => Place(e.Name) != null || IsArchive(e.Name) || IsFont(e.Name)).ToList(); Room(wanted.Sum(e => e.Entry.Length));
                 foreach (var (entry, name) in wanted) { var to = Path.Combine(into, files.Count + "." + Extension(name)); using (var from = entry.Open()) using (var file = File.Create(to)) Copy(from, file, 512_000_000); files.Add((name, to)); } // Numbered, so a name can't point anywhere else.
             } catch (InvalidDataException) { throw new NovaException(damaged); }
             return files;
@@ -154,6 +162,8 @@ public sealed class Shop {
     readonly HttpClient client = new(new SocketsHttpHandler { UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(20) }) { Timeout = TimeSpan.FromSeconds(60), DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("NovaLauncher", "1.0") } } };
     public List<Pack> Packs { get; private set; } = []; public List<Choice> Choices { get; private set; } = [];
     public string Message { get; private set; } = ""; public bool Busy { get; private set; }
+    /// The font that the last step found, when it was a font and not a mod.
+    public (string Name, string File)? Font { get; private set; }
 
     public Shop(string folder, IHost host) {
         packs = Path.Combine(folder, "Packs"); work = Path.Combine(folder, "Downloads"); this.host = host;
@@ -170,8 +180,8 @@ public sealed class Shop {
     /// Runs one step. When only one thing can be picked, it's picked. The result is the mod that was installed, or null when you have to choose first.
     async Task<Pack?> Run(Func<Pack?> step) {
         if (Busy) throw new NovaException("Wait until the last mod is done.");
-        Busy = true;
-        try { var pack = await Task.Run(step); Message = pack != null ? $"{pack.Name} is on. One step left: press Build and open Roblox." : Choices.Count > 0 ? "Pick what you want." : ""; return pack; }
+        Busy = true; Font = null;
+        try { var pack = await Task.Run(step); Message = pack != null ? $"{pack.Name} is on. One step left: press Build and open Roblox." : Font is { } font ? $"{ModFiles.Title(font.Name)} is in your fonts now and picked for Roblox. One step left: press Build and open Roblox." : Choices.Count > 0 ? "Pick what you want." : ""; return pack; }
         catch (Exception e) { Message = e is NovaException ? e.Message : e is HttpRequestException or OperationCanceledException or IOException ? "The download didn't work. Check your internet connection and try again." : "This mod could not be read."; return null; }
         finally { Busy = false; }
     }
@@ -182,7 +192,8 @@ public sealed class Shop {
         return Offer([.. page.Files.Select(f => new Choice(f.Name, Size(f.Size), () => Get(page, f)))]);
     });
     public Task<Pack?> Pick(int index) => Run(() => (Choices.ElementAtOrDefault(index) ?? throw new NovaException("Pick one of the choices.")).Take());
-    public Task<Pack?> Open(string file) => Run(() => { Choices = []; if (new FileInfo(file).Length > 600_000_000) throw new NovaException("That file is too large."); return Unpack(file, ModFiles.Title(file), null); });
+    public Task<Pack?> Open(string file) => Run(() => { Choices = []; if (new FileInfo(file).Length > 600_000_000) throw new NovaException("That file is too large."); return ModFiles.IsArchive(file) ? Unpack(file, ModFiles.Title(file), null) : Take([(file, file)]); });
+    Pack? Take(List<(string, string)> files) { Font = ModFiles.Font(files) ?? throw new NovaException("Nova found no sky, cursor, texture, sound or font for Roblox in this file."); return null; }
     static string Size(long bytes) => bytes < 1_000_000 ? $"{Math.Max(1, bytes / 1000)} KB" : $"{bytes / 1_000_000} MB";
     Pack? Offer(List<Choice> found) { if (found.Count == 1) return found[0].Take(); Choices = found; return null; }
 
@@ -215,8 +226,8 @@ public sealed class Shop {
         return Unpack(target, page.Name, page.Credit);
     }
     Pack? Unpack(string archive, string title, string? credit) {
-        Message = "Unpacking…"; var looks = ModFiles.Looks(ModFiles.Unpack(archive, Temporary("")), title, inner => ModFiles.Unpack(inner, Temporary("")));
-        if (looks.Count == 0) throw new NovaException("Nova found no sky, cursor, texture or sound for Roblox in this mod.");
+        Message = "Unpacking…"; var files = ModFiles.Unpack(archive, Temporary("")); var looks = ModFiles.Looks(files, title, inner => ModFiles.Unpack(inner, Temporary("")));
+        if (looks.Count == 0) return Take(files);
         return Offer([.. looks.Select(l => new Choice(l.Name, $"{l.Files.Count} files", () => Install(l, credit)))]);
     }
     /// Files that your Roblox doesn't have are left out, because Roblox would never read them.

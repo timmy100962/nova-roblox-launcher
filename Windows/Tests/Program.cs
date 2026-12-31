@@ -189,6 +189,13 @@ await Ask("mods", new { sky = "Sunset" }); Check(nova.State.Mods.Packs.Count == 
 await Ask("mods", new { cursor = "Sword" }); Check(nova.Got(await nova.Shop.Open(Zip("cursor.zip", new() { ["textures/ArrowCursor.png"] = png })))!.GetValue<bool>() && nova.State.Mods.Cursor == "Original" && nova.Shop.Packs.Single(p => p.Name == "cursor").Files.Count == 2, "one look is turned on by itself, for the new cursor folder too: " + nova.Shop.Message);
 File.WriteAllText(Path.Combine(folder, "bad.zip"), "PK nothing"); Check(await nova.Shop.Open(Path.Combine(folder, "bad.zip")) == null && nova.Shop.Message.Contains("damaged"), "a damaged file is refused");
 Check(new Launcher(data, host).Shop.Packs.Count == 3, "mods are still there after a restart");
+Check(await Refused("mods", new { font = "My file" }) != "" && await Refused("theme", new { font = "My file" }) != "", "your own font can't be picked before you have one");
+byte[] font = [0, 1, 0, 0, 7], text = [1]; var star = Zip("star.zip", new() { ["license.txt"] = text, ["__MACOSX/._S.ttf"] = font, ["Star Bold.ttf"] = [0, 1, 0, 0, 9], ["Star.ttf"] = font, ["S.otf"] = text });
+Check(!nova.Got(await nova.Shop.Open(star))!.GetValue<bool>() && host.Font.SequenceEqual(font) && nova.State is { OwnFont: "Star", Mods.Font: "My file" } && nova.Shop.Message.StartsWith("Star is in your fonts"), "a font is taken out of its zip: " + nova.Shop.Message);
+await Ask("theme", new { font = "My file" }); Check(new Launcher(data, host).State is { OwnFont: "Star", Theme.Font: "My file", Mods.Font: "My file" }, "your font is still there after a restart");
+File.WriteAllBytes(Path.Combine(folder, "Moon.otf"), "OTTO!"u8.ToArray()); nova.Got(await nova.Shop.Open(Path.Combine(folder, "Moon.otf"))); Check(nova.State.OwnFont == "Moon" && host.Font[0] == 'O', "a font without a zip works too");
+nova.Got(await nova.Shop.Open(Zip("no-font.zip", new() { ["Fake.ttf"] = text }))); Check(nova.State.OwnFont == "Moon" && nova.Shop.Message.Contains("found no"), "a broken font is refused: " + nova.Shop.Message);
+await Ask("theme", new { font = "" }); await Ask("mods", new { font = "Original" });
 var gone = nova.Shop.Packs.Single(p => p.Name == "cursor").Id; await Ask("pack", new { id = gone, delete = true }); Check(nova.Shop.Packs.Count == 2 && nova.State.Mods.Packs.Count == 0 && await Refused("pack", new { id = "../x", delete = true }) != "", "a mod can be deleted");
 
 // Setups, the pointer, the loading picture and Roblox's own graphics settings.
@@ -231,7 +238,7 @@ Directory.Delete(folder, true); // Only this test's own temporary folder.
 Console.WriteLine($"Passed {count} Windows logic checks.");
 
 sealed class FakeHost : IHost {
-    public string? RobloxFolder { get; set; } public int PictureSide(byte[] picture) => 64; public byte[] PictureSquare(byte[] picture, int side) => new byte[side * side * 4];
+    public string? RobloxFolder { get; set; } public int PictureSide(byte[] picture) => 64; public byte[] PictureSquare(byte[] picture, int side) => new byte[side * side * 4]; public byte[] Font = []; public void KeepFont(string file) => Font = File.ReadAllBytes(file);
     public List<string> Opened = []; public bool Roblox = true; public string Secret = "";
     public bool HasRoblox => Roblox;
     public bool Open(string link) { Opened.Add(link); return true; }
