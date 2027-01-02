@@ -122,6 +122,29 @@ test('people: everyone here can be found and messaged without a friend request',
   await db.close();
 });
 
+test('join button: people see which public server you are in, until you leave, block them or sign out',{skip},async()=>{
+  const {req,ok,sql,join,db}=await setup();
+  const amy=await join('Amy'),ben=await join('Ben'),cat=await join('Cat'),server='9288d637-d8d6-48c1-89c4-6f21b6ca4335';
+  const list=async who=>(await ok('/api/people',{},who.token)).people,playing=async(who,name)=>(await list(who)).find(p=>p.username===name)?.playing;
+  assert.equal(await playing(amy,'Ben'),null,'nobody plays yet');
+  await ok('/api/playing',{place:'920587237',server,game:'Adopt Me!'},ben.token);
+  assert.deepEqual(await playing(amy,'Ben'),{place:'920587237',server,game:'Adopt Me!'});
+  assert.deepEqual((await list(amy)).map(p=>p.username),['Ben','Cat'],'people you can join come first');
+  await ok('/api/playing',{place:'920587237',server,game:'send pics'},ben.token);
+  assert.equal((await playing(amy,'Ben')).game,'Roblox game','a bad name is not shown');
+  await sql("update nova_private.playing set seen=now()-interval '6 minutes'");
+  assert.equal(await playing(amy,'Ben'),null,'it runs out when Nova stops telling');
+  await ok('/api/playing',{place:'1',server,game:'X'},ben.token);assert.equal((await playing(amy,'Ben')).place,'1');
+  await ok('/api/playing',{},ben.token);assert.equal(await playing(amy,'Ben'),null,'leaving takes it away');
+  for(const bad of [{place:'1',server:'x'},{place:'x',server},{place:'1'},{server}])assert.equal((await req('/api/playing',{...bad,game:'X'},ben.token)).status,400,JSON.stringify(bad));
+  await ok('/api/playing',{place:'1',server,game:'X'},ben.token);await ok('/api/block',{id:amy.id},ben.token);
+  assert.equal(await playing(amy,'Ben'),undefined,'someone who blocked you');assert.equal((await playing(cat,'Ben')).place,'1');
+  await ok('/api/logout',{},ben.token);
+  assert.equal((await sql('select count(*)::int n from nova_private.playing'))[0].n,0,'signing out deletes it');
+  assert.equal((await req('/api/playing',{place:'1',server,game:'X'})).status,401);
+  await db.close();
+});
+
 test('signing out deletes the account and its messages',{skip},async()=>{
   const {req,ok,sql,join,db}=await setup();
   const amy=await join('Amy'),ben=await join('Ben');
@@ -178,7 +201,7 @@ test('friends, messages, groups, server invites and blocking',{skip},async()=>{
 test('the public key alone reaches nothing, and guessing is limited',{skip},async()=>{
   const {req,handle,db}=await setup();
   for(const role of ['anon','authenticated']){
-    for(const q of ["select public.nova_social('me','101','{}')",`select public.nova_signin('{"id":"101"}')`,"select public.nova_people('101',null)","select * from nova_private.messages"])
+    for(const q of ["select public.nova_social('me','101','{}')",`select public.nova_signin('{"id":"101"}')`,"select public.nova_people('101',null)","select public.nova_playing('101',null,null,null)","select * from nova_private.playing","select * from nova_private.messages"])
       await assert.rejects(db.transaction(async tx=>{await tx.exec('set local role '+role);await tx.query(q);}),/permission denied/,role+': '+q);
   }
   assert.equal((await req('/api/sync')).status,401);

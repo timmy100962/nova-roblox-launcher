@@ -188,7 +188,7 @@ struct SocialWebView: NSViewRepresentable {
             switch action {
             case "config":
                 replyHandler(["base": service.origin.appendingPathComponent("functions/v1/nova-social").absoluteString,
-                              "key": service.key, "compact": compact, "profile": compact ? "" : store?.socialFocusID ?? "",
+                              "key": service.key, "compact": compact, "share": store?.state.shareGame != false, "profile": compact ? "" : store?.socialFocusID ?? "",
                               "claim": store?.socialClient.claims[service.origin] ?? "", "read": (store?.state.chatMarks ?? [:]).mapValues(\.id)], nil)
             case "rooms":
                 let list = (body["rooms"] as? [[String: Any]] ?? []).prefix(200).compactMap { r in (r["id"] as? String).map { ChatRoom(id: $0, kind: r["kind"] as? String ?? "dm", name: r["name"] as? String, last: r["last"] as? String) } }
@@ -214,6 +214,10 @@ struct SocialWebView: NSViewRepresentable {
                     replyHandler(nil, "Invalid Roblox invite."); return
                 }
                 replyHandler(NSWorkspace.shared.open(url), nil)
+            case "joinServer":
+                guard let store, let place = body["place"] as? String, let server = body["server"] as? String else { replyHandler(nil, "Invalid server information."); return }
+                store.joinServer(place: place, server: server, name: String((body["game"] as? String ?? "").prefix(70))); replyHandler(true, nil)
+            case "share": store?.state.shareGame = body["on"] as? Bool == true ? nil : false; store?.chatAlerts.share(); replyHandler(true, nil)
             case "context": let invite = store?.socialInvite; replyHandler(["invite": invite?.link ?? "", "game": invite?.game ?? ""], nil)
             default: replyHandler(nil, "Unknown action.")
             }

@@ -22,6 +22,10 @@ public interface IHost {
     void KeepFont(string file);
     /// Shows a notification for a new chat message.
     void Notify(ChatNews news) { }
+    /// Shows any other notification. Clicking it opens one of Nova's pages.
+    void Notice(string title, string text, string page) { }
+    /// Puts text on the clipboard.
+    void Copy(string text) { }
     /// Whether you can see the chat on this page: the big window's, or the one on the game.
     bool Looking(string page) => true;
 }
@@ -31,9 +35,9 @@ public sealed partial class Launcher(string folder, IHost host) {
     // The chat server every copy of Nova uses. Its key is meant to be public: on its own it can't read anything.
     internal const string ChatServer = "https://wlguqldjjhqtaqmtxxwp.supabase.co", ChatKey = "sb_publishable_zdowBNkUjcV-hwVJaMXzug_BJCOf0o_";
     /// Other people's words show up on the chat page, so it can't ask for anything else.
-    public static readonly HashSet<string> ChatActions = ["config", "saveClaim", "avatars", "readSession", "saveSession", "openInvite", "context", "rooms"];
+    public static readonly HashSet<string> ChatActions = ["config", "saveClaim", "avatars", "readSession", "saveSession", "openInvite", "context", "rooms", "joinServer", "share"];
     static readonly Dictionary<string, string> Sites = new() {
-        ["discord"] = "https://discord.gg/7xUmVG25HU", ["github"] = "https://github.com/timmy100962/nova-roblox-launcher", ["roblox"] = "https://www.roblox.com/download",
+        ["discord"] = "https://discord.gg/7xUmVG25HU", ["release"] = "https://github.com/timmy100962/nova-roblox-launcher/releases/latest", ["github"] = "https://github.com/timmy100962/nova-roblox-launcher", ["roblox"] = "https://www.roblox.com/download",
         ["gamebanana"] = "https://gamebanana.com/games/2879", ["fonts"] = "https://fonts.google.com/", ["art"] = "https://opengameart.org/", ["kenney"] = "https://kenney.nl/assets", ["freesound"] = "https://freesound.org/", ["links"] = "https://create.roblox.com/docs/production/promotion/deeplinks"
     };
     public NovaState State { get; } = NovaState.Load(folder);
@@ -43,6 +47,7 @@ public sealed partial class Launcher(string folder, IHost host) {
     /// New chat messages, and the chat that the chat page opens with.
     public ChatAlerts Alerts => alerts ??= new(this, host); ChatAlerts? alerts;
     public string ChatRoom { get; set; } = "";
+    public Updates Updates => updates ??= new(this, host); Updates? updates;
     [GeneratedRegex("^[A-Za-z0-9_-]{43}$")] private static partial Regex Session();
 
     public void Save() { State.Save(folder); Changed?.Invoke(); }
@@ -56,7 +61,7 @@ public sealed partial class Launcher(string folder, IHost host) {
         all["fonts"] = JsonSerializer.SerializeToNode(Shop.Fonts);
         all["playing"] = Playing is { } now ? new JsonObject { ["name"] = now.Place.Name, ["place"] = now.Place.Root } : null;
         all["unread"] = Alerts.Total; all.Remove("chatMarks"); all["openingPage"] = Opening.Page(State, true);
-        all["live"] = host.Status();
+        all["live"] = host.Status(); all["update"] = Updates.Newest;
         return all;
     }
 
@@ -140,10 +145,13 @@ public sealed partial class Launcher(string folder, IHost host) {
             case "verify": State.Verify.On = Flag(m, "on") ?? State.Verify.On; if (Text(m, "name") is { } shownName) State.Verify.Name = shownName.Trim() is { Length: > 30 } cut ? cut[..30] : shownName.Trim(); break;
             case "opening": State.Opening = OneOf(Opening.Styles, Text(m, "style")); break;
             case "chatNotices": State.ChatNotices = Flag(m, "on") == true; break;
+            case "share": State.ShareGame = Flag(m, "on") == true; Save(); await Alerts.Share(); return true;
+            case "copyUpdate": host.Copy(Updates.Command); return true;
+            case "updateChecks": State.UpdateChecks = Flag(m, "on") == true; Save(); await Updates.Tick(); return true;
             case "regionLookup": State.RegionLookup = Flag(m, "on") == true; break;
-            case "join": case "saveServer": {
+            case "join": case "joinServer": case "saveServer": {
                 var link = RobloxLinks.ServerUrl(Text(m, "place"), Text(m, "server")) ?? throw new NovaException("Invalid server information.");
-                var spot = new Bookmark { Place = RobloxLinks.ValidId(Text(m, "place"))!, Server = Text(m, "server")!, Name = Short(Text(m, "name"), 70), Date = DateTime.UtcNow };
+                var spot = new Bookmark { Place = RobloxLinks.ValidId(Text(m, "place"))!, Server = Text(m, "server")!, Name = Short(Text(m, "name") ?? Text(m, "game"), 70), Date = DateTime.UtcNow };
                 bool Same(Bookmark b) => b.Place == spot.Place && b.Server == spot.Server;
                 if (action == "saveServer") {
                     if (State.Saved.RemoveAll(Same) == 0) State.Saved.Insert(0, spot);
@@ -237,7 +245,7 @@ public sealed partial class Launcher(string folder, IHost host) {
             // The chat page.
             case "config": {
                 var compact = Flag(m, "compact") == true; var first = compact ? "" : ChatRoom; if (!compact) ChatRoom = "";
-                return new JsonObject { ["base"] = ChatServer + "/functions/v1/nova-social", ["key"] = ChatKey, ["compact"] = compact, ["profile"] = first, ["claim"] = claim, ["read"] = new JsonObject((State.ChatMarks ?? []).Select(r => KeyValuePair.Create(r.Key, (JsonNode?)r.Value.Id))) };
+                return new JsonObject { ["base"] = ChatServer + "/functions/v1/nova-social", ["key"] = ChatKey, ["compact"] = compact, ["profile"] = first, ["claim"] = claim, ["share"] = State.ShareGame, ["read"] = new JsonObject((State.ChatMarks ?? []).Select(r => KeyValuePair.Create(r.Key, (JsonNode?)r.Value.Id))) };
             }
             case "rooms": {
                 // A chat behind another app's window isn't read yet.

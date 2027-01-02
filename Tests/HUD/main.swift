@@ -493,6 +493,22 @@ MainActor.assumeIsolated {
     posts = []; refuse = true; let again = PartyController(store: store); again.joined(fresh, now: now); expect(wait { !again.busy } && posts.count == 2 && posts[1]["text"] == "Game invite", "a refused name still sends the invite")
     store.state.chatMarks = ["r": ChatMark(id: "m1", at: "1")]; store.chatAlerts.take([ChatRoom(id: "r", last: "m1")], me: "1"); store.chatAlerts.take([ChatRoom(id: "r", last: "m2")], me: "1")
     expect(wait { !news.isEmpty } && news[0].invite == "https://www.roblox.com/games/start?placeId=5", "an invite can be joined from the notification"); store.state.chatMarks = nil
+    // The Join button: on by itself, says so first, and only for public servers.
+    var told: [String] = [], sent: [[String: String]] = []; store.state.shareGame = nil; store.state.shareTold = nil
+    store.chatAlerts = ChatAlerts(store: store, load: { _ in throw URLError(.cancelled) }, show: { _ in }, post: { path, body in if refuse { throw URLError(.badServerResponse) }; expect(path == "playing", "the right address"); sent.append(body) }, tellShare: { title, _ in told.append(title) })
+    refuse = false; store.chatAlerts.signedIn("token"); let share = store.chatAlerts, server9 = "9288d637-d8d6-48c1-89c4-6f21b6ca4335"; var clock = Date()
+    @MainActor func step(_ seconds: Double = 5) { clock += seconds; share.share(now: clock); RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    @MainActor func play(_ place: String, closed: Bool = false) { store.gameWatch.pretend(GameWatch.Playing(join: RobloxJoin(place: place, server: server9, date: clock, closed: closed), place: RobloxPlace(root: "5", name: "Game 5"))) }
+    store.gameWatch.pretend(nil); step(); play("5", closed: true); step(); play("6"); step(); expect(sent.isEmpty && told.isEmpty, "only a public server is shared")
+    play("5"); step(); step(); expect(sent.isEmpty && told.count == 1, "the first time Nova says so, and waits")
+    step(60); step(); expect(sent == [["place": "5", "server": server9, "game": "Game 5"]] && told.count == 1, "then it's shared once: \(sent)"); step(121); expect(sent.count == 2, "and again before the server forgets it")
+    store.state.shareGame = false; step(); step(); expect(sent.count == 3 && sent[2].isEmpty, "turning it off takes it away at once"); store.state.shareGame = nil; step(); store.gameWatch.pretend(nil); step(); expect(sent.count == 5 && sent[4].isEmpty, "leaving the game takes it away")
+    refuse = true; play("5"); step(); refuse = false; step(); expect(sent.count == 5, "an older chat server isn't asked again and again"); share.signedIn(""); step(700); expect(sent.count == 5, "signed out shares nothing"); store.gameWatch.pretend(nil)
+    // A newer Nova.
+    expect(UpdateCheck.newer("v3.11", than: "3.10") && UpdateCheck.newer("4", than: "3.99.9") && !UpdateCheck.newer("v3.10", than: "3.10.0") && !UpdateCheck.newer("3.9", than: "3.10") && !UpdateCheck.newer("v3.11-beta", than: "3.10") && !UpdateCheck.newer(nil, than: "3.10") && !UpdateCheck.newer("3.11", than: ""), "versions are compared as numbers")
+    var asks = 0, heardOf: [String] = []; @MainActor func check() -> UpdateCheck { UpdateCheck(store: store, mine: "3.10", ask: { asks += 1; return "v3.11" }, tell: { heardOf.append($0) }) }
+    let first = check(); first.tick(); expect(wait { first.newest == "3.11" } && heardOf == ["3.11"], "a newer Nova shows, with one notification"); first.tick(); let second = check(); second.tick(); expect(wait { second.newest == "3.11" } && heardOf.count == 1 && asks == 2, "only once for each version")
+    store.state.updateChecks = false; second.tick(); expect(second.newest == nil && asks == 2, "it can be turned off"); store.state.updateChecks = nil
     // The pretend name and Robux, on a drawn page.
     expect(NameFinder.range(of: "1,234", in: "R$ 1,234") != nil && NameFinder.range(of: "1,234", in: "51,234") == nil && NameFinder.range(of: "1,234", in: "5,1,234") == nil && NameFinder.range(of: "1,234", in: "1,234,567") == nil, "only the whole number")
     let size = CGSize(width: 900, height: 300), page = NSImage(size: size, flipped: false) { r in

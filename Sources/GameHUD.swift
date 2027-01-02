@@ -540,6 +540,7 @@ struct HUDQuickJoin: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading,spacing: 12) {
+                UpdateNote(updates: store.updates)
                 Text("Quick join").font(store.font(18,.bold))
                 PlayingNow(watch: store.gameWatch)
                 if let lastGame = store.lastPlayed {

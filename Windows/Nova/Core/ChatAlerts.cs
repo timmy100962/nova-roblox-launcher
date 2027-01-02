@@ -20,8 +20,35 @@ public sealed class ChatAlerts(Launcher nova, IHost host) {
     /// The newest message that was looked at in each room, so nothing is fetched or shown twice. Nothing until the first look.
     Dictionary<string, string>? known; DateTime told; int run; bool signedOut; Task work = Task.CompletedTask;
 
+    /// How it tells the chat server something. Tests bring their own.
+    public Func<string, object, Task>? Post { get; set; }
+    (Joined Join, DateTime At)? shared; public TimeSpan ShareWait { get; set; } = TimeSpan.FromMinutes(1); DateTime shareFrom, shareRetry; bool sharing;
+    /// Lets people in Nova Chat join the public server you're in. The first time it says so, and waits a minute, so you can turn it off before anyone sees it.
+    /// The server forgets it after five minutes, so Nova says it again every two.
+    public async Task Share() {
+        if (sharing || signedOut) return;
+        var now = nova.State.ShareGame && nova.Playing is { } p && !p.Join.Closed && p.Join.Place == p.Place.Root ? p : ((Joined Join, RobloxPlace Place)?)null;
+        if (now == null && shared == null || now is { } same && shared is { } old && old.Join.Server == same.Join.Server && DateTime.UtcNow - old.At < TimeSpan.FromMinutes(2) || now != null && DateTime.UtcNow < shareRetry) return;
+        if (now != null && Post == null && host.ReadSecret() == "") return;
+        if (now != null && !nova.State.ShareTold) {
+            nova.State.ShareTold = true; shareFrom = DateTime.UtcNow + ShareWait; nova.Save();
+            host.Notice("People in Nova Chat can join you", "They see your game and get a Join button when you're in a public server. You can turn this off in Settings.", "settings");
+        }
+        if (now != null && DateTime.UtcNow < shareFrom) return;
+        sharing = true;
+        try { await Send("playing", now is { } n ? new { place = n.Join.Place, server = n.Join.Server, game = n.Place.Name } : new { }); shared = now is { } s ? (s.Join, DateTime.UtcNow) : null; }
+        catch (Exception e) when (Offline(e)) { shareRetry = DateTime.UtcNow.AddMinutes(e is HttpRequestException { StatusCode: HttpStatusCode.NotFound } ? 60 : 1); if (now == null) shared = null; } // An older chat server doesn't have this yet.
+        finally { sharing = false; }
+    }
+    async Task Send(string path, object body) {
+        if (Post != null) { await Post(path, body); return; }
+        var token = host.ReadSecret(); if (token == "") return;
+        using var ask = new HttpRequestMessage(HttpMethod.Post, $"{Launcher.ChatServer}/functions/v1/nova-social/api/{path}") { Content = JsonContent.Create(body, body.GetType()) }; ask.Headers.Add("apikey", Launcher.ChatKey); ask.Headers.Add("x-nova-session", token);
+        using var reply = await Client.SendAsync(ask); reply.EnsureSuccessStatusCode();
+    }
+
     /// Someone else signed in, or nobody did.
-    public void SignedIn(bool someone) { run++; known = null; told = default; signedOut = !someone; Counts = []; if (!someone) nova.State.ChatMarks = null; nova.Save(); }
+    public void SignedIn(bool someone) { shared = null; shareRetry = default; run++; known = null; told = default; signedOut = !someone; Counts = []; if (!someone) nova.State.ChatMarks = null; nova.Save(); }
     /// shortcut: looks every 30 seconds, and less often when nobody is at the PC, because the free server allows 500,000 calls a month. Use Supabase Realtime when that gets too slow or too much.
     public async Task Tick(bool away) {
         if (signedOut || DateTime.UtcNow - told < TimeSpan.FromSeconds(away ? 180 : 29)) return;

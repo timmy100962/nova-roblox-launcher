@@ -22,14 +22,14 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
     var total: Int { counts.values.reduce(0, +) }
     private weak var store: LauncherStore?
     private let load: (String) async throws -> Data, show: ((News) -> Void)?
-    private let post: (String, [String: String]) async throws -> Void
+    private let post: (String, [String: String]) async throws -> Void, tellShare: (String, String) -> Void
     private var timer: Timer?, token: String?, told = Date.distantPast, work: Task<Void, Never>?, run = 0
     /// The newest message that was looked at in each room, so nothing is fetched or shown twice. Empty until the first look.
     private var known: [String: String]?
     private var asked = false
     /// `load` gets something from the chat server, and `show` shows a notification. Tests bring their own.
-    init(store: LauncherStore, load: ((String) async throws -> Data)? = nil, show: ((News) -> Void)? = nil, post: ((String, [String: String]) async throws -> Void)? = nil) {
-        self.store = store; self.show = show
+    init(store: LauncherStore, load: ((String) async throws -> Data)? = nil, show: ((News) -> Void)? = nil, post: ((String, [String: String]) async throws -> Void)? = nil, tellShare: ((String, String) -> Void)? = nil) {
+        self.store = store; self.show = show; self.tellShare = tellShare ?? { ChatAlerts.notice($0, $1, .settings) }
         self.post = post ?? { [weak store] path, body in
             guard let store, let service = store.socialService, let token = store.chatAlerts.token, !token.isEmpty else { throw URLError(.userAuthenticationRequired) }
             try await store.socialClient.post(path, body, service, token)
@@ -68,9 +68,33 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
         let mine = run
         Task { if let data = try? await load("sync"), let sync = try? JSONDecoder().decode(ChatSync.self, from: data), mine == run { me = sync.me.id; rooms = sync.rooms.filter { $0.status != "pending" } } }
     }
-    private func forget() { rooms = []; run += 1; known = nil; counts = [:]; told = .distantPast }
+    private var shared: (server: String, at: Date)?, shareFrom = Date.distantPast, shareRetry = Date.distantPast, sharing = false
+    /// Lets people in Nova Chat join the public server you're in. The first time it says so, and waits a minute, so you can turn it off before anyone sees it.
+    /// The server forgets it after five minutes, so Nova says it again every two.
+    func share(now: Date = Date()) {
+        guard let store, !sharing, let token, !token.isEmpty else { return }
+        let playing = store.state.shareGame == false ? nil : store.gameWatch.playing.flatMap { !$0.join.closed && $0.join.place == $0.place.root ? $0 : nil }
+        if let playing {
+            if let shared, shared.server == playing.join.server, now.timeIntervalSince(shared.at) < 120 { return }
+            if store.state.shareTold != true {
+                store.state.shareTold = true; shareFrom = now.addingTimeInterval(60)
+                tellShare("People in Nova Chat can join you", "They see your game and get a Join button when you're in a public server. You can turn this off in Settings.")
+            }
+            guard now >= shareFrom, now >= shareRetry else { return }
+        } else if shared == nil { return }
+        sharing = true; let mine = run
+        Task {
+            defer { sharing = false }
+            do {
+                try await post("playing", playing.map { ["place": $0.join.place, "server": $0.join.server, "game": $0.place.name] } ?? [:])
+                if mine == run { shared = playing.map { ($0.join.server, now) } }
+            } catch { shareRetry = now.addingTimeInterval(600); if playing == nil { shared = nil } } // An older chat server doesn't have this yet.
+        }
+    }
+    private func forget() { shared = nil; shareRetry = .distantPast; rooms = []; run += 1; known = nil; counts = [:]; told = .distantPast }
     /// shortcut: looks every 30 seconds, and less often when nobody is at the Mac, because the free server allows 500,000 calls a month. Use Supabase Realtime when that gets too slow or too much.
     private func tick() {
+        store?.updates.tick(); share()
         guard let token, !token.isEmpty else { return }
         let away = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) > 300
         guard Date().timeIntervalSince(told) > (away ? 180 : 29) else { return }
@@ -139,10 +163,18 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
         if news.invite != nil { c.categoryIdentifier = "invite" }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: news.room, content: c, trigger: nil))
     }
+    /// Any other notification. Clicking it opens one of Nova's pages.
+    static func notice(_ title: String, _ text: String, _ page: Section) {
+        guard inApp else { return }
+        let c = UNMutableNotificationContent(); c.title = title; c.body = text; c.sound = .default; c.userInfo = ["page": page.rawValue]
+        let center = UNUserNotificationCenter.current()
+        Task { if (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) == true { try? await center.add(UNNotificationRequest(identifier: title, content: c, trigger: nil)) } }
+    }
     private func clear(_ room: String) { if Self.inApp { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [room]) } }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         if response.actionIdentifier == "join", let link = response.notification.request.content.userInfo["invite"] as? String, let url = SocialURL.invite(link) { await MainActor.run { _ = NSWorkspace.shared.open(url) }; return }
+        if let page = (response.notification.request.content.userInfo["page"] as? String).flatMap(Section.init) { await MainActor.run { store?.gameOverlay.openSettings(page) }; return }
         guard let room = response.notification.request.content.userInfo["room"] as? String else { return }
         await MainActor.run { store?.socialFocusID = room; store?.gameOverlay.openSettings(.social) }
     }

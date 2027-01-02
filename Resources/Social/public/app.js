@@ -32,6 +32,14 @@ function avatar(p){const fallback=el('div',String(p?.display||p?.username||'?').
 function entry(p,title,sub,fn){const b=button('',fn,'person'),name=stack(el('strong',title),el('small',sub));
   name.classList.add('grow');b.append(avatar(p),name);return b;}
 const person=(p,fn)=>entry(p,p.display||p.username,'@'+p.username+(p.online?' · online':''),fn);
+// Goes into the public server someone is in.
+const joinButton=p=>button('Join',async()=>{await bridge('joinServer',p.playing);notice('Joining '+(p.display||p.username)+' in '+p.playing.game+'…');},'primary');
+function player(p){const r=row(entry(p,p.display||p.username,p.playing.game,()=>openChat(p)),joinButton(p));r.classList.add('player');return r;}
+// Whether people here can join you. Nova keeps the setting. Older versions of Nova don't have it.
+function shareLine(){
+  const on=backend.share,flip=button(on?'Turn off':'Turn on',async()=>{await bridge('share',{on:!on});backend.share=!on;render();});
+  const line=row(el('small',on?'Everyone here can see your game and join your public server.':"Nobody can see your game or join you from here.",'grow'),flip);line.classList.add('share');return line;
+}
 // Someone's picture and name on what they wrote. Clicking it opens a private chat with them.
 function who(p){
   const mine=!p||p.id===state.me.id,n=mine?el('div',null,'who'):button('',()=>openChat(p),'who');
@@ -158,6 +166,8 @@ function sidebar(){
     side.append(b);
   };
   const g=state.sync.global;chat(g,entry({display:g.name},g.name,'Everyone in Nova Chat',()=>showRoom(g.id)));
+  const players=backend.share===undefined?[]:state.people.filter(p=>p.playing);
+  if(backend.share!==undefined)side.append(el('h3','Playing now'),...players.map(player),...(players.length?[]:[el('small','Nobody is in a public server right now.')]),shareLine());
   for(const i of state.sync.invites||[])side.append(panel(el('small','Game invite · @'+i.username),row(
     button('Open invite',async()=>{const r=await api('/api/invite/respond',{id:i.id,accept:true});if(r.link)await openInvite(r.link);await refresh();}),
     button('Dismiss',async()=>{await api('/api/invite/respond',{id:i.id,accept:false});await refresh();}))));
@@ -180,7 +190,7 @@ function sidebar(){
   if(friend.size)side.append(el('h3','Friends'));
   for(const p of state.sync.friends)side.append(person(p,()=>openChat(p)));
   // A search shows every match. Otherwise leave out people already listed above.
-  const searched=state.search.trim(),known=new Set([...friend,...chats.flatMap(r=>r.kind==='dm'?r.people.map(p=>p.id):[])]);
+  const searched=state.search.trim(),known=new Set([...friend,...players.map(p=>p.id),...chats.flatMap(r=>r.kind==='dm'?r.people.map(p=>p.id):[])]);
   const found=state.people.filter(p=>searched||!known.has(p.id));
   if(searched||found.length||!known.size)side.append(el('h3',searched?'Found':'People'));
   for(const p of found)side.append(person(p,()=>openChat(p)));
@@ -197,7 +207,8 @@ function sidebar(){
 function chatView(room){
   const content=stack(),other=room.kind==='dm'?others(room)[0]:null;
   const call=room.kind!=='global'&&state.sync.voiceAvailable&&state.call?.room!==room.id?button(room.call.length?'Join call':'Call',()=>joinCall(room.id),'primary'):null;
-  const tools=[button('Invite to server',invitePrompt),
+  const there=other&&backend.share!==undefined&&state.people.find(p=>p.id===other.id&&p.playing);
+  const tools=[there?joinButton(there):null,button('Invite to server',invitePrompt),
     other?button('Make a group',()=>groupForm(other.id)):null,
     room.kind==='group'?button('Leave group',async()=>{if(!confirm('Leave '+room.name+'?'))return;
       if(state.call?.room===room.id)closeCall();

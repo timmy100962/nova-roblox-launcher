@@ -112,6 +112,10 @@ public sealed partial class NovaState {
     /// What you read in each chat, and whether new messages show a notification.
     public Dictionary<string, ChatMark>? ChatMarks { get; set; }
     public bool ChatNotices { get; set; } = true;
+    /// People in Nova Chat see which public server you're in and can join you. `ShareTold` is whether Nova said so.
+    public bool ShareGame { get; set; } = true; public bool ShareTold { get; set; }
+    /// Looks for a newer Nova. `UpdateTold` is the version you got a notification about.
+    public bool UpdateChecks { get; set; } = true; public string UpdateTold { get; set; } = "";
 
     [GeneratedRegex("^#?[0-9A-Fa-f]{6}$")] private static partial Regex Hex();
     public static string? Color(string? value) => value != null && Hex().IsMatch(value.Trim()) ? "#" + value.Trim().TrimStart('#').ToUpperInvariant() : null;
@@ -130,7 +134,7 @@ public sealed partial class NovaState {
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         foreach (var h in new[] { Hud ??= new(), Chat ??= new() }) { if (!Hud.Corners.Contains(h.Corner)) h.Corner = "topRight"; if (h is not { X: >= 0 and <= 1, Y: >= 0 and <= 1 }) h.X = h.Y = null; }
         if (Mods?.Good() != true) Mods = new(); Mods.ShiftLock = Mods.ShiftLock?.Checked(); Mods.Aim = Mods.Aim?.Checked(); Crosshair = (Crosshair ?? new()).Checked();
-        Verify ??= new(); Verify.Name ??= "";
+        Verify ??= new(); Verify.Name ??= ""; UpdateTold ??= "";
         if (!Nova.Opening.Styles.Contains(Opening)) Opening = "Warp"; if (ChatMarks?.Values.Any(m => m?.Id == null) == true) ChatMarks = null;
         Daily ??= new(); Daily.Completed ??= [];
         return this;

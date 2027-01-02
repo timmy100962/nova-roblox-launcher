@@ -39,6 +39,7 @@ private struct HomeFeed: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
+                UpdateNote(updates: store.updates)
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Eyebrow(text: "Nova home")

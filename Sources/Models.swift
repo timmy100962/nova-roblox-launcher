@@ -524,6 +524,10 @@ struct LauncherState: Codable {
     var fakeVerify: FakeVerifyPreferences? = nil
     var chatMarks: [String: ChatMark]? = nil
     var chatAlerts: Bool? = nil // Nil is on.
+    /// People in Nova Chat see which public server you're in and can join you. Nil is on. `shareTold` is whether Nova said so.
+    var shareGame: Bool? = nil, shareTold: Bool? = nil
+    /// Looks for a newer Nova. Nil is on. `updateTold` is the version you got a notification about.
+    var updateChecks: Bool? = nil, updateTold: String? = nil
     var crosshair: CrosshairPreferences? = nil
     var robloxHome: RobloxHomePreferences? = nil
     var gameShader: GameShaderPreferences? = nil

@@ -159,7 +159,7 @@ export async function handle(req,env,fetcher=fetch){
     const tokenHash=await hash(session), {id}=await rpc('auth',tokenHash);
     await rate('user:'+id,180);
     const voiceReady=hasRelay(env);
-    const allowed=['me','home','sync','logout','people','friend/request','friend/respond','friend/remove','block','unblock','report',
+    const allowed=['me','home','sync','logout','people','playing','friend/request','friend/respond','friend/remove','block','unblock','report',
       'invite/request','invite/respond','room/create','room/respond','room/leave','messages','message','call/join','call/leave','call/signal'];
     if(!allowed.includes(action))fail(404,'Not found.');
     if(action==='logout')d={tokenHash};
@@ -172,6 +172,13 @@ export async function handle(req,env,fetcher=fetch){
       const name=typeof d.name==='string'?d.name.trim().replace(/^@/,''):'';
       if(name&&!nameOK(name))fail(400,'Enter a Roblox username.');
       return response(200,await call('nova_people',{p_actor:id,p_name:name||null}));
+    }
+    // The public server you're in, for the Join button. Nothing takes it away.
+    if(action==='playing'){
+      if(d.place===undefined&&d.server===undefined)return response(200,await call('nova_playing',{p_actor:id,p_place:null,p_server:null,p_game:null}));
+      if(!idOK(d.place)||!uuidOK(d.server))fail(400,'Invalid server.');
+      let game='Roblox game';try{game=cleanText(d.game,80);}catch{}
+      return response(200,await call('nova_playing',{p_actor:id,p_place:d.place,p_server:d.server,p_game:game}));
     }
     if(['friend/request','friend/respond','friend/remove','block','unblock','report','invite/request','call/signal'].includes(action)&&!idOK(d.id))fail(400,'Invalid account.');
     if(action==='invite/respond'&&!uuidOK(d.id))fail(400,'Invalid identifier.');

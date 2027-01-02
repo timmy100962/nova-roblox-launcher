@@ -39,7 +39,7 @@ export async function createFake({PGlite},roblox){
       return json(200,{data:p?[p]:[]});
     }
     const name=url.replace(env.SUPABASE_URL+'/rest/v1/rpc/','');
-    if(!['nova_social','nova_signin','nova_people'].includes(name))throw Error('Unexpected request '+url);
+    if(!['nova_social','nova_signin','nova_people','nova_playing'].includes(name))throw Error('Unexpected request '+url);
     if(init.headers.apikey!==secret||init.headers.Authorization)return json(401,{message:'Invalid JWT'});
     try{
       return json(200,await db.transaction(async tx=>{

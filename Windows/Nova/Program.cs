@@ -25,7 +25,7 @@ static class Program {
 sealed class MainWindow : Form, IHost {
     public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public NovaView View { get; private set; } public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; public readonly FakeVerifyWindows Verify = new(); readonly ModBuilder mods;
     readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 }; readonly GameWatch watch; DateTime watched;
-    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking, running; int badge; NotifyIcon? tray; string newsRoom = "";
+    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking, running; int badge; NotifyIcon? tray; string newsRoom = "", newsPage = "chat";
 
     public MainWindow(string folder, string logs) {
         this.folder = folder; mods = new(folder); Nova = new(folder, this); watch = new(Nova, logs);
@@ -64,15 +64,18 @@ sealed class MainWindow : Form, IHost {
     void Watch() {
         if (DateTime.UtcNow - watched < TimeSpan.FromSeconds(3)) return;
         watched = DateTime.UtcNow; running = RobloxFinder.Running().Count > 0;
-        _ = watch.Tick(running); _ = Nova.Alerts.Tick(Native.Away);
+        _ = watch.Tick(running); _ = Nova.Alerts.Tick(Native.Away); _ = Nova.Alerts.Share(); _ = Nova.Updates.Tick();
     }
     /// The chat on this page is really in front of you.
     public bool Looking(string page) => page == "chat" ? Chat.Visible && Nova.State.Chat.Open : WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
-    public void Notify(ChatNews news) {
+    public void Notify(ChatNews news) => Balloon(news.Place == "" ? news.Title : $"{news.Title} · {news.Place}", news.Text == "" ? "New message" : news.Text, "chat", news.Room);
+    public void Notice(string title, string text, string page) => Balloon(title, text, page, "");
+    public void Copy(string text) { try { Clipboard.SetText(text); } catch (System.Runtime.InteropServices.ExternalException) { throw new NovaException("Another app is using the clipboard. Try again."); } }
+    void Balloon(string title, string text, string page, string room) {
         if (tray == null) {
-            tray = new() { Icon = Icon, Text = "Nova Launcher", Visible = true }; tray.BalloonTipClicked += (_, _) => { Nova.ChatRoom = newsRoom; ShowPage("chat"); }; tray.Click += (_, _) => ShowPage("chat");
+            tray = new() { Icon = Icon, Text = "Nova Launcher", Visible = true }; tray.BalloonTipClicked += (_, _) => { if (newsPage == "chat") Nova.ChatRoom = newsRoom; ShowPage(newsPage); }; tray.Click += (_, _) => ShowPage("chat");
         }
-        newsRoom = news.Room; tray.ShowBalloonTip(5000, news.Place == "" ? news.Title : $"{news.Title} · {news.Place}", news.Text == "" ? "New message" : news.Text, ToolTipIcon.None);
+        (newsPage, newsRoom) = (page, room); tray.ShowBalloonTip(5000, title, text, ToolTipIcon.None);
     }
     void ShowPage(string? page) { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); View.Send(new() { ["page"] = page }); }
     void Tick() {

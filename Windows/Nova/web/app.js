@@ -237,10 +237,13 @@ function cursorPreview(){
 }
 const wanted=()=>live(s=>s.mods,m=>{const any=m.sky!=='Original'||m.cursor!=='Original'||m.font!=='Original'||m.sound!=='Original'||m.fps||m.shiftLock||m.packs.length||m.quality>=0||m.smooth||m.loading.style!=='Original';
   return !any&&[row(button('Enable colored cursor','cursor',()=>act('mods',{cursor:'Colored arrow'}))),text('Pick a sky, a cursor, a mod or FPS mode, or enable the colored cursor to start.')];});
+// A newer Nova. Nova never installs it by itself.
+const updateNote=()=>live(s=>s.update,v=>v&&panel(title(`Nova ${v} is here`,'download'),text('To update: 1. Copy the command. 2. Close Nova. 3. Open PowerShell from the Start menu, paste it and press Enter. Your games and settings are kept.'),
+  row(button('Copy the command','link',()=>act('copyUpdate',{},'Copied. Now close Nova and paste it in PowerShell.'),true),button("See what's new",'out',()=>act('open',{what:'release'})))));
 const visited=new Set();
 
 const pages={
-  home:{name:'Home',sub:'Your games and Nova friends',draw(){return [
+  home:{name:'Home',sub:'Your games and Nova friends',draw(){return [updateNote(),
     el('div',{className:'row between'},el('div',{},eyebrow('Nova home'),el('h1',{},'Play and connect')),button('Background','themes',()=>go('appearance'))),playingNow(),
     live(s=>s.live.roblox,ok=>!ok&&panel('',row(el('span',{className:'grow'},"Roblox isn't installed on this PC yet."),button('Get Roblox','out',()=>act('open',{what:'roblox'}),true)))),
     el('div',{className:'row between'},title('Nova friends','people'),button('Social','chat',()=>go('chat'))),text('Chat with everyone who uses Nova, privately or in a group.'),row(button('Start chatting','add',()=>go('chat'))),line(),
@@ -313,16 +316,18 @@ const pages={
     const box=stack(),draw=()=>{const bar=el('div',{className:'progress'},el('i'));bar.firstChild.style.width=visited.size/steps.length*100+'%';box.replaceChildren(small(`${visited.size} of ${steps.length} steps checked · progress lasts for this visit`),bar,...steps.flatMap(([name,words,page],i)=>[el('div',{className:'step'},plain('✓',()=>{visited.has(i)?visited.delete(i):visited.add(i);draw();},'tick',{'aria-pressed':String(visited.has(i)),'aria-label':'Mark step complete'}),stack(el('strong',{},`${i+1}. ${name}`),text(words),row(button('Open '+pages[page].name,page,()=>go(page))))),line()]));};draw();
     const links=[['Google Fonts','Fonts · check the font’s license','fonts'],['OpenGameArt','Search for cursor PNGs and textures · licenses vary','art'],['Kenney Assets','Game UI and graphics · check each pack’s terms','kenney'],['Freesound','Sound effects · check attribution and license','freesound'],['Roblox deep links','Official information about game links','links']];
     return [panel('',eyebrow('Getting started'),el('h1',{},'Nova walkthrough'),box),panel(title('Find more assets','link'),text('Check each creator’s license before using a file. Nova accepts PNG cursors, TTF/OTF fonts and OGG sounds.'),links.map(([name,words,what])=>[el('div',{className:'row between'},el('div',{},el('strong',{},name),small(words)),button('Visit','out',()=>act('open',{what}))),line()]))];}},
-  settings:{name:'Settings',sub:'Preferences and app information',draw(){return [
+  settings:{name:'Settings',sub:'Preferences and app information',draw(){return [updateNote(),
     panel(title('Experience','settings'),live(s=>s.layout.pictures,on=>toggle('Show Roblox game thumbnails',on,pictures=>act('layout',{pictures}))),text('Thumbnails are fetched from Roblox when visible. Turn this off to use generated artwork.','small'),
-      live(s=>s.chatNotices,on=>toggle('Chat notifications',on,on=>act('chatNotices',{on}))),text("Shows a notification for new messages in Nova Chat while Nova is open. The red number on Nova's icon is always there. If you see no notifications, turn them on for Nova in Windows' Settings, under Notifications.",'small')),
+      live(s=>s.chatNotices,on=>toggle('Chat notifications',on,on=>act('chatNotices',{on}))),text("Shows a notification for new messages in Nova Chat while Nova is open. The red number on Nova's icon is always there. If you see no notifications, turn them on for Nova in Windows' Settings, under Notifications.",'small'),
+      live(s=>s.shareGame,on=>toggle('Let people in Nova Chat join me',on,on=>act('share',{on}))),text("Everyone in Nova Chat sees which game you're in and gets a Join button next to your name when you're in a public server. Private servers are never shown. This only works while you're signed in to Nova Chat.",'small'),
+      live(s=>s.updateChecks,on=>toggle('Tell me when there is a new Nova',on,on=>act('updateChecks',{on}))),text('Nova asks GitHub when it opens and every six hours. It never installs anything by itself.','small')),
     panel(title('About Nova','info'),text(`Nova Launcher ${state.live.version} · Independent Windows launcher`),text('Nova opens games using Roblox links and the official Roblox client. Your library and themes are stored locally. Roblox does not make, approve or support Nova.','small'),
       row(button('Discord server','chat',()=>act('open',{what:'discord'})),button('Code on GitHub','out',()=>act('open',{what:'github'})),button('Reset preferences','reset',async()=>{if(await sure('Reset preferences?','This resets the theme, layout and window background. Your game library stays intact.','Reset'))act('resetLook',{},'Preferences reset.');})))];}},
 
   // The HUD's own tabs.
   quick:{draw(){let list='Favorites';const find=el('input',{type:'text',placeholder:'Search games','aria-label':'Search games',oninput(){draw();}}),picker=el('div'),box=stack();
     const draw=()=>{picker.replaceChildren(choice('Games',['Favorites','Recent'],list,l=>{list=l;draw();}));const games=filters[list](state.games).filter(g=>g.name.toLowerCase().includes(find.value.trim().toLowerCase()));box.replaceChildren(...(games.length?games.map(g=>el('div',{className:'row'},el('span',{className:'grow clip'},g.name),favorite(g),button('Play','play',()=>play(g)))):[text(list==='Recent'?'Games you play show up here.':'Star a game in Nova to see it here.')]));};
-    return [el('h2',{},'Quick join'),playingNow(),picker,find,live(s=>s.games,()=>{draw();return box;}),live(s=>s.lastServer,last=>last&&row(button('Rejoin last server','reload',()=>join(last))))];}},
+    return [updateNote(),el('h2',{},'Quick join'),playingNow(),picker,find,live(s=>s.games,()=>{draw();return box;}),live(s=>s.lastServer,last=>last&&row(button('Rejoin last server','reload',()=>join(last))))];}},
   hudServers:{draw(){let list='Saved';const picker=el('div'),box=stack(),draw=()=>{picker.replaceChildren(choice('Server list',['Saved','Recent'],list,l=>{list=l;draw();}));const all=list==='Saved'?state.saved:state.history;box.replaceChildren(...(all.length?all.map(s=>server(s,s.name,s.server.slice(0,8))):[text(list==='Saved'?'Star a server to save it here.':'Servers you join show up here.')]));};
     return [picker,live(s=>[s.saved,s.history],()=>{draw();return box;}),line(),finder()];}},
   hudCircle:{draw(){return [walk(),row(button('AFK settings','settings',()=>act('show',{page:'circle'})))];}},

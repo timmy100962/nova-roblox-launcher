@@ -313,12 +313,39 @@ Check(new Launcher(data, host).State is { Games.Count: 0, Theme.Accent: "#9B7BFF
     got.Clear(); fresh.Shop.FromDaFont = (tip, to) => { got.Add(tip.Id); File.Copy(star, to); }; var later = new Launcher(here, host); later.Shop.FromDaFont = fresh.Shop.FromDaFont; await later.GetFonts();
     Check(got.SequenceEqual(["sundori", "advero"]) && later.Shop.Fonts.Length == 7 && later.State is { Mods.Font: "Starborn", Theme.Font: "Daydream" }, "the next time only the missing ones are fetched, and your picks stay: " + string.Join(", ", got));
 }
+{
+    // The Join button: on by itself, says so first, and only for public servers.
+    var here = Path.Combine(folder, "share"); var mine = new FakeHost { Secret = new string('a', 43) }; var owner = new Launcher(here, mine); var said = new List<string>(); var fail = false;
+    owner.Alerts.Post = (path, body) => { if (fail) throw new HttpRequestException("old", null, System.Net.HttpStatusCode.NotFound); said.Add(path + JsonSerializer.Serialize(body)); return Task.CompletedTask; }; owner.Alerts.ShareWait = TimeSpan.Zero;
+    (Joined, RobloxPlace) In(string place, bool closed = false) => (new Joined(place, server, DateTime.UtcNow, closed), new RobloxPlace("920587237", "Adopt Me!"));
+    await owner.Alerts.Share(); Check(said.Count == 0 && mine.Notices.Count == 0, "nothing is shared outside a game");
+    owner.Playing = In("920587237", true); await owner.Alerts.Share(); owner.Playing = In("5"); await owner.Alerts.Share(); Check(said.Count == 0 && mine.Notices.Count == 0, "a private server or a place inside a game is never shared");
+    owner.Playing = In("920587237"); owner.Alerts.ShareWait = TimeSpan.FromMinutes(1); await owner.Alerts.Share(); await owner.Alerts.Share(); Check(said.Count == 0 && mine.Notices.Count == 1 && owner.State.ShareTold, "the first time Nova says so, and waits");
+    owner = new Launcher(here, mine) { Playing = owner.Playing }; owner.Alerts.Post = (path, body) => { if (fail) throw new HttpRequestException("old", null, System.Net.HttpStatusCode.NotFound); said.Add(path + JsonSerializer.Serialize(body)); return Task.CompletedTask; };
+    await owner.Alerts.Share(); await owner.Alerts.Share(); Check(said.Count == 1 && said[0] == "playing" + JsonSerializer.Serialize(new { place = "920587237", server, game = "Adopt Me!" }) && mine.Notices.Count == 1, "then it's shared once: " + string.Join(";", said));
+    await owner.Handle(new() { ["action"] = "share", ["on"] = false }); await owner.Alerts.Share(); Check(said.Count == 2 && said[1] == "playing{}" && !new Launcher(here, mine).State.ShareGame, "turning it off takes it away at once");
+    await owner.Handle(new() { ["action"] = "share", ["on"] = true }); owner.Playing = null; await owner.Alerts.Share(); Check(said.Count == 4 && said[3] == "playing{}", "leaving the game takes it away");
+    fail = true; owner.Playing = In("920587237"); await owner.Alerts.Share(); fail = false; await owner.Alerts.Share(); Check(said.Count == 4, "a chat server without the Join button isn't asked again and again");
+    owner.Alerts.SignedIn(false); await owner.Alerts.Share(); Check(said.Count == 4, "signed out shares nothing");
+    Check((bool)(await owner.Handle(new() { ["action"] = "config" }))!["share"]! && Launcher.ChatActions.Contains("joinServer") && !Launcher.ChatActions.Contains("join"), "the chat page knows the setting");
+    await owner.Handle(new() { ["action"] = "joinServer", ["place"] = "920587237", ["server"] = server, ["game"] = "Adopt Me!" }); Check(mine.Opened[^1] == RobloxLinks.ServerUrl("920587237", server) && owner.State.LastServer!.Name == "Adopt Me!", "Join goes straight into the server");
+
+    // A newer Nova.
+    Check(Updates.Newer("v3.11", "3.10.0") && Updates.Newer("4", "3.99.9") && Updates.Newer("3.10.1", "3.10") && !Updates.Newer("v3.10", "3.10.0") && !Updates.Newer("3.9", "3.10") && !Updates.Newer("v3.11-beta", "3.10") && !Updates.Newer(null, "3.10") && !Updates.Newer("3.11", ""), "versions are compared as numbers");
+    mine.Version = "3.10.0"; mine.Notices.Clear(); var asked = 0; var newest = "v3.11"; owner.Updates.Ask = () => { asked++; return Task.FromResult<string?>(newest); };
+    await owner.Updates.Tick(); await owner.Updates.Tick(); Check(asked == 1 && (string?)owner.Snapshot()["update"] == "3.11" && mine.Notices is ["Nova 3.11 is here|home"], "a newer Nova shows, with one notification");
+    var again = new Launcher(here, mine); again.Updates.Ask = owner.Updates.Ask; await again.Updates.Tick(); Check(again.Updates.Newest == "3.11" && mine.Notices.Count == 1, "no second notification for the same version");
+    await again.Handle(new() { ["action"] = "copyUpdate" }); Check(mine.Copied[^1] == Updates.Command && File.ReadAllText("README.md").Contains(Updates.Command), "the copied command is the one on GitHub");
+    await again.Handle(new() { ["action"] = "updateChecks", ["on"] = false }); Check(again.Updates.Newest == "" && asked == 2, "it can be turned off"); mine.Version = "3.11"; await again.Handle(new() { ["action"] = "updateChecks", ["on"] = true }); Check(again.Updates.Newest == "" && asked == 3, "and there's nothing to say when you have the newest");
+    again.Updates.Ask = () => throw new HttpRequestException("offline"); await again.Updates.Tick();
+}
 Check(FontTip.All.Select(t => t.Id).Distinct().Count() == 7 && await Refused("fontGet", new { id = "../x" }) == "Unknown font.", "only the listed fonts can be asked for");
 Directory.Delete(folder, true); // Only this test's own temporary folder.
 Console.WriteLine($"Passed {count} Windows logic checks.");
 
 sealed class FakeHost : IHost {
     public string? RobloxFolder { get; set; } public int PictureSide(byte[] picture) => 64; public byte[] PictureSquare(byte[] picture, int side) => new byte[side * side * 4]; public byte[] Font = []; public void KeepFont(string file) => Font = File.ReadAllBytes(file);
+    public List<string> Notices = [], Copied = []; public string Version = ""; public void Notice(string title, string text, string page) => Notices.Add(title + "|" + page); public void Copy(string text) => Copied.Add(text);
     public List<ChatNews> News = []; public void Notify(ChatNews news) => News.Add(news); public bool Looks = true; public bool Looking(string page) => Looks;
     public List<string> Opened = []; public bool Roblox = true; public string Secret = "";
     public bool HasRoblox => Roblox;
@@ -326,5 +353,5 @@ sealed class FakeHost : IHost {
     public string ReadSecret() => Secret;
     public void WriteSecret(string value) => Secret = value;
     public Task<JsonNode?> Handle(string action, JsonObject message) => throw new NovaException("Unknown request.");
-    public JsonObject Status() => [];
+    public JsonObject Status() => new() { ["version"] = Version };
 }

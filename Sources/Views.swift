@@ -415,6 +415,7 @@ struct PreferencesView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading,spacing: 16) {
+                UpdateNote(updates: store.updates)
                 Panel {
                     VStack(alignment: .leading,spacing: 16) {
                         Label("Experience",systemImage: "slider.horizontal.3").font(store.font(17,.bold))
@@ -423,6 +424,12 @@ struct PreferencesView: View {
                             .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         Toggle("Chat notifications",isOn: Binding(get: { store.state.chatAlerts != false },set: { store.state.chatAlerts = $0 })).tint(store.accent)
                         Text("Shows a notification for new messages in Nova Chat while Nova is open. The red number on Nova's icon is always there. If you see no notifications, turn them on for Nova in System Settings, under Notifications.")
+                            .fixedSize(horizontal: false,vertical: true).font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                        Toggle("Let people in Nova Chat join me",isOn: Binding(get: { store.state.shareGame != false },set: { store.state.shareGame = $0 ? nil : false; store.chatAlerts.share() })).tint(store.accent)
+                        Text("Everyone in Nova Chat sees which game you're in and gets a Join button next to your name when you're in a public server. Private servers are never shown. This only works while you're signed in to Nova Chat.")
+                            .fixedSize(horizontal: false,vertical: true).font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                        Toggle("Tell me when there is a new Nova",isOn: Binding(get: { store.state.updateChecks != false },set: { store.state.updateChecks = $0 ? nil : false; store.updates.tick() })).tint(store.accent)
+                        Text("Nova asks GitHub when it opens and every six hours. It never installs anything by itself.")
                             .fixedSize(horizontal: false,vertical: true).font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         Toggle("Menu sounds",isOn: $store.state.theme.sounds).tint(store.accent)
                         SettingSlider(label: "Sound volume",value: $store.state.theme.volume,range: 0...1) { "\(Int($0*100))%" }

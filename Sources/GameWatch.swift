@@ -105,6 +105,8 @@ final class GameWatch: ObservableObject {
         t.tolerance = 1; timer = t; RunLoop.main.add(t, forMode: .common); t.fire()
     }
     func stop() { timer?.invalidate(); timer = nil }
+    /// For tests.
+    func pretend(_ playing: Playing?) { self.playing = playing }
     /// Adds up the time in a game, and writes it down twice a minute and when you leave.
     func count(at date: Date, new: Playing?) {
         if let playing, let counted { let passed = date.timeIntervalSince(counted); if passed > 0, passed < 15 { waitingTime += passed } // A longer gap means that the Mac slept.

@@ -118,6 +118,7 @@ final class LauncherStore: ObservableObject {
     lazy var crosshairs = CrosshairController(store: self)
     lazy var modDownloader = ModDownloader(store: self)
     lazy var chatAlerts = ChatAlerts(store: self)
+    lazy var updates = UpdateCheck(store: self)
     lazy var openings = OpeningController(store: self)
     lazy var fakeVerify = FakeVerifyController(store: self)
     lazy var statsOverlay = StatsOverlayController(store: self)
