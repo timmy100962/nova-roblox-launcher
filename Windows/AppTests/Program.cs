@@ -9,6 +9,8 @@ namespace Nova.AppTests;
 static class Program {
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, nint extra);
+    [DllImport("user32.dll")] static extern nint WindowFromPoint(Point point);
+    [DllImport("user32.dll")] static extern nint GetAncestor(nint window, uint which);
     static readonly List<string> Log = []; static readonly Stopwatch Clock = Stopwatch.StartNew(); static int failed; static string shots = "";
     static void Check(bool ok, string name) { Log.Add($"{(ok ? "ok      " : "FAILED  ")}{name} [{Clock.Elapsed.TotalSeconds:F0} s]"); if (!ok) failed++; File.WriteAllLines(Path.Combine(shots, "results.txt"), Log); }
 
@@ -113,7 +115,6 @@ static class Program {
             Check(await Until(() => nova.Hud.Visible), "the HUD shows on Roblox");
             var client = Native.Client(roblox); Check(nova.Hud.Bounds == HudWindow.Place(client, nova.Nova.State.Hud, Native.GetDpiForWindow(roblox) / 96f), "the HUD is in its corner");
             await Task.Delay(1500); var middle = new Rectangle(client.X + client.Width / 2 - 100, client.Y + client.Height / 2 - 60, 200, 120); using var plain = Shot("game-plain"); var before = Average(plain, middle);
-            async Task Ask(string action, object? extra = null) { var m = System.Text.Json.JsonSerializer.SerializeToNode(extra ?? new { })!.AsObject(); m["action"] = action; await nova.Nova.Handle(m); }
 
             // Joining a game, the way Roblox writes it down. Its name comes from Roblox, or it waits when Roblox doesn't answer GitHub's PCs.
             RobloxPlace? real = null; try { real = await Web.FindPlace("920587237"); } catch (NovaException) { }
@@ -160,6 +161,13 @@ static class Program {
             await Ask("crosshair", new { enabled = false }); Check(await Until(() => !nova.Cross.Visible, 5), "the crosshair can be turned off");
             await Front();
 
+            // A streamer's HUD was missing: a game that goes fullscreen puts itself on top of everything, and the HUD stayed under it.
+            File.WriteAllText(Path.Combine(data, "size.txt"), "full"); var screen = Screen.PrimaryScreen!.Bounds;
+            Check(await Until(() => Native.Client(roblox) == screen, 5), $"the pretend Roblox is fullscreen and on top: {Native.Client(roblox)}"); await Front();
+            bool OnTop(Form form) => form.Visible && GetAncestor(WindowFromPoint(new(form.Left + form.Width / 2, form.Top + form.Height / 2)), 2) == form.Handle;
+            Check(await Until(() => OnTop(nova.Hud) && OnTop(nova.Chat), 5), $"the HUD and the chat button stay on top of a fullscreen Roblox: {nova.Hud.Bounds}, {nova.Chat.Bounds}"); await Task.Delay(300); using (Shot("game-fullscreen")) { }
+            File.WriteAllText(Path.Combine(data, "size.txt"), "normal"); await Until(() => Native.Client(roblox) == client, 5); await Front();
+
             Stage(logs, "LuaApp"); Check(await Until(() => nova.Shaders.Current == null, 8), "the look stops on Roblox's home page: " + nova.Shaders.Message);
             await Task.Delay(500); using (var shot = Shot("home-plain")) { }
             await Ask("home", new { style = "Gradient", color = "#0A3C8C", second = "#5A1A73" });
@@ -175,6 +183,18 @@ static class Program {
             Check(await Until(() => !nova.Circle.Active, 5), "leaving Roblox stops it: " + nova.Circle.Message);
             Check(await Until(() => !nova.Hud.Visible && !nova.Chat.Visible && nova.Shaders.Current == null, 5), "the HUD, the chat and the look go away with it");
         } finally { if (!game.HasExited) game.Kill(); }
+        // Some launchers give Roblox's program another name.
+        game.WaitForExit(5000); await Ask("opening", new { style = "Off" }); File.Copy(Path.Combine(folder, "AppTests.exe"), Path.Combine(folder, "eurotrucks2.exe"), true);
+        using var other = Process.Start(new ProcessStartInfo(Path.Combine(folder, "eurotrucks2.exe"), ["roblox", data]))!;
+        try {
+            await Until(() => { other.Refresh(); return other.MainWindowHandle != 0; }); async Task Front() { for (var i = 0; i < 20 && Native.GetForegroundWindow() != other.MainWindowHandle; i++) { Native.Press('W', false); Native.SetForegroundWindow(other.MainWindowHandle); await Task.Delay(100); } }
+            await Front(); Check(await Until(() => nova.Hud.Visible, 8), "the HUD finds a Roblox with another program name");
+            // Windows' web view can crash or be closed. The HUD has to come back.
+            using (var web = Process.GetProcessById((int)nova.Hud.View!.CoreWebView2.BrowserProcessId)) web.Kill(); await Task.Delay(1500); await Front();
+            async Task<string> Words() { try { return await nova.Hud.View!.CoreWebView2.ExecuteScriptAsync("document.querySelector('.bar')?.innerText||''").WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception) { return ""; } }
+            var words = ""; for (var i = 0; i < 40 && !words.Contains("Nova HUD"); i++) { words = await Words(); await Task.Delay(300); } Check(words.Contains("Nova HUD") && nova.Hud.Visible, "the HUD comes back after the web view crashed: " + words);
+        } finally { if (!other.HasExited) other.Kill(); }
+        async Task Ask(string action, object? extra = null) { var m = System.Text.Json.JsonSerializer.SerializeToNode(extra ?? new { })!.AsObject(); m["action"] = action; await nova.Nova.Handle(m); }
     }
     static string Told(string data) { try { using var s = new StreamReader(new FileStream(Path.Combine(data, "heard.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return s.ReadToEnd().ReplaceLineEndings("\n"); } catch (FileNotFoundException) { return ""; } }
     sealed class CoreFrame(Microsoft.Web.WebView2.Core.CoreWebView2Frame frame) { public async Task<string> Js(string code) => JsonNode.Parse(await frame.ExecuteScriptAsync(code).WaitAsync(TimeSpan.FromSeconds(10)))?.ToString() ?? ""; }
@@ -188,8 +208,15 @@ sealed class PretendRoblox : Form {
         this.folder = folder; heard = new(new FileStream(Path.Combine(folder, "heard.txt"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
         Text = "Roblox"; ClientSize = new(900, 560); StartPosition = FormStartPosition.CenterScreen; DoubleBuffered = true;
         KeyDown += (_, e) => heard.WriteLine("+" + e.KeyCode); KeyUp += (_, e) => heard.WriteLine("-" + e.KeyCode); MouseDown += (_, _) => heard.WriteLine("click");
-        var timer = new System.Windows.Forms.Timer { Interval = 16 }; timer.Tick += (_, _) => { step++; if (step % 20 == 0) home = new RobloxStage(Path.Combine(folder, "logs")).Read() == "LuaApp"; Invalidate(); }; timer.Start();
+        var timer = new System.Windows.Forms.Timer { Interval = 16 }; timer.Tick += (_, _) => { step++; if (step % 20 == 0) { home = new RobloxStage(Path.Combine(folder, "logs")).Read() == "LuaApp"; Fit(); } Invalidate(); }; timer.Start();
     }
+    /// Goes fullscreen and back when the test asks for it, the way Windows does that for games: without borders and on top of other windows.
+    void Fit() {
+        var file = Path.Combine(folder, "size.txt"); var full = File.Exists(file) && File.ReadAllText(file) == "full"; if (full == TopMost) return;
+        if (full) { before = Bounds; FormBorderStyle = FormBorderStyle.None; Bounds = Screen.PrimaryScreen!.Bounds; } else { FormBorderStyle = FormBorderStyle.Sizable; Bounds = before; }
+        TopMost = full;
+    }
+    Rectangle before;
     protected override void OnPaint(PaintEventArgs e) {
         var g = e.Graphics; void Box(int x, int y, int w, int h, int r, int gr, int b) { using var brush = new SolidBrush(Color.FromArgb(r, gr, b)); g.FillRectangle(brush, x, y, w, h); }
         if (home) {
