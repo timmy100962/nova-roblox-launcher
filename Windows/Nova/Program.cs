@@ -23,20 +23,26 @@ static class Program {
 
 /// Nova's window, and everything that runs while it's open.
 sealed class MainWindow : Form, IHost {
-    public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; public readonly FakeVerifyWindows Verify = new(); readonly ModBuilder mods;
+    public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public NovaView View { get; private set; } public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; public readonly FakeVerifyWindows Verify = new(); readonly ModBuilder mods;
     readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 }; readonly GameWatch watch; DateTime watched;
-    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking; int badge; NotifyIcon? tray; string newsRoom = "";
+    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking, running; int badge; NotifyIcon? tray; string newsRoom = "";
 
     public MainWindow(string folder, string logs) {
         this.folder = folder; mods = new(folder); Nova = new(folder, this); watch = new(Nova, logs);
         Text = "Nova Launcher"; ClientSize = new(1120, 740); MinimumSize = new(640, 480); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ColorTranslator.FromHtml(Nova.State.Theme.Background); Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Controls.Add(View = new(Nova, "", Own)); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs); Opening = new(Nova, folder);
+        Controls.Add(View = Page()); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs); Opening = new(Nova, folder);
         Circle = new(() => finder.Front()?.Window); // The HUD doesn't count here: keys would go to it instead of the game.
         Nova.Changed += () => { Tick(); Tell(true); };
         timer.Tick += (_, _) => Tick();
         switched = (_, _, _, _, _, _, _) => { if (!IsDisposed) Tick(); }; // Another app came to the front.
         hook = Native.SetWinEventHook(3, 3, 0, switched, 0, 0, 0);
+    }
+    NovaView Page() { var page = new NovaView(Nova, "", Own); page.Lost += Again; return page; }
+    /// Puts a new page in the window after the web view crashed.
+    async void Again() {
+        var old = View; Controls.Add(View = Page()); Controls.Remove(old); old.Dispose();
+        for (var i = 0; i < 5 && !IsDisposed; i++) try { await View.Start(folder); return; } catch (Exception) { await Task.Delay(3000); }
     }
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.DarkTitle(Handle); }
     /// Pictures that you picked yourself.
@@ -57,8 +63,8 @@ sealed class MainWindow : Form, IHost {
     }
     void Watch() {
         if (DateTime.UtcNow - watched < TimeSpan.FromSeconds(3)) return;
-        watched = DateTime.UtcNow; var running = Process.GetProcessesByName(RobloxFinder.Name); foreach (var p in running) p.Dispose();
-        _ = watch.Tick(running.Length > 0); _ = Nova.Alerts.Tick(Native.Away);
+        watched = DateTime.UtcNow; running = RobloxFinder.Running().Count > 0;
+        _ = watch.Tick(running); _ = Nova.Alerts.Tick(Native.Away);
     }
     /// The chat on this page is really in front of you.
     public bool Looking(string page) => page == "chat" ? Chat.Visible && Nova.State.Chat.Open : WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
@@ -96,7 +102,7 @@ sealed class MainWindow : Form, IHost {
     public string ReadSecret() { try { return File.Exists(Secret) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Secret), null, DataProtectionScope.CurrentUser)) : ""; } catch (CryptographicException) { return ""; } }
     public void WriteSecret(string value) { if (value == "") File.Delete(Secret); else File.WriteAllBytes(Secret, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser)); }
     public JsonObject Status() => new() {
-        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["verify"] = Verify.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(Nova.State.Mods),
+        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["verify"] = Verify.Message, ["hud"] = HudReason.Say(Nova.State.Hud.Enabled, Hud.Problem, Hud.Visible, running, finder.Small), ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(Nova.State.Mods),
         ["walk"] = new JsonObject { ["active"] = Circle.Active, ["message"] = Circle.Message, ["left"] = Circle.Left }
     };
     public string? RobloxFolder => ModBuilder.Installed();
@@ -136,8 +142,10 @@ sealed class MainWindow : Form, IHost {
 
 /// The small panel on top of Roblox.
 sealed class HudWindow : Form {
-    readonly Launcher nova; readonly string folder; readonly Func<string, byte[]?> own; readonly bool chat; bool ready, moved; Rectangle client, start; Point grabbed; float scale = 1; readonly System.Windows.Forms.Timer drag = new() { Interval = 10 };
+    readonly Launcher nova; readonly string folder; readonly Func<string, byte[]?> own; readonly bool chat; bool ready, moved; DateTime retry; Rectangle client, start; Point grabbed; float scale = 1; readonly System.Windows.Forms.Timer drag = new() { Interval = 10 };
     public NovaView? View { get; private set; }
+    /// Why the panel couldn't start, in Windows' words.
+    public string Problem { get; private set; } = "";
     Hud Look => chat ? nova.State.Chat : nova.State.Hud;
     /// With `chat` it is the chat button, which opens into the chat.
     public HudWindow(Launcher nova, string folder, Func<string, byte[]?> own, bool chat = false) {
@@ -177,14 +185,19 @@ sealed class HudWindow : Form {
     public async void Follow((nint Window, Rectangle Client)? roblox) {
         if (roblox is not { } r || !Look.Enabled) { if (Visible) Hide(); return; }
         if (View == null) {
-            Controls.Add(View = new(nova, chat ? "chat" : "hud", own)); _ = View.Handle; View.Shown += () => ready = true;
-            await View.Start(folder); return;
+            if (DateTime.UtcNow < retry) return;
+            var view = View = new(nova, chat ? "chat" : "hud", own); Controls.Add(view); _ = view.Handle; view.Shown += () => { if (View == view) (ready, Problem) = (true, ""); }; view.Lost += () => Drop(view);
+            try { await view.Start(folder); } catch (Exception e) { if (!IsDisposed) { Problem = e.Message; retry = DateTime.UtcNow.AddSeconds(5); Drop(view); } } // Tried again soon.
+            return;
         }
         if (!ready) return;
         client = r.Client; scale = Native.GetDpiForWindow(r.Window) / 96f; var place = Place(client, Look, scale, chat ? nova.State.Hud : null);
         if (Bounds != place && !drag.Enabled) Bounds = place;
-        if (!Visible) { Show(); Native.SetWindowPos(Handle, Native.OnTop, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate); }
+        if (!Visible) { Show(); Raise(); } else if (Native.Under(Handle, r.Window)) Raise();
     }
+    void Raise() => Native.SetWindowPos(Handle, Native.OnTop, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
+    /// Takes away a page that doesn't work, so that a new one is made.
+    void Drop(NovaView view) { if (View != view) return; (View, ready) = (null, false); if (Visible) Hide(); Controls.Remove(view); view.Dispose(); }
 }
 
 /// The crosshair in the middle of a game. Clicks pass through it.
@@ -197,8 +210,8 @@ sealed class CrosshairWindow : NativeWindow, IDisposable {
         var scale = Native.GetDpiForWindow(r.Window) / 96f; var side = (int)(Side * scale);
         if (drawn != (look, scale)) { Native.Paint(Handle, look.Pixels(Side, scale), side); drawn = (look, scale); }
         var now = new Rectangle(r.Client.X + (r.Client.Width - side) / 2, r.Client.Y + (r.Client.Height - side) / 2 - (int)(look.Nudge * scale), side, side);
-        if (Visible && now == place) return;
-        Native.SetWindowPos(Handle, below == 0 ? Native.OnTop : below, now.X, now.Y, 0, 0, Native.NoSize | Native.NoActivate | Native.Show | (Visible ? Native.NoOrder : 0)); (place, Visible) = (now, true);
+        var under = Visible && Native.Under(Handle, r.Window); if (Visible && now == place && !under) return;
+        Native.SetWindowPos(Handle, below == 0 ? Native.OnTop : below, now.X, now.Y, 0, 0, Native.NoSize | Native.NoActivate | Native.Show | (Visible && !under ? Native.NoOrder : 0)); (place, Visible) = (now, true);
     }
     public void Dispose() => DestroyHandle();
 }

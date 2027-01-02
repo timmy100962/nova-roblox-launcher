@@ -11,7 +11,7 @@ namespace Nova;
 
 /// Builds a separate copy of Roblox with your own font, pointer, sound and pictures. It never writes to the Roblox you installed.
 sealed class ModBuilder(string folder) {
-    const string Exe = RobloxFinder.Name + ".exe";
+    const string Exe = RobloxApp.Name + ".exe";
     /// `Mods` is what was picked when it was built.
     sealed record Copy(string Folder, string Version, string? Mods = null);
     readonly string root = Path.Combine(folder, "Roblox"); DateTime looked; string? ready; string message = "", holds = ""; bool failed;
@@ -56,7 +56,7 @@ sealed class ModBuilder(string folder) {
         try { await Task.Run(() => Make(mods, packs)); message = "Your copy is ready. Play and Join in Nova open it now."; }
         catch (Exception e) { failed = true; message = "The copy was not built. " + e.Message; }
         finally { Busy = false; looked = default; }
-        if (open && !failed) message = Process.GetProcessesByName(RobloxFinder.Name).Length > 0 ? "Your copy is ready. Close Roblox, then press Launch Roblox." : Open(null) ? "Your copy is ready and Roblox is opening." : message;
+        if (open && !failed) message = RobloxFinder.Running().Count > 0 ? "Your copy is ready. Close Roblox, then press Launch Roblox." : Open(null) ? "Your copy is ready and Roblox is opening." : message;
     }
     public void Remove() {
         if (Busy) return;

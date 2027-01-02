@@ -10,7 +10,7 @@ sealed class OpeningWindow : Form {
     public bool Playing { get; private set; }
     public OpeningWindow(Launcher nova, string folder) {
         this.nova = nova; this.folder = folder; Text = "Nova opening"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; AutoScaleMode = AutoScaleMode.None; Opacity = 1;
-        foreach (var p in Process.GetProcessesByName(RobloxFinder.Name)) { if (p.MainWindowHandle != 0) greeted.Add((uint)p.Id); p.Dispose(); }
+        foreach (var p in Process.GetProcesses()) using (p) try { if (RobloxApp.Is(p.ProcessName, () => p.MainWindowTitle) && p.MainWindowHandle != 0) greeted.Add((uint)p.Id); } catch (InvalidOperationException) { } // It closed meanwhile.
         timer.Tick += (_, _) => Step();
     }
     protected override bool ShowWithoutActivation => true;
@@ -24,6 +24,7 @@ sealed class OpeningWindow : Form {
             Show(); Native.SetWindowPos(Handle, Native.OnTop, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate); Start(); timer.Start();
         }
         if (Bounds != r.Client) Bounds = r.Client;
+        if (Native.Under(Handle, r.Window)) Native.SetWindowPos(Handle, Native.OnTop, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
         return Playing;
     }
     async void Start() {
@@ -31,7 +32,7 @@ sealed class OpeningWindow : Form {
         try { await mine.Start(folder); } catch (Exception) { if (view == mine) Stop(); } // Without a picture there's nothing to wait for.
     }
     void Step() {
-        var now = DateTime.UtcNow; if (ready == default && view?.CoreWebView2?.DocumentTitle == "Playing") ready = now; // The page says when its first picture shows.
+        var now = DateTime.UtcNow; if (ready == default && view?.Web?.DocumentTitle == "Playing") ready = now; // The page says when its first picture shows.
         var left = ready != default && now - ready > TimeSpan.FromSeconds(2.9) ? (now - ready).TotalSeconds - 2.9 : (now - begun).TotalSeconds - 8;
         if (left >= .5) Stop(); else if (left > 0) Opacity = 1 - left * 2;
     }

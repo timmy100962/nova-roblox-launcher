@@ -7,6 +7,11 @@ if (args is ["serve", ..]) { await Serve.Run(int.Parse(args.ElementAtOrDefault(1
 var count = 0;
 void Check(bool ok, string name) { if (!ok) { Console.Error.WriteLine("FAILED: " + name); Environment.Exit(1); } count++; }
 
+// Which window is Roblox, and why the HUD isn't there.
+Check(RobloxApp.Is("RobloxPlayerBeta", () => "") && RobloxApp.Is("eurotrucks2", () => "Roblox") && RobloxApp.Is("ApplicationFrameHost", () => "Roblox ") && RobloxApp.Is("windows10universal", () => "Roblox"), "every kind of Roblox is found");
+Check(!RobloxApp.Is("eurotrucks2", () => "Euro Truck Simulator 2") && !RobloxApp.Is("ApplicationFrameHost", () => "Calculator") && !RobloxApp.Is("chrome", () => "Roblox") && !RobloxApp.Is("", () => "Roblox"), "other programs aren't Roblox");
+Check(HudReason.Say(false, "x", false, true, false) == "" && HudReason.Say(true, "No disk.", false, true, false).EndsWith("No disk.") && new[] { HudReason.Say(true, "", true, true, false), HudReason.Say(true, "", false, false, false), HudReason.Say(true, "", false, true, true), HudReason.Say(true, "", false, true, false) }.Distinct().Count() == 4, "the HUD page says why the HUD isn't there");
+
 // Links: the same rules as on the Mac.
 const string server = "9288d637-d8d6-48c1-89c4-6f21b6ca4335";
 Check(RobloxLinks.ValidId(" 000123 ") == "123", "normalize ID");

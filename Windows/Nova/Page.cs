@@ -14,6 +14,10 @@ sealed class NovaView : WebView2 {
     readonly Launcher nova; readonly string mode; readonly Func<string, byte[]?>? own;
     /// The web view is ready to be shown.
     public event Action? Shown;
+    /// Windows' web view crashed or was closed. This page can't be used any more.
+    public event Action? Lost;
+    /// The web view, or nothing when it isn't there yet or has crashed.
+    public CoreWebView2? Web { get { try { return IsDisposed ? null : CoreWebView2; } catch (InvalidOperationException) { return null; } } }
 
     /// `mode` is "" for the big window, "hud", "chat" or the opening animation's page. `own` gives pictures that are not part of Nova.
     public NovaView(Launcher nova, string mode, Func<string, byte[]?>? own = null) { this.nova = nova; this.mode = mode; this.own = own; Dock = DockStyle.Fill; DefaultBackgroundColor = ColorTranslator.FromHtml(nova.State.Theme.Background); }
@@ -23,7 +27,7 @@ sealed class NovaView : WebView2 {
     }
     public async Task Start(string folder) {
         environment ??= CoreWebView2Environment.CreateAsync(null, Path.Combine(folder, "WebView2"));
-        await EnsureCoreWebView2Async(await environment);
+        try { await EnsureCoreWebView2Async(await environment); } catch (Exception) { environment = null; throw; } // So that the next try starts afresh.
         var web = CoreWebView2; var s = web.Settings;
         s.AreDevToolsEnabled = s.IsStatusBarEnabled = s.AreBrowserAcceleratorKeysEnabled = s.IsZoomControlEnabled = s.IsGeneralAutofillEnabled = s.IsPasswordAutosaveEnabled = s.IsSwipeNavigationEnabled = false;
         web.AddWebResourceRequestedFilter("*://*.nova.example/*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
@@ -38,6 +42,10 @@ sealed class NovaView : WebView2 {
         web.ContextMenuRequested += (_, e) => e.Handled = !e.ContextMenuTarget.IsEditable && !e.ContextMenuTarget.HasSelection;
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith(App)) Answer(e.WebMessageAsJson, false, web.PostWebMessageAsJson); };
         web.FrameCreated += (_, f) => f.Frame.WebMessageReceived += (_, e) => { if (e.Source.StartsWith(Chat)) Answer(e.WebMessageAsJson, true, text => { if (f.Frame.IsDestroyed() == 0) f.Frame.PostWebMessageAsJson(text); }); };
+        web.ProcessFailed += (_, e) => {
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) { environment = null; if (IsHandleCreated) BeginInvoke(() => Lost?.Invoke()); }
+            else if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive) Web?.Reload();
+        };
         web.NavigationCompleted += (_, _) => Shown?.Invoke();
         web.Navigate(App + (mode == "" || mode.StartsWith("opening.html") ? mode : "?" + mode));
     }
@@ -61,7 +69,7 @@ sealed class NovaView : WebView2 {
             answer = new() { ["result"] = await nova.Handle(m) };
         } catch (Exception e) { answer = new() { ["error"] = e is NovaException ? e.Message : "Something went wrong: " + e.Message }; }
         answer["call"] = call;
-        if (!IsDisposed) reply(answer.ToJsonString());
+        if (Web != null) reply(answer.ToJsonString());
     }
-    public void Send(JsonObject message) { if (!IsDisposed && CoreWebView2 is { } web) web.PostWebMessageAsJson(message.ToJsonString()); }
+    public void Send(JsonObject message) { if (Web is { } web) web.PostWebMessageAsJson(message.ToJsonString()); }
 }

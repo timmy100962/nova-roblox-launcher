@@ -19,9 +19,9 @@ sealed class FakeVerifyWindows : IDisposable {
 
     public void Follow((nint Window, Rectangle Client)? roblox, FakeVerify look, bool game, nint below) {
         Message = !look.On ? "" : reader == null ? "Windows has no text reader for your language. Add the English language pack in Windows' Settings." : look.Name.Trim().Length < 3 ? "Type your name as Roblox shows it." : "Ready. It shows when Roblox is in front and your name is on the screen.";
-        if (!look.On || reader == null || look.Name.Trim().Length < 3 || roblox is not { } r) { if (names.Count > 0 || scanning) { names = []; run++; scanning = false; } looked = ""; Show(default, 0); return; }
+        if (!look.On || reader == null || look.Name.Trim().Length < 3 || roblox is not { } r) { if (names.Count > 0 || scanning) { names = []; run++; scanning = false; } looked = ""; Show(default, 0, 0); return; }
         var key = look.Name + game; if (key != looked) { looked = key; names = []; misses = 0; run++; scanning = false; next = default; }
-        Show(r.Client, below);
+        Show(r.Client, below, r.Window);
         if (!scanning && DateTime.UtcNow >= next) Look(r.Window, r.Client.Size, look.Name, game);
     }
     async void Look(nint window, Size size, string name, bool game) {
@@ -56,15 +56,15 @@ sealed class FakeVerifyWindows : IDisposable {
         return result;
     }
     /// The check goes right after the name, as tall as its letters.
-    void Show(Rectangle client, nint below) {
+    void Show(Rectangle client, nint below, nint roblox) {
         for (var i = 0; i < Math.Max(checks.Count, Math.Min(names.Count, 8)); i++) {
             if (i >= names.Count || client.IsEmpty) { if (i < checks.Count && checks[i].Visible) { Native.SetWindowPos(checks[i].Handle, 0, 0, 0, 0, 0, Native.NoSize | Native.NoMove | Native.NoOrder | Native.NoActivate | Native.HideIt); checks[i].Visible = false; } continue; }
             if (i == checks.Count) { var made = new Check(); made.CreateHandle(new CreateParams { Caption = "Nova check", Style = unchecked((int)0x80000000), ExStyle = 0x8 | 0x20 | 0x80 | 0x80000 | 0x8000000 }); checks.Add(made); }
             var check = checks[i]; var name = names[i]; var side = (int)Math.Clamp(name.Height * client.Height * 1.1f, 12, 60); if (Math.Abs(check.Side - side) < 2) side = check.Side; // Reading gives a slightly different height each time.
             var place = new Rectangle(client.X + (int)(name.Right * client.Width + side * .25f), client.Y + (int)((name.Y + name.Height / 2) * client.Height - side / 2f), side, side);
             if (check.Side != side) { Native.Paint(check.Handle, Pixels(side), side); check.Side = side; }
-            if (check.Visible && check.Place == place) continue;
-            Native.SetWindowPos(check.Handle, below == 0 ? Native.OnTop : below, place.X, place.Y, 0, 0, Native.NoSize | Native.NoActivate | Native.Show | (check.Visible ? Native.NoOrder : 0)); (check.Place, check.Visible) = (place, true);
+            var under = check.Visible && Native.Under(check.Handle, roblox); if (check.Visible && check.Place == place && !under) continue;
+            Native.SetWindowPos(check.Handle, below == 0 ? Native.OnTop : below, place.X, place.Y, 0, 0, Native.NoSize | Native.NoActivate | Native.Show | (check.Visible && !under ? Native.NoOrder : 0)); (check.Place, check.Visible) = (place, true);
         }
     }
     /// A blue seal with a white check.

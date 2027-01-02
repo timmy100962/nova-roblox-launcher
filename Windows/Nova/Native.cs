@@ -27,6 +27,8 @@ static class Native {
     [DllImport("user32.dll")] public static extern bool UnhookWinEvent(nint hook);
     [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, [In] Input[] inputs, int size);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern nint GetWindow(nint window, uint which);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(nint window, char[] text, int most);
     [DllImport("user32.dll", SetLastError = true)] static extern bool UpdateLayeredWindow(nint window, nint screen, nint place, in Size size, nint from, in Point corner, uint key, in Blend blend, uint flags);
     [DllImport("gdi32.dll")] static extern nint CreateCompatibleDC(nint like);
     [DllImport("gdi32.dll")] static extern nint SelectObject(nint into, nint thing);
@@ -39,6 +41,9 @@ static class Native {
     public const uint NoSize = 1, NoMove = 2, NoActivate = 0x10, Show = 0x40, NoOrder = 4, HideIt = 0x80;
     public static readonly nint OnTop = -1;
 
+    public static string Title(nint window) { var text = new char[64]; return new(text, 0, GetWindowText(window, text, text.Length)); }
+    /// The other window lies over this one. A game that goes fullscreen can put itself on top of everything.
+    public static bool Under(nint window, nint other) { for (var i = 0; i < 1000 && (window = GetWindow(window, 3)) != 0; i++) if (window == other) return true; return false; }
     public static void DarkTitle(nint window) { var on = 1; DwmSetWindowAttribute(window, 20, ref on, sizeof(int)); }
     /// The window without its invisible borders: the part that a picture of it shows.
     public static Rectangle Frame(nint window) => DwmGetWindowAttribute(window, 9, out var r, Marshal.SizeOf<Rect>()) == 0 ? r.Box : Rectangle.Empty;
@@ -92,20 +97,30 @@ static class Native {
 
 /// Finds Roblox's game window when it's the one you are using.
 sealed class RobloxFinder {
-    public const string Name = "RobloxPlayerBeta";
-    nint last, asked; bool answer;
+    nint last, asked; string program = "";
+    /// Roblox is in front, but its window is too small for the HUD.
+    public bool Small { get; private set; }
     bool IsRoblox(nint window) {
-        if (window == asked) return answer;
-        asked = window; Native.GetWindowThreadProcessId(window, out var id);
-        try { using var process = Process.GetProcessById((int)id); answer = process.ProcessName == Name; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { answer = false; }
-        return answer;
+        if (window != asked) {
+            asked = window; Native.GetWindowThreadProcessId(window, out var id);
+            try { using var process = Process.GetProcessById((int)id); program = process.ProcessName; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { program = ""; }
+        }
+        return RobloxApp.Is(program, () => Native.Title(window)); // A window can get its title later.
+    }
+    /// The process ids of every Roblox that's open.
+    public static List<int> Running() {
+        var found = new List<int>();
+        foreach (var name in RobloxApp.Others.Prepend(RobloxApp.Name)) foreach (var p in Process.GetProcessesByName(name)) using (p)
+            try { if (RobloxApp.Is(p.ProcessName, () => p.MainWindowTitle)) found.Add(p.Id); } catch (InvalidOperationException) { } // It closed meanwhile.
+        return found;
     }
     /// `ours` are Nova's own panels: while you click in one, Roblox still counts as in front.
     public (nint Window, Rectangle Client)? Front(params nint[] ours) {
-        var front = Native.GetForegroundWindow();
+        var front = Native.GetForegroundWindow(); Small = false;
         if (front == 0) return null;
         if (IsRoblox(front)) last = front; else if (last == 0 || !ours.Contains(front)) return null;
         var client = Native.Client(last);
-        return client is { Width: >= 400, Height: >= 300 } ? (last, client) : null;
+        Small = client is not { Width: >= 400, Height: >= 300 };
+        return Small ? null : (last, client);
     }
 }

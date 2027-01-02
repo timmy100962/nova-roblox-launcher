@@ -135,6 +135,7 @@ sealed class ShaderController(Launcher nova, string folder, string logs) : IDisp
                 overlay.Use(state.Shader.Look, state.Shader.Strength, inGame ? null : art); overlay.Start();
             } else {
                 if (overlay.Client != r.Client) overlay.Move(r.Client);
+                if (Native.Under(overlay.Handle, r.Window)) Native.SetWindowPos(overlay.Handle, below == 0 ? Native.OnTop : below, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
                 overlay.Use(state.Shader.Look, state.Shader.Strength, inGame ? null : art);
             }
             Message = overlay.Frames == 0 ? "Starting…" : inGame ? state.Shader.Look + " is on." : "Your Roblox background is on.";
