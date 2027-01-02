@@ -444,6 +444,8 @@ MainActor.assumeIsolated {
     var p = RobloxModProfile(); p.emoji = .ice; p.plainTextures = true; p.fontData = Data("secret font".utf8); store.state.robloxMods = p
     let setup = store.setup, text = setup.text!
     expect(SetupCode(text) == setup && SetupCode("  " + text + "\n") == setup && !String(decoding: try! JSONEncoder().encode(setup), as: UTF8.self).contains("font"), "the code keeps the setup and nothing else")
+    let windows = SetupCode("NOVA1-Pc47DsIwDAbgqyCzRqgSsHSDobBwiLSx2lBjV3EiBIi74_Ly5N-yv-QBOviACerHv4OTCFPshwwONCfkPg9QV6vt00GXRG0xvi-QfUsYoM6poAMSGb_QhOYc0afZ6IRkdpdNU1nNarzbwrpykIfYjYyqFh1IyRQZP6C9xiX0ljaV9TrezGjJd-NRCGe3JH3DjMK7lORqQ7zIOdrsIBQsTuQj_z6o6FUswf62CD4jPF8")
+    expect(windows?.sky == "blackHole" && windows?.cursor == "neonArrow" && windows?.plain == true && windows?.crosshair?.nudge == 40, "a code from Nova on Windows: \(windows?.summary ?? "none")")
     expect(["", "hello", "NOVA1-", "NOVA1-AAAA", String(text.dropLast(12)), "NOVA1-" + String(repeating: "A", count: 5000)].allSatisfy { SetupCode($0) == nil }, "broken codes are refused")
     var wild = setup; wild.crosshair!.look.size = 9e9; wild.crosshair!.look.color = "nope"; wild.crosshair!.nudge = -1e9; wild.shader!.strength = 77; wild.sky = "../../x"; wild.cursor = "x"
     let tame = SetupCode(wild.text!)!; expect(tame.crosshair!.look.size == 60 && tame.crosshair!.look.color == "#FFFFFF" && tame.crosshair!.nudge == -40 && tame.shader!.strength == 1 && tame.sky == nil && tame.cursor == nil, "wild numbers are pulled back")

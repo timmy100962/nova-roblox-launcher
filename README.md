@@ -30,11 +30,13 @@ irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/inst
 
 You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](install.ps1) first. It downloads the latest release, checks it, puts Nova in your own Programs folder and adds it to the Start menu. It doesn't need administrator rights.
 
-- It has the same pages and looks as the Mac app: Home, Social, Library, AFK Circle, Daily Games, Servers, Roblox Mods, Skies, Cursors, Shaders, Game HUD, Appearance, Theme Studio, Guide and Settings. Skies, FPS mode, the crosshair, mod links, mod packs, all fonts and cursors, and chat in the game are there too.
-- Only on the Mac: a new sky over a game's own sky, moving shader backgrounds, Cursor Lab, shared flag presets, AI Guess, Nova helper and the friends list on Home. On Windows a sky shows in games that use Roblox's normal sky.
+- It has the same pages and looks as the Mac app: Home, Social, Library, AFK Circle, Daily Games, Servers, Roblox Mods, Skies, Cursors, Shaders, Extras, Game HUD, Appearance, Theme Studio, Guide and Settings. Skies, FPS mode, the crosshair, mod links, mod packs, all fonts and cursors, and chat in the game are there too.
+- Only on the Mac: a new sky over a game's own sky, moving shader backgrounds, Cursor Lab, shared flag presets, AI Guess, Nova helper, the friends list on Home, more than one Roblox, low FPS mode and saving clips inside Nova (use Win + Alt + G). On Windows a sky shows in games that use Roblox's normal sky.
 - Roblox Mods has not been tested with a real Roblox on Windows yet. It makes a separate copy of Roblox with your changes, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
 - It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
-- Shaders, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
+- Nova tells you when there's a new version. Versions 3.10 and older can't do that, so update those once by hand.
+- In OBS, use Display Capture if your viewers should see the HUD. Game Capture only records Roblox itself.
+- Shaders, zoom, the background and the HUD can't show when a game runs in exclusive fullscreen. Windows can draw a thin yellow border around Roblox while a shader is on.
 - The Windows app isn't signed yet. If Smart App Control is on (some Windows 11 PCs), Windows blocks Nova. Other PCs may show a warning first.
 
 To uninstall, delete the Nova Launcher folder from %LOCALAPPDATA%\Programs and its Start menu shortcut. Its settings are in %LOCALAPPDATA%\NovaLauncher.
