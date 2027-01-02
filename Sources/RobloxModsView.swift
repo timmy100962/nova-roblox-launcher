@@ -330,6 +330,7 @@ struct RobloxModsView: View {
                             NovaButton(title: "Choose OGG",icon: "folder") { store.importRobloxAsset("sound") }
                         }
                     }
+                    MoreMods()
                     Panel {
                         VStack(alignment: .leading, spacing: 13) {
                             Label("Managed copies",systemImage: "folder").font(store.font(17,.bold))

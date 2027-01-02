@@ -689,6 +689,18 @@ struct HUDSessionTools: View {
                     Text("Lap \(controller.laps.count - index) · \(hudTime(lap))").font(store.font(12))
                 }
                 Divider()
+                Text("Clips").font(store.font(14,.bold))
+                HStack {
+                    if store.extras.clips { NovaButton(title: "Save clip", icon: "square.and.arrow.down") { store.clips.save() } }
+                    NovaButton(title: "Screenshot", icon: "camera") { store.clips.screenshot() }
+                }
+                Divider()
+                Text("Music").font(store.font(14,.bold))
+                MusicControls(music: store.music)
+                Divider()
+                Text("Party").font(store.font(14,.bold))
+                PartyControls(party: store.party, alerts: store.chatAlerts)
+                Divider()
                 Text("HUD appearance").font(store.font(14,.bold))
                 HUDCornerPicker()
                 Toggle("Compact panel", isOn: store.hudBinding(\.compact)).tint(store.accent)

@@ -427,3 +427,81 @@ MainActor.assumeIsolated {
     recorder.finish(); expect(problem.isEmpty && tracks == 2 && (27...30.5).contains(length), "a clip with sound: \(length) s, \(tracks) tracks, \(recorder.buffer.count) pieces \(problem)")
     try? FileManager.default.removeItem(at: folder); print("Passed extras checks.")
 }
+
+// Zoom, seasons, setup codes, music, Discord, parties and the pretend name.
+MainActor.assumeIsolated {
+    func expect(_ ok: Bool, _ what: String) { if !ok { fatalError("More extras: " + what) } }
+    func wait(_ limit: Double = 8, until: () -> Bool) -> Bool { let end = Date().addingTimeInterval(limit); while !until(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }; return until() }
+    let store = LauncherStore(); store.state.extras = nil
+    func place(_ name: String, _ genre: String?) -> RobloxPlace { RobloxPlace(root: "5", name: name, genre: genre) }
+    expect(ZoomController.allowed(place("Adopt Me!", "RPG Roleplay & Avatar Sim")) && !ZoomController.allowed(place("RIVALS", "FPS Shooter Deathmatch Shooter")) && !ZoomController.allowed(place("Gun Game", "Action"))
+           && !ZoomController.allowed(place("Unknown", nil)) && !ZoomController.allowed(place("Unknown", "")) && !ZoomController.allowed(nil), "no zoom in shooters or unknown games")
+    expect(ZoomController.part(CGSize(width: 800, height: 600), 2) == CGRect(x: 200, y: 150, width: 400, height: 300), "zoom shows the middle")
+    func day(_ m: Int, _ d: Int) -> Season? { Season.auto.shown(on: Calendar.current.date(from: DateComponents(year: 2027, month: m, day: d, hour: 12))!) }
+    expect(day(12, 25) == .snow && day(1, 2) == .snow && day(1, 11) == nil && day(10, 31) == .halloween && day(2, 14) == .hearts && day(7, 1) == nil && Season.snow.shown() == .snow, "seasons by date")
+    // A setup goes out as text and comes back the same. Bad ones are refused or tamed.
+    store.state.gameShader = GameShaderPreferences(shader: .vivid, strength: 0.5); var aim = CrosshairPreferences(); aim.enabled = true; aim.look.shape = .heart; store.state.crosshair = aim
+    var p = RobloxModProfile(); p.emoji = .ice; p.plainTextures = true; p.fontData = Data("secret font".utf8); store.state.robloxMods = p
+    let setup = store.setup, text = setup.text!
+    expect(SetupCode(text) == setup && SetupCode("  " + text + "\n") == setup && !String(decoding: try! JSONEncoder().encode(setup), as: UTF8.self).contains("font"), "the code keeps the setup and nothing else")
+    expect(["", "hello", "NOVA1-", "NOVA1-AAAA", String(text.dropLast(12)), "NOVA1-" + String(repeating: "A", count: 5000)].allSatisfy { SetupCode($0) == nil }, "broken codes are refused")
+    var wild = setup; wild.crosshair!.look.size = 9e9; wild.crosshair!.look.color = "nope"; wild.crosshair!.nudge = -1e9; wild.shader!.strength = 77; wild.sky = "../../x"; wild.cursor = "x"
+    let tame = SetupCode(wild.text!)!; expect(tame.crosshair!.look.size == 60 && tame.crosshair!.look.color == "#FFFFFF" && tame.crosshair!.nudge == -40 && tame.shader!.strength == 1 && tame.sky == nil && tame.cursor == nil, "wild numbers are pulled back")
+    store.state.gameShader = GameShaderPreferences(); store.state.crosshair = nil; var other = RobloxModProfile(); other.fontData = Data("mine".utf8); store.state.robloxMods = other; store.use(setup)
+    expect(store.crosshair == aim && store.mods.emoji == .ice && store.mods.plainTextures == true && store.mods.fontData == Data("mine".utf8), "a setup is used, and your own files stay"); store.state.gameShader = GameShaderPreferences(); store.state.crosshair = nil; store.state.robloxMods = nil; store.gameShaders.stop(); store.crosshairs.stop()
+    // Music: three very short songs, one of them broken.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nv\(Int.random(in: 1000...9999))"); try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true); defer { try? FileManager.default.removeItem(at: folder) }
+    for (name, seconds) in [("1.wav", 0.3), ("3.wav", 30)] {
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!, file = try! AVAudioFile(forWriting: folder.appendingPathComponent(name), settings: format.settings), n = AVAudioFrameCount(44100 * seconds), b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: n)!; b.frameLength = n; try! file.write(from: b)
+    }
+    try! Data("broken".utf8).write(to: folder.appendingPathComponent("2.mp3")); try! Data().write(to: folder.appendingPathComponent("notes.txt"))
+    store.music.add([folder]); expect(store.extras.music?.map { ($0 as NSString).lastPathComponent } == ["1.wav", "2.mp3", "3.wav"], "songs from a folder"); store.setExtras { $0.volume = 0 }
+    store.music.toggle(); expect(store.music.playing && store.music.title == "1", "music plays"); expect(wait { store.music.title == "3" }, "the next song comes by itself, without the broken one")
+    store.music.toggle(); expect(!store.music.playing, "music pauses"); store.music.skip(1); expect(store.music.title == "1", "it starts again at the end"); store.music.clear(); expect(store.extras.music == nil && !store.music.playing, "the list is cleared")
+    // Discord, played by a small program in this test.
+    let path = folder.appendingPathComponent("discord-ipc-0").path; var address = sockaddr_un(); address.sun_family = sa_family_t(AF_UNIX); withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: path.utf8) }
+    let server = socket(AF_UNIX, SOCK_STREAM, 0); expect(withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(server, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) } } == 0 && listen(server, 2) == 0, "the pretend Discord listens")
+    final class Heard: @unchecked Sendable { private let lock = NSLock(); private var all: [[String: Any]] = []; var gone = false; func add(_ x: [String: Any]?) { lock.withLock { if let x { all.append(x) } else { gone = true } } }; var list: [[String: Any]] { lock.withLock { all } }; var ended: Bool { lock.withLock { gone } } }
+    let heard = Heard()
+    Thread.detachNewThread {
+        let c = accept(server, nil, nil)
+        while true {
+            var head = [UInt8](repeating: 0, count: 8); guard recv(c, &head, 8, MSG_WAITALL) == 8 else { heard.add(nil); close(c); return }
+            let size = Int(head[4]) | Int(head[5]) << 8; var body = [UInt8](repeating: 0, count: size); _ = recv(c, &body, size, MSG_WAITALL); heard.add(try? JSONSerialization.jsonObject(with: Data(body)) as? [String: Any])
+            let answer = [UInt8](DiscordPipe.frame(1, ["evt": "READY"])); _ = Darwin.send(c, answer, answer.count, 0)
+        }
+    }
+    let playing = GameWatch.Playing(join: RobloxJoin(place: "5", server: "11111111-1111-4111-8111-111111111111", date: Date(timeIntervalSince1970: 1000), closed: false), place: place("Game 5", "RPG"))
+    let discord = DiscordStatus(store: store, folder: folder.path); store.state.extras = ExtrasPreferences(discordApp: "123456789012345678"); discord.show(playing)
+    expect(wait { heard.list.count == 2 && discord.message == "Discord shows Game 5." }, "Discord hears about the game: \(discord.message)")
+    let args = heard.list[1]["args"] as? [String: Any], activity = args?["activity"] as? [String: Any]
+    expect(heard.list[0]["client_id"] as? String == "123456789012345678" && activity?["details"] as? String == "Game 5" && (activity?["timestamps"] as? [String: Int])?["start"] == 1_000_000 && !"\(heard.list)".contains("11111111"), "only the game and the time are told")
+    discord.show(nil); expect(wait { heard.ended }, "leaving the game takes the status away"); discord.stop(); close(server)
+    expect(DiscordStatus.appID("12345") == nil && DiscordStatus.appID("12345678901234567x") == nil && DiscordPipe.open("/nowhere") == nil, "wrong IDs are refused")
+    // Parties.
+    var posts: [[String: String]] = [], refuse = false, news: [ChatAlerts.News] = []
+    store.chatAlerts = ChatAlerts(store: store, load: { path in Data((path == "sync" ? #"{"me":{"id":"1"},"global":{"id":"g","kind":"global","name":"Global"},"rooms":[{"id":"r","kind":"dm","name":"Direct message","status":"joined","people":[{"id":"1","display":"Me"},{"id":"2","display":"Ann"}]},{"id":"q","kind":"group","name":"Squad","status":"pending","people":[]}]}"# :
+        #"{"messages":[{"id":"m1","sender":"2","body":"hi","created":"1","invite":null},{"id":"m2","sender":"2","body":"Party! Join me in X","created":"2","invite":"https://www.roblox.com/games/start?placeId=5"}],"people":[{"id":"2","display":"Ann"}]}"#).utf8) },
+        show: { news.append($0) }, post: { _, body in posts.append(body); if refuse, posts.count == 1 { throw URLError(.badServerResponse) } })
+    store.chatAlerts.findRooms(); expect(wait { !store.chatAlerts.rooms.isEmpty } && store.chatAlerts.rooms.map { $0.title(store.chatAlerts.me) } == ["Ann"], "only chats you're in can be a party")
+    store.state.extras = ExtrasPreferences(partyRoom: "r"); let party = PartyController(store: store), now = Date()
+    let fresh = GameWatch.Playing(join: RobloxJoin(place: "5", server: playing.join.server, date: now, closed: false), place: playing.place), secret = GameWatch.Playing(join: RobloxJoin(place: "5", server: playing.join.server, date: now, closed: true), place: place("Home", "x"))
+    party.joined(fresh, now: now); party.call(); expect(posts.isEmpty && !party.busy, "nothing is told without the switch or a game")
+    store.setExtras { $0.partyTell = true }; party.joined(playing, now: now); expect(posts.isEmpty && !party.busy, "an old game isn't told"); party.joined(fresh, now: now); expect(wait { !party.busy }, "sent"); party.joined(fresh, now: now.addingTimeInterval(60))
+    expect(posts == [["room": "r", "text": "I'm playing Game 5", "invite": "https://www.roblox.com/games/start?placeId=5&gameInstanceId=" + playing.join.server]], "one invite for a game: \(posts)")
+    let hidden = PartyController(store: store); hidden.joined(secret, now: now); expect(wait { !hidden.busy } && posts.last?["invite"] == "https://www.roblox.com/games/start?placeId=5", "a private server stays private")
+    posts = []; refuse = true; let again = PartyController(store: store); again.joined(fresh, now: now); expect(wait { !again.busy } && posts.count == 2 && posts[1]["text"] == "Game invite", "a refused name still sends the invite")
+    store.state.chatMarks = ["r": ChatMark(id: "m1", at: "1")]; store.chatAlerts.take([ChatRoom(id: "r", last: "m1")], me: "1"); store.chatAlerts.take([ChatRoom(id: "r", last: "m2")], me: "1")
+    expect(wait { !news.isEmpty } && news[0].invite == "https://www.roblox.com/games/start?placeId=5", "an invite can be joined from the notification"); store.state.chatMarks = nil
+    // The pretend name and Robux, on a drawn page.
+    expect(NameFinder.range(of: "1,234", in: "R$ 1,234") != nil && NameFinder.range(of: "1,234", in: "51,234") == nil && NameFinder.range(of: "1,234", in: "5,1,234") == nil && NameFinder.range(of: "1,234", in: "1,234,567") == nil, "only the whole number")
+    let size = CGSize(width: 900, height: 300), page = NSImage(size: size, flipped: false) { r in
+        NSColor(srgbRed: 0.1, green: 0.12, blue: 0.2, alpha: 1).setFill(); r.fill(); let look: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 26, weight: .semibold), .foregroundColor: NSColor.white]
+        ("PretendPlayer" as NSString).draw(at: CGPoint(x: 60, y: 200), withAttributes: look); ("1,234" as NSString).draw(at: CGPoint(x: 600, y: 200), withAttributes: look); return true }
+    let image = page.cgImage(forProposedRect: nil, context: nil, hints: nil)!, wanted = FakeVerifyPreferences(on: true, name: "PretendPlayer", shownName: "Builder", robux: "1,234", shownRobux: "999,999,999")
+    let seen = FakeVerifyController.look(for: wanted, in: image); expect(seen.names.count == 1 && seen.covers.map(\.text) == ["Builder", "999,999,999"], "both are found: \(seen)")
+    expect(seen.covers[0].area(size).width == seen.covers[0].rect.width && seen.covers[0].end(size).width < seen.covers[0].rect.width * 0.7, "the check follows the shorter pretend name")
+    let cover = seen.covers[1], back = cover.back.usingColorSpace(.sRGB)!; expect(abs(back.blueComponent - 0.2) < 0.05 && cover.ink.usingColorSpace(.sRGB)!.redComponent > 0.9 && cover.area(size).width > cover.rect.width, "in the page's own colors, and wide enough")
+    expect(FakeVerifyController.look(for: FakeVerifyPreferences(name: "PretendPlayer", shownName: "B"), in: image).names.isEmpty && FakeVerifyPreferences(on: true, name: "ab", shownName: "B", robux: "12", shownRobux: "5").swaps.isEmpty, "no check when it's off, and nothing too short")
+    print("Passed zoom, season, setup, music, Discord, party and pretend checks.")
+}

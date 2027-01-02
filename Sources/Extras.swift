@@ -37,7 +37,7 @@ enum ServerPlace {
 
 extension LauncherStore {
     var extras: ExtrasPreferences { state.extras ?? ExtrasPreferences() }
-    func setExtras(_ change: (inout ExtrasPreferences) -> Void) { var e = extras; change(&e); state.extras = e; statsOverlay.refresh(); manyRobloxes.refresh() }
+    func setExtras(_ change: (inout ExtrasPreferences) -> Void) { var e = extras; change(&e); state.extras = e; statsOverlay.refresh(); manyRobloxes.refresh(); zoom.refresh(); music.refresh(); discord.refresh() }
     func extra(_ key: WritableKeyPath<ExtrasPreferences, Bool>) -> Binding<Bool> { Binding(get: { self.extras[keyPath: key] }, set: { on in self.setExtras { $0[keyPath: key] = on } }) }
     func addPlayTime(_ seconds: Double, root: String) { var all = state.playTime ?? [:]; all[root, default: 0] += seconds; state.playTime = all }
 
@@ -339,6 +339,7 @@ private struct ExtrasPage: View {
                     Toggle("Low FPS mode for the ones in the back", isOn: store.extra(\.quiet))
                     small("Covers every Roblox you aren't using with a black screen and gives it less of your Mac, so the one in front runs better. Click a black one to play it. For the lowest graphics too, turn on FPS mode in Roblox Mods and build your copy.")
                 }
+                MoreExtras(zoom: store.zoom, discord: store.discord)
             }.padding(28)
         }
         .onAppear { many.checkPro() }

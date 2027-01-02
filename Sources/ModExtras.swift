@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 extension LauncherStore {
     /// Changes the mod choices and says what to do next.
-    private func choose(_ text: String, next: String = "Build the copy to use it.", _ change: (inout RobloxModProfile) -> Void) {
+    func choose(_ text: String, next: String = "Build the copy to use it.", _ change: (inout RobloxModProfile) -> Void) {
         var p = mods; change(&p); state.robloxMods = p
         modBuildMessage = p.hasEnabledMods ? "\(text) \(next)" : text; modBuildFailed = false
         gameShaders.refresh(askForPermission: liveSky && LiveSky(p, directory: directory) != nil) // It draws the sky.

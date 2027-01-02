@@ -58,12 +58,14 @@ struct RobloxGames {
 /// A game's own page and name. Many games have more places than the one you start in.
 struct RobloxPlace: Equatable {
     let root: String, name: String
+    /// What kind of game Roblox says it is.
+    var genre: String? = nil
     private static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral; c.httpCookieStorage = nil; c.timeoutIntervalForRequest = 12
         return URLSession(configuration: c)
     }()
     private struct Universe: Decodable { let universeId: Int? }
-    private struct Games: Decodable { struct Game: Decodable { let name: String, rootPlaceId: Int }; let data: [Game] }
+    private struct Games: Decodable { struct Game: Decodable { let name: String, rootPlaceId: Int; var genre: String?, genre_l1: String?, genre_l2: String? }; let data: [Game] }
     /// Asks Roblox. Throws when it doesn't answer, so Nova can try again later.
     static func find(_ place: String) async throws -> RobloxPlace {
         func get<T: Decodable>(_ link: String) async throws -> T? {
@@ -76,7 +78,7 @@ struct RobloxPlace: Equatable {
         guard let id = universe?.universeId, let games: Games = try await get("https://games.roblox.com/v1/games?universeIds=\(id)"), let game = games.data.first else {
             return RobloxPlace(root: place, name: "Place \(place)")
         }
-        return RobloxPlace(root: String(game.rootPlaceId), name: String(game.name.prefix(70)))
+        return RobloxPlace(root: String(game.rootPlaceId), name: String(game.name.prefix(70)), genre: [game.genre, game.genre_l1, game.genre_l2].compactMap { $0 }.joined(separator: " "))
     }
 }
 
@@ -137,7 +139,8 @@ final class GameWatch: ObservableObject {
         let now = open ? games.now : nil, new = now.flatMap { join in known[join.place].map { Playing(join: join, place: $0) } }
         count(at: Date(), new: new)
         if playing?.place.root != new?.place.root { store.useLook(for: new?.place.root) }
-        if playing != new { playing = new }
+        let before = playing; if playing != new { playing = new }
+        if let new, before?.join.server != new.join.server { store.party.joined(new) }
         if playing == nil || games.address == nil { serverPlace = nil; askedAddress = nil } else { findServer() }
         guard !asking, Date() > retry, let unknown = waiting.first?.place ?? now?.place, known[unknown] == nil else { return }
         asking = true
@@ -166,8 +169,9 @@ extension LauncherStore {
         state = s
     }
     /// What an invite in the chat starts with: the server you're in, or else the game you played last.
-    var socialInvite: (link: String, game: String) {
-        if let now = gameWatch.playing {
+    var socialInvite: (link: String, game: String) { socialInvite(gameWatch.playing) }
+    func socialInvite(_ playing: GameWatch.Playing?) -> (link: String, game: String) {
+        if let now = playing {
             // Roblox only lets people start in a game's first place.
             let direct = !now.join.closed && now.join.place == now.place.root
             return ("https://www.roblox.com/games/start?placeId=\(now.place.root)" + (direct ? "&gameInstanceId=\(now.join.server)" : ""), now.place.name)

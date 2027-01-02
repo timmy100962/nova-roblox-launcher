@@ -171,6 +171,16 @@ The Extras tab shows a clock, FPS, clicks and keys over Roblox, saves the last 3
 
 It can also let Nova's own Roblox copy open up to three times. Roblox only allows one, so this can get accounts banned. Your installed Roblox isn't changed. Low FPS mode covers the Robloxes in the back with a black screen and gives them less of the Mac.
 
+Extras also has:
+
+- **Party:** sends your game to one of your Nova chats. Everyone there with Nova open gets a notification with a Join button. It can also do this by itself when you join a game.
+- **Music:** plays songs from your Mac. Control–Option–P plays or pauses, and Control–Option–N skips.
+- **Zoom:** Control–Option–Z in a game. It stays off in shooters.
+- **Discord status:** shows your game on your profile. It needs the ID of a free Discord application that you make.
+- **Seasons** and **setup codes**, which share your look with a friend as a short text.
+
+Roblox Mods has sounds for jumping, walking, swimming and more, other emoji colors and plain textures.
+
 ## Fake Verify
 
 Roblox Mods has a switch that puts a pretend blue check next to your name, on the Roblox home page and on the player list in games. It is a picture on your own screen: other players don't see it, and your account doesn't change. Nova finds your name by reading the words in the Roblox window on your computer. Nothing is saved or sent. Don't use it to trick people.

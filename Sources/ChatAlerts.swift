@@ -2,8 +2,11 @@ import AppKit
 import SwiftUI
 import UserNotifications
 
-struct ChatRoom: Decodable { let id: String; var kind = "dm"; var name: String? = nil; var last: String? = nil }
-struct ChatMessage: Decodable { let id: String, sender: String, body: String, created: String }
+struct ChatRoom: Decodable { let id: String; var status: String? = nil; var kind = "dm"; var name: String? = nil; var last: String? = nil; var people: [ChatMessages.Person]? = nil
+    /// The other person in a private chat, or the group's name.
+    func title(_ me: String) -> String { kind == "dm" ? people?.first { $0.id != me }?.display ?? "Private chat" : name ?? "Group" }
+}
+struct ChatMessage: Decodable { let id: String, sender: String, body: String, created: String; var invite: String? = nil }
 struct ChatMessages: Decodable { let messages: [ChatMessage], people: [Person]; struct Person: Decodable { let id: String, display: String } }
 private struct ChatSync: Decodable { struct Me: Decodable { let id: String }; let me: Me, global: ChatRoom, rooms: [ChatRoom] }
 
@@ -11,18 +14,26 @@ private struct ChatSync: Decodable { struct Me: Decodable { let id: String }; le
 /// The chat page tells it what's new while it's open. Otherwise it asks the server itself.
 @MainActor
 final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
-    struct News: Equatable { var room: String, title: String, place: String, text: String }
+    struct News: Equatable { var room: String, title: String, place: String, text: String, invite: String? = nil }
     @Published private(set) var counts: [String: Int] = [:] { didSet { if counts != oldValue { badge() } } }
+    /// Your private chats and groups, for a party.
+    @Published private(set) var rooms: [ChatRoom] = []
+    private(set) var me = ""
     var total: Int { counts.values.reduce(0, +) }
     private weak var store: LauncherStore?
     private let load: (String) async throws -> Data, show: ((News) -> Void)?
+    private let post: (String, [String: String]) async throws -> Void
     private var timer: Timer?, token: String?, told = Date.distantPast, work: Task<Void, Never>?, run = 0
     /// The newest message that was looked at in each room, so nothing is fetched or shown twice. Empty until the first look.
     private var known: [String: String]?
     private var asked = false
     /// `load` gets something from the chat server, and `show` shows a notification. Tests bring their own.
-    init(store: LauncherStore, load: ((String) async throws -> Data)? = nil, show: ((News) -> Void)? = nil) {
+    init(store: LauncherStore, load: ((String) async throws -> Data)? = nil, show: ((News) -> Void)? = nil, post: ((String, [String: String]) async throws -> Void)? = nil) {
         self.store = store; self.show = show
+        self.post = post ?? { [weak store] path, body in
+            guard let store, let service = store.socialService, let token = store.chatAlerts.token, !token.isEmpty else { throw URLError(.userAuthenticationRequired) }
+            try await store.socialClient.post(path, body, service, token)
+        }
         self.load = load ?? { [weak store] path in
             guard let store, let service = store.socialService else { throw URLError(.cancelled) }
             return try await store.socialClient.get(path, service, store.chatAlerts.token ?? "")
@@ -30,7 +41,10 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
     }
     func start() {
         guard timer == nil else { return }
-        if Self.inApp { UNUserNotificationCenter.current().delegate = self }
+        if Self.inApp {
+            UNUserNotificationCenter.current().delegate = self
+            UNUserNotificationCenter.current().setNotificationCategories([UNNotificationCategory(identifier: "invite", actions: [UNNotificationAction(identifier: "join", title: "Join", options: .foreground)], intentIdentifiers: [])])
+        }
         let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
         t.tolerance = 1; timer = t; RunLoop.main.add(t, forMode: .common)
         reload()
@@ -44,7 +58,17 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
         guard let origin = store?.socialService?.origin else { return }
         Task { let found = await SocialKeychain.read(origin); if mine == run { token = found; tick() } }
     }
-    private func forget() { run += 1; known = nil; counts = [:]; told = .distantPast }
+    /// Sends a message with a game invite. The server refuses some game names, so then it goes without one.
+    func send(_ text: String, invite: String, to room: String) async throws {
+        guard SocialURL.invite(invite) != nil else { throw URLError(.badURL) }
+        do { try await post("message", ["room": room, "text": text, "invite": invite]) }
+        catch let e as URLError where e.code == .badServerResponse { try await post("message", ["room": room, "text": "Game invite", "invite": invite]) }
+    }
+    func findRooms() {
+        let mine = run
+        Task { if let data = try? await load("sync"), let sync = try? JSONDecoder().decode(ChatSync.self, from: data), mine == run { me = sync.me.id; rooms = sync.rooms.filter { $0.status != "pending" } } }
+    }
+    private func forget() { rooms = []; run += 1; known = nil; counts = [:]; told = .distantPast }
     /// shortcut: looks every 30 seconds, and less often when nobody is at the Mac, because the free server allows 500,000 calls a month. Use Supabase Realtime when that gets too slow or too much.
     private func tick() {
         guard let token, !token.isEmpty else { return }
@@ -88,7 +112,7 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
             now[room.id] = new.count
             guard !first, newest.id == found.messages.last?.id else { continue }
             let name = found.people.first { $0.id == newest.sender }?.display ?? "Nova Chat"
-            post(News(room: room.id, title: name, place: room.kind == "dm" ? "" : room.name ?? "", text: newest.body))
+            post(News(room: room.id, title: name, place: room.kind == "dm" ? "" : room.name ?? "", text: newest.body, invite: newest.invite.flatMap { SocialURL.invite($0) == nil ? nil : $0 }))
         }
         for (room, _) in counts where now[room] == nil { clear(room) }
         known = seenNow; counts = now
@@ -111,12 +135,14 @@ final class ChatAlerts: NSObject, ObservableObject, UNUserNotificationCenterDele
         guard store?.state.chatAlerts != false else { return }
         if let show { show(news); return }
         guard Self.inApp else { return }
-        let c = UNMutableNotificationContent(); c.title = news.title; c.subtitle = news.place; c.body = news.text; c.sound = .default; c.threadIdentifier = news.room; c.userInfo = ["room": news.room]
+        let c = UNMutableNotificationContent(); c.title = news.title; c.subtitle = news.place; c.body = news.text; c.sound = .default; c.threadIdentifier = news.room; c.userInfo = ["room": news.room, "invite": news.invite ?? ""]
+        if news.invite != nil { c.categoryIdentifier = "invite" }
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: news.room, content: c, trigger: nil))
     }
     private func clear(_ room: String) { if Self.inApp { UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [room]) } }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if response.actionIdentifier == "join", let link = response.notification.request.content.userInfo["invite"] as? String, let url = SocialURL.invite(link) { await MainActor.run { _ = NSWorkspace.shared.open(url) }; return }
         guard let room = response.notification.request.content.userInfo["room"] as? String else { return }
         await MainActor.run { store?.socialFocusID = room; store?.gameOverlay.openSettings(.social) }
     }

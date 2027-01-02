@@ -222,7 +222,16 @@ enum RobloxModBuilder {
             info["LSMultipleInstancesProhibited"] = false
             try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: file, options: .atomic)
         }
-        if profile.fpsMode == true { try RobloxFPS.flatten(resources) }
+        if profile.fpsMode == true || profile.plainTextures == true { try RobloxFPS.flatten(resources) }
+        if let style = profile.emoji {
+            let file = try safeFile("content/fonts/TwemojiMozilla.ttf", root: resources)
+            guard let font = EmojiFont.recolor(try Data(contentsOf: file), style) else { throw RobloxModError.message("This Roblox version has different emojis, so Nova can't color them.") }
+            try font.write(to: file, options: .atomic)
+        }
+        for (name, sound) in profile.sounds ?? [:] {
+            guard SoundSpot(rawValue: name) != nil, ModSound.fits(sound.data) else { throw RobloxModError.message("Choose the movement sounds again.") }
+            try sound.data.write(to: safeFile("content/sounds/\(name)", root: resources), options: .atomic)
+        }
         if profile.fpsMode == true {
             let settings = try RobloxFPS.writeFlags(app)
             _ = try run("/usr/bin/codesign", ["--force", "--sign", "-", settings.path]) // It sits next to the program, so it needs its own signature.
@@ -256,5 +265,33 @@ enum RobloxModBuilder {
         try JSONEncoder().encode(result).write(to: recordURL(directory), options: .atomic)
         completed = true
         return result
+    }
+}
+
+/// Changes the colors in an emoji font. The drawings stay the same.
+enum EmojiFont {
+    static func recolor(_ font: Data, _ style: EmojiStyle) -> Data? {
+        var b = [UInt8](font)
+        func short(_ i: Int) -> Int { Int(b[i]) << 8 | Int(b[i + 1]) }
+        func long(_ i: Int) -> Int { short(i) << 16 | short(i + 2) }
+        func put(_ v: UInt32, _ i: Int) { for k in 0..<4 { b[i + k] = UInt8(truncatingIfNeeded: v >> UInt32(24 - 8 * k)) } }
+        func sum(_ from: Int, _ count: Int) -> UInt32 {
+            var total: UInt32 = 0
+            for i in from..<min(from + count, b.count) { total = total &+ UInt32(b[i]) << UInt32(24 - 8 * ((i - from) % 4)) }
+            return total
+        }
+        guard b.count > 12, b.count >= 12 + short(4) * 16 else { return nil }
+        var tables: [String: (entry: Int, start: Int, size: Int)] = [:]
+        for i in 0..<short(4) { let e = 12 + i * 16; tables[String(decoding: b[e..<e + 4], as: UTF8.self)] = (e, long(e + 8), long(e + 12)) }
+        guard let colors = tables["CPAL"], let head = tables["head"], colors.size >= 12, colors.start + colors.size <= b.count, head.size >= 12, head.start + head.size <= b.count else { return nil }
+        let first = colors.start + long(colors.start + 8), count = short(colors.start + 6)
+        guard count > 0, first + count * 4 <= colors.start + colors.size else { return nil }
+        for i in 0..<count { // Blue, green, red, and how solid it is.
+            let at = first + i * 4, c = style.color(Double(b[at + 2]) / 255, Double(b[at + 1]) / 255, Double(b[at]) / 255)
+            for (k, v) in [c.2, c.1, c.0].enumerated() { b[at + k] = UInt8((min(1, max(0, v)) * 255).rounded()) }
+        }
+        // Fonts carry sums over their own bytes.
+        put(sum(colors.start, colors.size), colors.entry + 4); put(0, head.start + 8); put(0xB1B0AFBA &- sum(0, b.count), head.start + 8)
+        return Data(b)
     }
 }

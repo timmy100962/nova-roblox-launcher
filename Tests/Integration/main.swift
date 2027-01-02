@@ -348,6 +348,9 @@ try put(Data("old".utf8), "content/textures/MouseLockedCursor.png", in: inside)
 try put(dds("DXT1", 9, last: plain), "PlatformContent/pc/textures/studs.dds", in: inside)
 try put(dds("DXT5", 5, last: plain + plain), "PlatformContent/pc/textures/plastic/normal.dds", in: inside)
 try put(Data("not a texture".utf8), "PlatformContent/pc/textures/plastic/diffuse.dds", in: inside)
+for name in ["content/sounds/action_jump.mp3", "content/sounds/action_swim.mp3"] { try put(Data(name.utf8), name, in: inside) }
+// shortcut: takes the emojis from the Roblox on this Mac. Bring a tiny emoji font when the tests have to run without it.
+try put(try Data(contentsOf: RobloxModBuilder.installed.appendingPathComponent("Contents/Resources/content/fonts/TwemojiMozilla.ttf")), "content/fonts/TwemojiMozilla.ttf", in: inside)
 try put(try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "nova.test", "CFBundleExecutable": "RobloxPlayer", "CFBundlePackageType": "APPL", "CFBundleVersion": "1"], format: .xml, options: 0), "Contents/Info.plist", in: roblox)
 try fm.createDirectory(at: roblox.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
 try fm.copyItem(atPath: "/usr/bin/true", toPath: roblox.appendingPathComponent("Contents/MacOS/RobloxPlayer").path)
@@ -404,6 +407,22 @@ if hasGPU {
     let twice = { var p = RobloxModProfile(); p.many = true; return p }(), copy = RobloxModBuilder.appURL(modded, try RobloxModBuilder.build(profile: twice, directory: modded, source: roblox).versionID)
     func once(_ app: URL) -> Bool? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["LSMultipleInstancesProhibited"] as? Bool }
     guard once(copy) == false, once(roblox) != false else { fatalError("Only the copy may open more than once") }
+    let noise = ModSound(name: "x", data: Data([0xFF, 0xFB, 0x90, 0x44]) + Data(count: 50)), more = { var p = RobloxModProfile(); p.emoji = .gray; p.plainTextures = true; p.sounds = [SoundSpot.jump.rawValue: noise]; return p }()
+    let changed = RobloxModBuilder.appURL(modded, try RobloxModBuilder.build(profile: more, directory: modded, source: roblox).versionID).appendingPathComponent("Contents/Resources"), own = roblox.appendingPathComponent("Contents/Resources")
+    func bytes(_ root: URL, _ name: String) -> Data { try! Data(contentsOf: root.appendingPathComponent(name)) }
+    guard bytes(changed, "content/sounds/action_jump.mp3") == noise.data, bytes(changed, "content/sounds/action_swim.mp3") == bytes(own, "content/sounds/action_swim.mp3"),
+          bytes(changed, "PlatformContent/pc/textures/studs.dds") == RobloxFPS.flat(bytes(own, "PlatformContent/pc/textures/studs.dds")), !FileManager.default.fileExists(atPath: RobloxFPS.flagFile(changed.deletingLastPathComponent().deletingLastPathComponent()).path) else { fatalError("Sounds or plain textures went wrong") }
+    // The gray emojis really are gray, and the font still works.
+    func colors(_ font: Data) -> (all: Int, colored: Int) {
+        let f = CTFontCreateWithFontDescriptor(CTFontManagerCreateFontDescriptorFromData(font as CFData)!, 60, nil)
+        let c = CGContext(data: nil, width: 80, height: 80, bitsPerComponent: 8, bytesPerRow: 320, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        var letters = Array("\u{1F600}".utf16), glyphs = [CGGlyph](repeating: 0, count: 2); CTFontGetGlyphsForCharacters(f, &letters, &glyphs, 2); var at = CGPoint(x: 5, y: 15); CTFontDrawGlyphs(f, glyphs, &at, 1, c)
+        let b = c.data!.assumingMemoryBound(to: UInt8.self), solid = (0..<6400).filter { b[$0 * 4 + 3] > 200 }
+        return (solid.count, solid.filter { abs(Int(b[$0 * 4]) - Int(b[$0 * 4 + 2])) > 30 }.count)
+    }
+    let emoji = "content/fonts/TwemojiMozilla.ttf", before = colors(bytes(own, emoji)), after = colors(bytes(changed, emoji))
+    guard before.colored > 500, after.all == before.all, after.colored == 0, EmojiFont.recolor(Data("no font".utf8), .gold) == nil else { fatalError("The emojis weren't recolored: \(before), \(after)") }
+    print("Passed sounds, emoji and plain texture checks.")
     fails("An app signed by someone else is refused") { _ = try RobloxModBuilder.build(profile: { var p = RobloxModProfile(); p.sky = "planet"; return p }(), directory: modded, source: URL(fileURLWithPath: "/System/Applications/Calculator.app")) }
     require(RobloxModBuilder.isCurrent(app, source: roblox), "A new copy can be opened")
     try put(try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "nova.test", "CFBundleExecutable": "RobloxPlayer", "CFBundlePackageType": "APPL", "CFBundleVersion": "2"], format: .xml, options: 0), "Contents/Info.plist", in: roblox)

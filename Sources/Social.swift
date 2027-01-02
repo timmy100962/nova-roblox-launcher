@@ -77,6 +77,11 @@ final class SocialHomeClient: ObservableObject {
         guard status == 200 else { throw URLError(status == 401 ? .userAuthenticationRequired : .badServerResponse) }
         return data
     }
+    func post(_ path: String, _ body: [String: String], _ service: SocialService, _ token: String) async throws {
+        var req = URLRequest(url: service.origin.appendingPathComponent("functions/v1/nova-social/api/\(path)")); req.httpMethod = "POST"; req.httpBody = try JSONEncoder().encode(body)
+        req.setValue(service.key, forHTTPHeaderField: "apikey"); req.setValue(token, forHTTPHeaderField: "x-nova-session"); req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard (try await session.data(for: req).1 as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+    }
     func refresh(_ service: SocialService?) async {
         let id = UUID(); generation = id
         var token = ""

@@ -191,9 +191,42 @@ struct RobloxModProfile: Codable, Equatable {
     var shiftLock: Crosshair? = nil
     /// The copy may open more than once.
     var many: Bool? = nil
+    var plainTextures: Bool? = nil
+    var emoji: EmojiStyle? = nil
+    var sounds: [String: ModSound]? = nil // By SoundSpot.
     var hasEnabledMods: Bool {
         fontEnabled || cursorEnabled || soundEnabled || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
-            || sky != nil || fpsMode == true || shiftLock != nil || many == true
+            || sky != nil || fpsMode == true || shiftLock != nil || many == true || plainTextures == true || emoji != nil || sounds?.isEmpty == false
+    }
+}
+struct ModSound: Codable, Equatable {
+    var name: String, data: Data
+    /// OGG, or MP3 with or without a title in front.
+    static func fits(_ d: Data) -> Bool {
+        let b = [UInt8](d.prefix(4)); guard b.count == 4, d.count <= 2_000_000 else { return false }
+        return d.starts(with: Data("OggS".utf8)) || d.starts(with: Data("ID3".utf8)) || (b[0] == 0xFF && b[1] & 0xE0 == 0xE0 && b[1] & 0x06 != 0)
+    }
+}
+/// The sounds your character makes. They are files inside Roblox.
+enum SoundSpot: String, CaseIterable, Identifiable {
+    case jump = "action_jump.mp3", land = "action_jump_land.mp3", walk = "action_footsteps_plastic.mp3", swim = "action_swim.mp3", splash = "impact_water.mp3", fall = "action_falling.ogg", up = "action_get_up.mp3"
+    var id: String { rawValue }
+    var name: String { switch self { case .jump: return "Jump"; case .land: return "Land"; case .walk: return "Walk"; case .swim: return "Swim"; case .splash: return "Fall in water"; case .fall: return "Fall"; case .up: return "Get up" } }
+}
+/// Other colors for Roblox's emojis.
+enum EmojiStyle: String, Codable, CaseIterable, Identifiable {
+    case gray = "Black and white", gold = "Gold", ice = "Ice", pastel = "Pastel", neon = "Neon"
+    var id: String { rawValue }
+    func color(_ r: Double, _ g: Double, _ b: Double) -> (Double, Double, Double) {
+        let light = r * 0.3 + g * 0.59 + b * 0.11
+        func strong(_ x: Double) -> Double { min(1, max(0, light + (x - light) * 1.9)) }
+        switch self {
+        case .gray: return (light, light, light)
+        case .gold: return (min(1, 0.22 + light), 0.1 + light * 0.78, light * 0.38)
+        case .ice: return (light * 0.72, 0.1 + light * 0.84, min(1, 0.3 + light * 0.8))
+        case .pastel: return (r * 0.5 + 0.5, g * 0.5 + 0.5, b * 0.5 + 0.5)
+        case .neon: return (strong(r), strong(g), strong(b))
+        }
     }
 }
 
@@ -466,13 +499,20 @@ struct RobloxHomePreferences: Codable, Equatable {
     var image: Data? = nil
 }
 /// The pretend blue check next to your name.
-struct FakeVerifyPreferences: Codable, Equatable { var on = false, name = "" }
+struct FakeVerifyPreferences: Codable, Equatable {
+    var on = false, name = ""
+    /// What covers your name, and what covers your real Robux.
+    var shownName: String? = nil, robux: String? = nil, shownRobux: String? = nil
+    var swaps: [[String]] { [[name, shownName ?? ""], [robux ?? "", shownRobux ?? ""]].filter { $0[0].filter { $0.isLetter || $0.isNumber }.count >= 3 && !$0[1].isEmpty } }
+}
 /// A shader and crosshair that belong to one game.
 struct GameLook: Codable, Equatable { var name: String, shader: GameShaderPreferences, crosshair: CrosshairPreferences? }
 struct ExtrasPreferences: Codable, Equatable {
     var stats = false, fps = false, clicks = false, keys = false, clips = false, place = false, quiet = false
     var corner: HUDPosition = .topLeft
     var looks: [String: GameLook] = [:]
+    var zoom: Double? = nil, season: Season? = nil, music: [String]? = nil, volume: Double? = nil
+    var discord: Bool? = nil, discordApp: String? = nil, partyRoom: String? = nil, partyTell: Bool? = nil
     /// What you had before a game's own look came on.
     var normal: GameLook? = nil
 }
@@ -518,4 +558,21 @@ struct LauncherState: Codable {
         lastServer = server
         serverHistory = Array(([server] + (serverHistory ?? []).filter { $0.placeID != server.placeID || $0.serverID != server.serverID }).prefix(12))
     }
+}
+
+/// Things that fall over Nova's own window. Nothing is drawn over Roblox.
+enum Season: String, Codable, CaseIterable, Identifiable {
+    case auto = "By date", snow = "Snow", halloween = "Halloween", hearts = "Hearts", blossom = "Blossom"
+    var id: String { rawValue }
+    func shown(on date: Date = Date(), _ calendar: Calendar = .current) -> Season? {
+        guard self == .auto else { return self }
+        switch (calendar.component(.month, from: date), calendar.component(.day, from: date)) {
+        case (12, _), (1, ...10): return .snow
+        case (10, 10...): return .halloween
+        case (2, 7...14): return .hearts
+        case (4, _): return .blossom
+        default: return nil
+        }
+    }
+    var pieces: [String] { switch self { case .snow, .auto: return ["❄️", "•", "•"]; case .halloween: return ["🎃", "👻", "🦇"]; case .hearts: return ["💜", "🩷", "❤️"]; case .blossom: return ["🌸"] } }
 }

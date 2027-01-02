@@ -123,6 +123,10 @@ final class LauncherStore: ObservableObject {
     lazy var statsOverlay = StatsOverlayController(store: self)
     lazy var clips = ClipController(store: self)
     lazy var manyRobloxes = ManyRobloxes(store: self)
+    lazy var zoom = ZoomController(store: self)
+    lazy var music = MusicPlayer(store: self)
+    lazy var discord = DiscordStatus(store: self)
+    lazy var party = PartyController(store: self)
     var opening: OpeningStyle { state.opening ?? .warp }
     var gameShader: GameShaderPreferences { state.gameShader ?? GameShaderPreferences() }
     func setGameShader(_ change: (inout GameShaderPreferences) -> Void) {
