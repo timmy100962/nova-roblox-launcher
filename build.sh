@@ -28,8 +28,9 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$BUILD/Nova.iconset" -o "$APP/Contents/Resources/Nova.icns"
 plutil -lint "$APP/Contents/Info.plist"
-# Opening the folder in Finder can leave notes on files that signing refuses.
-xattr -cr "$APP"
+# Finder marks the app in this folder, and signing refuses such marks. So it is signed in a folder of its own.
+OUT="$APP"; APP="$(mktemp -d)/Nova Launcher.app"
+ditto --norsrc --noextattr "$OUT" "$APP"
 # Releases are signed with Nova's own key, so macOS keeps Accessibility permission across updates. Other builds are ad-hoc signed.
 KEY="$HOME/.nova-signing"
 if [ -f "$KEY/nova.keychain-db" ]; then
@@ -39,4 +40,7 @@ if [ -f "$KEY/nova.keychain-db" ]; then
 else
   codesign --force --sign - "$APP"
 fi
-echo "Built $APP"
+codesign --verify --strict "$APP"
+rm -rf "$OUT"
+mv "$APP" "$OUT"
+echo "Built $OUT"
