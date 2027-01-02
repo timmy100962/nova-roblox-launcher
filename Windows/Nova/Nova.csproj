@@ -33,13 +33,11 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="web/**/*" LogicalName="web/%(RecursiveDir)%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../Resources/Opening/*" LogicalName="web/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Social/public/*" LogicalName="chat/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Presets/Fonts/*.ttf" LogicalName="presets/Fonts/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Presets/Cursors/*.png" LogicalName="presets/Cursors/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Presets/Sounds/*.ogg" LogicalName="presets/Sounds/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../Resources/Presets/Textures/Violet/*.png" LogicalName="presets/Textures/Violet/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../Resources/Presets/Textures/Mint/*.png" LogicalName="presets/Textures/Mint/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="../../Resources/Presets/Textures/Amber/*.png" LogicalName="presets/Textures/Amber/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Resources/Presets/Fonts/Open/*.ttf" LogicalName="presets/Fonts/%(Filename)%(Extension)" />
     <EmbeddedResource Include="skies/*.jpg" LogicalName="presets/Skies/%(Filename)%(Extension)" />
     <EmbeddedResource Include="shaders.hlsl" LogicalName="shaders.hlsl" />

@@ -14,7 +14,7 @@ public static class Bridge {
         if (path.Split('/') is not [var kind, var file]) return null;
         string name = Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(file)), plain = name.Replace(" ", ""); bool Known(string mod) => Mods.Choices[mod].Contains(name);
         var wanted = kind switch {
-            "cursors" when Known("cursor") => $"Cursors/{plain}.png", "textures" when Known("texture") => $"Textures/{name}/LoadingBKG.png", "sounds" when Known("sound") => $"Sounds/{plain}.ogg",
+            "cursors" when Known("cursor") => $"Cursors/{plain}.png", "sounds" when Known("sound") => $"Sounds/{plain}.ogg",
             "fonts" when Known("font") => names.FirstOrDefault(n => n.StartsWith("Fonts/") && n.EndsWith(".ttf") && Mods.FontFile(name, Path.GetFileNameWithoutExtension(n))), _ => null
         };
         return wanted == null ? null : read(wanted);

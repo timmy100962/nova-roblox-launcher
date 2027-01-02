@@ -104,7 +104,7 @@ struct ShaderPresetGallery: View {
                             .background(.black.opacity(0.14),in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
-                Text("These shaders change Nova’s window. To change how Roblox looks, use Game shaders in Roblox Mods. Roblox Studio lighting presets are available in Game HUD → Export Studio scripts.")
+                Text("These shaders change Nova’s window. To change how Roblox looks, open Shaders. Roblox Studio lighting presets are available in Game HUD → Export Studio scripts.")
                     .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
             }
         }

@@ -16,7 +16,7 @@ static class Serve {
         if(!chat)setInterval(poll,1000);})();
         """;
     public static async Task Run(int port) {
-        var web = Path.GetFullPath("Windows/Nova/web"); var chat = Path.GetFullPath("Resources/Social/public");
+        var web = Path.GetFullPath("Windows/Nova/web"); var opening = Path.GetFullPath("Resources/Opening"); var chat = Path.GetFullPath("Resources/Social/public");
         var folder = Directory.CreateTempSubdirectory("nova-serve-").FullName;
         var nova = new Launcher(folder, new Pretend());
         var shown = Directory.GetFiles("Resources/Presets", "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath("Resources/Presets", f).Replace('\\', '/').Replace("Open/", ""));
@@ -37,7 +37,7 @@ static class Serve {
                 body = Encoding.UTF8.GetBytes(answer.ToJsonString()); reply.ContentType = "application/json";
             } else if (path is "/shim.js" or "/chat/shim.js") { body = Encoding.UTF8.GetBytes(Shim + (path.StartsWith("/chat") ? Bridge.Chat : "")); reply.ContentType = "text/javascript"; }
             else {
-                var root = path.StartsWith("/chat/") ? chat : web; var name = path[(root == chat ? 6 : 1)..]; if (name == "") name = "index.html";
+                var root = path.StartsWith("/chat/") ? chat : path.StartsWith("/opening.") ? opening : web; var name = path[(root == chat ? 6 : 1)..]; if (name == "") name = "index.html";
                 var file = Path.GetFullPath(Path.Combine(root, name)); if (name.StartsWith("fonts/") && FontTip.Kept(folder, Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(name))) is { } kept) { reply.ContentType = Bridge.Type(name); reply.OutputStream.Write(File.ReadAllBytes(kept)); reply.Close(); continue; }
                 if (root == web && Bridge.Preview(name, context.Request.Url.Query, shown.Keys, n => File.ReadAllBytes(shown[n])) is { } preview) { reply.ContentType = Bridge.Type(name); try { reply.OutputStream.Write(preview); reply.Close(); } catch (HttpListenerException) { } continue; }
                 if (!file.StartsWith(root) || !File.Exists(file)) { reply.StatusCode = 404; reply.Close(); continue; }

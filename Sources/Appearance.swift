@@ -260,6 +260,7 @@ struct TopNavigation: View {
                         Label(section.rawValue,systemImage: section.icon)
                             .font(store.font(12,.semibold)).padding(.horizontal,10).padding(.vertical,8)
                             .background(store.section == section ? store.accent.opacity(0.45) : .clear,in: Capsule())
+                            .overlay(alignment: .topTrailing) { if section == .social { ChatBadge(alerts: store.chatAlerts) } }
                     }.buttonStyle(.plain)
                 }
             }.padding(.horizontal,12).padding(.vertical,8)
@@ -307,6 +308,7 @@ struct IconRail: View {
                                 .foregroundStyle(store.section == item ? store.accent : .white.opacity(0.72))
                                 .background(store.section == item ? store.accent.opacity(0.18) : .clear,
                                             in: RoundedRectangle(cornerRadius: 16))
+                                .overlay(alignment: .topTrailing) { if item == .social { ChatBadge(alerts: store.chatAlerts).padding(.trailing,10) } }
                         }.buttonStyle(.plain).help(item.rawValue)
                     }
                 }

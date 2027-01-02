@@ -50,7 +50,7 @@ static class Program {
         var link = (await Web.Images(["920587237"], false)).GetValueOrDefault("920587237"); var reply = "no link";
         if (link != null) try { using var client = new HttpClient(); reply = ((int)(await client.GetAsync(link)).StatusCode).ToString(); } catch (HttpRequestException e) { reply = e.Message; }
         var pictures = await Js("JSON.stringify([...document.images].map(i=>new URL(i.src).host+' '+i.naturalWidth))"); Check(reply != "200" || pictures.Contains("rbxcdn.com 256"), $"game pictures show: {pictures}, picture server: {reply}");
-        foreach (var page in new[] { "library", "servers", "mods", "circle", "daily", "hud", "appearance", "themes", "guide", "settings" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
+        foreach (var page in new[] { "library", "servers", "mods", "skies", "cursors", "shaders", "circle", "daily", "hud", "appearance", "themes", "guide", "settings" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
         // Your own font, in the zip it was downloaded in. The gallery shows it first, in its own letters.
         var star = Path.Combine(data, "star.zip"); using (var zip = System.IO.Compression.ZipFile.Open(star, System.IO.Compression.ZipArchiveMode.Create)) using (var s = zip.CreateEntry("Star.ttf").Open()) s.Write(ModBuilder.Font("Lobster"));
         nova.Nova.Got(await nova.Nova.Shop.Open(star)); await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = Mods.Own }); await Js("go('themes')");
@@ -78,6 +78,8 @@ static class Program {
         Check(asked == 1 && await chat.Js("window.r") == "true", $"chat can ask you to confirm: {asked} asked, answer {await chat.Js("window.r")}");
         await Js("location.href='https://example.com/'"); await Task.Delay(700); Check(web.Source.StartsWith("https://nova.example/"), "Nova's window can't be sent to a website"); await Js("go('home')");
 
+        using (var number = Native.BadgePicture(12)) { number.Save(Path.Combine(shots, "badge.png")); Check(number.GetPixel(15, 2) is { R: > 200, G: < 90 } && number.GetPixel(0, 0).A == 0, "the red number"); }
+        Check(Native.Badge(nova.Handle, 3) && Native.Badge(nova.Handle, 0), "the taskbar takes the number"); nova.Notify(new("dm", "Sam", "", "hello")); Check(!nova.Looking("chat"), "a chat that isn't open isn't read");
         var me = (IHost)nova; var token = new string('x', 43); me.WriteSecret(token);
         Check(me.ReadSecret() == token && !File.ReadAllText(Path.Combine(data, "nova", "chat-login")).Contains(token), "the chat login is stored encrypted"); me.WriteSecret(""); Check(me.ReadSecret() == "", "signing out removes it");
     }
@@ -104,6 +106,10 @@ static class Program {
             await Until(() => { game.Refresh(); return game.MainWindowHandle != 0; }); var roblox = game.MainWindowHandle;
             async Task Front() { for (var i = 0; i < 20 && Native.GetForegroundWindow() != roblox; i++) { Native.Press('W', false); Native.SetForegroundWindow(roblox); await Task.Delay(100); } }
             await Front(); Check(Native.GetForegroundWindow() == roblox, "the pretend Roblox is in front");
+            // The animation for a Roblox that was just opened. Clicks go through it, and it goes away by itself.
+            Check(await Until(() => nova.Opening.Playing && nova.Opening.Visible) && nova.Opening.Bounds == Native.Client(roblox) && !nova.Hud.Visible, $"the opening animation covers Roblox: {nova.Opening.Bounds}"); await Task.Delay(2200);
+            if (nova.Opening.Playing) { using var shot = Shot("game-opening"); var seen = Native.Client(roblox); var colors = new HashSet<int>(); for (var x = seen.Left; x < seen.Right; x += 9) for (var y = seen.Top; y < seen.Bottom; y += 9) colors.Add(shot.GetPixel(x, y).ToArgb()); Check(colors.Count > 300, $"it draws something: {colors.Count} colors"); SetCursorPos(seen.X + 300, seen.Y + 300); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0); Check(await Until(() => Told(data).Contains("click"), 3), "clicks go through it"); }
+            Check(await Until(() => !nova.Opening.Playing && !nova.Opening.Visible, 10) && Native.GetForegroundWindow() == roblox, "it goes away by itself, and the game keeps the keyboard");
             Check(await Until(() => nova.Hud.Visible), "the HUD shows on Roblox");
             var client = Native.Client(roblox); Check(nova.Hud.Bounds == HudWindow.Place(client, nova.Nova.State.Hud, Native.GetDpiForWindow(roblox) / 96f), "the HUD is in its corner");
             await Task.Delay(1500); var middle = new Rectangle(client.X + client.Width / 2 - 100, client.Y + client.Height / 2 - 60, 200, 120); using var plain = Shot("game-plain"); var before = Average(plain, middle);

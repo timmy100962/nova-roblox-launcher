@@ -11,7 +11,7 @@ struct NovaLauncherApp: App {
                 .frame(minWidth: 940, minHeight: 630)
                 .preferredColorScheme(.dark)
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    store.circleWalk.stop(); store.gameOverlay.closeChat(); store.gameOverlay.stop(); store.gameShaders.stop(); store.crosshairs.stop(); store.modDownloader.clean(); store.screenHelper.close(); store.saveNow()
+                    store.circleWalk.stop(); store.gameOverlay.closeChat(); store.gameOverlay.stop(); store.gameShaders.stop(); store.crosshairs.stop(); store.openings.stop(); store.chatAlerts.stop(); store.modDownloader.clean(); store.screenHelper.close(); store.saveNow()
                 }
         }
         .windowStyle(.hiddenTitleBar)
@@ -26,6 +26,9 @@ struct NovaLauncherApp: App {
                 Button("Social") { store.navigate(.social) }
                 Button("Library") { store.navigate(.library) }.keyboardShortcut("1")
                 Button("Roblox Mods") { store.navigate(.mods) }.keyboardShortcut("2")
+                Button("Skies") { store.navigate(.skies) }
+                Button("Cursors") { store.navigate(.cursors) }
+                Button("Shaders") { store.navigate(.shaders) }
                 Button("Theme Studio") { store.navigate(.themes) }.keyboardShortcut("3")
                 Button("Cursor Lab") { store.navigate(.cursor) }.keyboardShortcut("4")
                 Button("Appearance") { store.navigate(.appearance) }.keyboardShortcut("6")
@@ -70,6 +73,9 @@ struct NovaRoot: View {
                         case .appearance: AppearanceStudio()
                         case .guide: GuideView()
                         case .mods: RobloxModsView()
+                        case .skies: SkiesView()
+                        case .cursors: CursorsView()
+                        case .shaders: ShadersView()
                         case .themes: ThemeStudio()
                         case .cursor: CursorLab()
                         case .settings: PreferencesView()
@@ -103,7 +109,7 @@ struct NovaRoot: View {
         .sheet(item: $store.editingGame) { game in GameEditor(game: game).environmentObject(store) }
         .onAppear {
             guard !didAppear else { return }; didAppear = true
-            store.gameOverlay.refresh(); store.gameShaders.refresh(); store.crosshairs.refresh(); store.gameWatch.start()
+            store.gameOverlay.refresh(); store.gameShaders.refresh(); store.crosshairs.refresh(); store.gameWatch.start(); store.openings.refresh(); store.chatAlerts.start()
             Task { await store.modDownloader.getFonts() }
             if store.theme.intro && !reduceMotion && !store.theme.lowPower {
                 intro = true

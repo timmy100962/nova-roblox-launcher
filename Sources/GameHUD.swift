@@ -513,6 +513,7 @@ struct GameChatPanel: View {
             }
         }
         .clipShape(shape).novaRim(shape).preferredColorScheme(.dark)
+        .overlay(alignment: .topTrailing) { if !open { ChatBadge(alerts: store.chatAlerts).allowsHitTesting(false) } }
         .onChange(of: open) { _, open in if open { started = true } }
     }
 }

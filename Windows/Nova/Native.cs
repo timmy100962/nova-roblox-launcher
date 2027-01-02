@@ -47,6 +47,32 @@ static class Native {
         var corner = Point.Empty;
         return IsWindowVisible(window) && !IsIconic(window) && GetClientRect(window, out var r) && ClientToScreen(window, ref corner) ? new(corner, r.Box.Size) : Rectangle.Empty;
     }
+    [StructLayout(LayoutKind.Sequential)] struct LastInput { public int Size; public uint Time; }
+    [DllImport("user32.dll")] static extern bool GetLastInputInfo(ref LastInput last);
+    /// Nobody touched the mouse or keyboard for five minutes.
+    public static bool Away { get { var last = new LastInput { Size = Marshal.SizeOf<LastInput>() }; return GetLastInputInfo(ref last) && unchecked((uint)Environment.TickCount - last.Time) > 300_000; } }
+
+    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ITaskbar {
+        void HrInit(); void AddTab(nint w); void DeleteTab(nint w); void ActivateTab(nint w); void SetActiveAlt(nint w); void MarkFullscreen(nint w, int on); void SetProgressValue(nint w, ulong done, ulong all); void SetProgressState(nint w, int state);
+        void RegisterTab(nint tab, nint w); void UnregisterTab(nint tab); void SetTabOrder(nint tab, nint before); void SetTabActive(nint tab, nint w, uint how); void AddButtons(nint w, uint count, nint buttons); void UpdateButtons(nint w, uint count, nint buttons); void SetImages(nint w, nint list);
+        void SetOverlayIcon(nint w, nint icon, [MarshalAs(UnmanagedType.LPWStr)] string? words);
+    }
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] class Taskbar { }
+    [DllImport("user32.dll")] static extern bool DestroyIcon(nint icon);
+    /// The red number on Nova's button in the taskbar. Without a taskbar there's nothing to do.
+    public static bool Badge(nint window, int count) {
+        nint icon = 0;
+        try {
+            if (count > 0) { using var picture = BadgePicture(count); icon = picture.GetHicon(); }
+            var bar = (ITaskbar)new Taskbar(); bar.HrInit(); bar.SetOverlayIcon(window, icon, count > 0 ? $"{count} new messages" : null); Marshal.ReleaseComObject(bar); return true;
+        } catch (COMException) { return false; } finally { if (icon != 0) DestroyIcon(icon); } // Windows keeps its own copy.
+    }
+    public static Bitmap BadgePicture(int count) {
+        var picture = new Bitmap(32, 32); using var g = Graphics.FromImage(picture); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using var red = new SolidBrush(Color.FromArgb(229, 52, 61)); g.FillEllipse(red, 0, 0, 31, 31); var words = count > 99 ? "99+" : count.ToString();
+        using var font = new Font("Segoe UI", words.Length switch { 1 => 21, 2 => 17, _ => 12 }, FontStyle.Bold, GraphicsUnit.Pixel); using var middle = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(words, font, Brushes.White, new RectangleF(0, 0, 31, 31), middle); return picture;
+    }
     /// A mouse button is down, also when the mouse is over another app.
     public static bool Holding => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0;
     /// Fills a see-through window. The pixels are BGRA and already multiplied with how solid they are.

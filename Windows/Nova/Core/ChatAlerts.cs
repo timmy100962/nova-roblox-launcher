@@ -1,0 +1,78 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+
+namespace Nova;
+
+/// The newest message you read in a chat.
+public sealed record ChatMark(string Id, string? At = null);
+public sealed record ChatRoom(string Id, string Kind, string? Name, string? Last);
+public sealed record ChatNews(string Room, string Title, string Place, string Text);
+
+/// Counts the chat messages you haven't read, and shows a notification for a new one. The same rules as in the Mac's ChatAlerts.swift.
+/// The chat page tells it what's new while it's open. Otherwise it asks the server itself.
+public sealed class ChatAlerts(Launcher nova, IHost host) {
+    static readonly HttpClient Client = new(new SocketsHttpHandler { UseCookies = false, AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromSeconds(18), MaxResponseContentBufferSize = 4_000_000 };
+    /// How it gets something from the chat server: an address, and a room when it wants that room's messages. Tests bring their own.
+    public Func<string, string?, Task<JsonNode?>>? Load { get; set; }
+    public Dictionary<string, int> Counts { get; private set; } = [];
+    public int Total => Counts.Values.Sum();
+    /// The newest message that was looked at in each room, so nothing is fetched or shown twice. Nothing until the first look.
+    Dictionary<string, string>? known; DateTime told; int run; bool signedOut; Task work = Task.CompletedTask;
+
+    /// Someone else signed in, or nobody did.
+    public void SignedIn(bool someone) { run++; known = null; told = default; signedOut = !someone; Counts = []; if (!someone) nova.State.ChatMarks = null; nova.Save(); }
+    /// shortcut: looks every 30 seconds, and less often when nobody is at the PC, because the free server allows 500,000 calls a month. Use Supabase Realtime when that gets too slow or too much.
+    public async Task Tick(bool away) {
+        if (signedOut || DateTime.UtcNow - told < TimeSpan.FromSeconds(away ? 180 : 29)) return;
+        told = DateTime.UtcNow; var mine = run;
+        try {
+            var sync = await Get("sync", null);
+            if (mine == run && sync != null) await Take([.. new[] { sync["global"] }.Concat(sync["rooms"] as JsonArray ?? []).Select(Room).OfType<ChatRoom>()], sync["me"]?["id"]?.ToString() ?? "");
+        } catch (Exception e) when (Offline(e)) { if (e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } && mine == run) { signedOut = true; if (Counts.Count > 0) { Counts = []; nova.Save(); } } }
+    }
+    static bool Offline(Exception e) => e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException;
+    async Task<JsonNode?> Get(string path, string? room) {
+        if (Load != null) return await Load(path, room);
+        var token = host.ReadSecret(); if (token == "") { signedOut = true; return null; }
+        using var ask = new HttpRequestMessage(room == null ? HttpMethod.Get : HttpMethod.Post, $"{Launcher.ChatServer}/functions/v1/nova-social/api/{path}"); ask.Headers.Add("apikey", Launcher.ChatKey); ask.Headers.Add("x-nova-session", token);
+        if (room != null) ask.Content = JsonContent.Create(new { room });
+        using var reply = await Client.SendAsync(ask); reply.EnsureSuccessStatusCode(); return JsonNode.Parse(await reply.Content.ReadAsStringAsync());
+    }
+    static string? Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) && s != "" ? s : null;
+    public static ChatRoom? Room(JsonNode? n) => n is JsonObject o && Text(o["id"]) is { } id ? new(id, Text(o["kind"]) ?? "dm", Text(o["name"]), Text(o["last"])) : null;
+
+    /// What the chat page sees. `seen` is the chat on the screen.
+    public Task Told(IReadOnlyList<ChatRoom> rooms, string me, (string Room, ChatMark Mark)? seen) { told = DateTime.UtcNow; return Take(rooms, me, seen); }
+    /// One at a time, so two looks can't count the same message.
+    public Task Take(IReadOnlyList<ChatRoom> rooms, string me, (string Room, ChatMark Mark)? seen = null) { var mine = run; return work = After(work); async Task After(Task before) { await before; if (mine == run) await Count(rooms, me, seen, mine); } }
+    async Task Count(IReadOnlyList<ChatRoom> rooms, string me, (string Room, ChatMark Mark)? seen, int mine) {
+        var lasts = rooms.Where(r => r.Last != null).DistinctBy(r => r.Id).ToDictionary(r => r.Id, r => r.Last!);
+        // The first time, whatever is there counts as read.
+        var marks = nova.State.ChatMarks is { } old ? new Dictionary<string, ChatMark>(old) : lasts.ToDictionary(l => l.Key, l => new ChatMark(l.Value));
+        var now = Counts.Where(c => lasts.ContainsKey(c.Key)).ToDictionary(); var first = known == null; var looked = new Dictionary<string, string>(known ?? []);
+        if (seen is { Mark.Id: not "" } s) { lasts[s.Room] = s.Mark.Id; marks[s.Room] = s.Mark; looked[s.Room] = s.Mark.Id; }
+        foreach (var room in rooms) {
+            if (!lasts.TryGetValue(room.Id, out var last)) continue;
+            if (marks.GetValueOrDefault(room.Id)?.Id == last) { now.Remove(room.Id); looked[room.Id] = last; continue; }
+            if (looked.GetValueOrDefault(room.Id) == last) continue;
+            JsonNode? found; try { found = await Get("messages", room.Id); } catch (Exception e) when (Offline(e)) { continue; } // It tries again next time.
+            if (mine != run) return;
+            if (found?["messages"] is not JsonArray messages) continue;
+            looked[room.Id] = last;
+            var all = messages.OfType<JsonObject>().Select(m => (Id: Text(m["id"]) ?? "", Sender: Text(m["sender"]), Body: Text(m["body"]) ?? "", At: Text(m["created"]) ?? "")).ToList();
+            var fresh = New(all, marks.GetValueOrDefault(room.Id)).Where(m => m.Sender != me).ToList();
+            if (fresh.Count == 0) { now.Remove(room.Id); if (all.Count > 0) marks[room.Id] = new(all[^1].Id, all[^1].At); continue; }
+            now[room.Id] = fresh.Count; var newest = fresh[^1];
+            if (first || newest.Id != all[^1].Id || !nova.State.ChatNotices) continue;
+            var name = Text((found["people"] as JsonArray)?.FirstOrDefault(p => Text(p?["id"]) == newest.Sender)?["display"]) ?? "Nova Chat";
+            host.Notify(new(room.Id, name, room.Kind == "dm" ? "" : room.Name ?? "", newest.Body));
+        }
+        known = looked; var same = now.Count == Counts.Count && now.All(c => Counts.GetValueOrDefault(c.Key) == c.Value) && nova.State.ChatMarks is { } before && before.Count == marks.Count && marks.All(m => before.GetValueOrDefault(m.Key) == m.Value);
+        if (same) return;
+        Counts = now; nova.State.ChatMarks = marks; nova.Save();
+    }
+    /// The messages that came after the one you read last. When that one was deleted, its time tells. Without a time, everything counts as read.
+    static IEnumerable<(string Id, string? Sender, string Body, string At)> New(List<(string Id, string? Sender, string Body, string At)> all, ChatMark? mark) =>
+        mark == null ? all : all.FindLastIndex(m => m.Id == mark.Id) is >= 0 and var i ? all.Skip(i + 1) : mark.At is { } at ? all.Where(m => string.CompareOrdinal(m.At, at) > 0) : [];
+}

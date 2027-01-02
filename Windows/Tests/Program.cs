@@ -198,16 +198,17 @@ nova.Got(await nova.Shop.Open(Zip("no-font.zip", new() { ["Fake.ttf"] = text }))
 await Ask("theme", new { font = "" }); await Ask("mods", new { font = "Original" });
 var gone = nova.Shop.Packs.Single(p => p.Name == "cursor").Id; await Ask("pack", new { id = gone, delete = true }); Check(nova.Shop.Packs.Count == 2 && nova.State.Mods.Packs.Count == 0 && await Refused("pack", new { id = "../x", delete = true }) != "", "a mod can be deleted");
 
-// Setups, the pointer, the loading picture and Roblox's own graphics settings.
-await Ask("setup", new { name = "Mint Circuit" });
-Check(nova.State.Mods is { Font: "Soft Arcade", Cursor: "Mint Arrow", Sound: "Soft Pop", Texture: "Mint", Quality: 2, Smooth: 4, Any: true } && nova.State.Mods.Good(), "a setup picks everything");
-await Ask("mods", new { arrow = "#ff0000" }); Check(nova.State.Mods is { Cursor: Mods.Colored, Arrow: "#FF0000" }, "colored arrow");
+// The pointer, the loading picture and Roblox's own graphics settings.
+var textured = Directory.CreateTempSubdirectory().FullName; File.WriteAllText(Path.Combine(textured, "state.json"), """{"mods":{"font":"Bangers","texture":"Amber"},"opening":"?"}"""); var kept = NovaState.Load(textured);
+Check(kept.Mods is { Font: "Bangers", Any: true } && kept.Opening == "Warp", "settings from when Nova had textures keep everything else");
+await Ask("opening", new { style = "Neon" }); Check(nova.State.Opening == "Neon" && await Refused("opening", new { style = "x&y" }) != "" && Opening.Page(nova.State, true).StartsWith("opening.html?style=Neon&a=%23") && Opening.Styles.Skip(1).All(s => File.ReadAllText("Resources/Opening/opening.js").Contains($"  {s}(t){{")), "the opening animation");
+nova.State.Mods = new(); await Ask("mods", new { arrow = "#ff0000" }); Check(nova.State.Mods is { Cursor: Mods.Colored, Arrow: "#FF0000" }, "colored arrow");
 await Ask("mods", new { cursor = Mods.Drawn }); Check(nova.State.Mods.Aim == nova.State.Crosshair && nova.State.Mods.Good(), "the crosshair as a pointer");
 await Ask("mods", new { sound = "Brick Clatter" }); Check(nova.State.Mods.Target == "oof.ogg", "the brick replaces the old death sound");
-Check(await Refused("mods", new { quality = 9 }) != "" && await Refused("mods", new { target = "../x" }) != "" && await Refused("setup", new { name = "?" }) != "", "only real choices");
+Check(await Refused("mods", new { quality = 9 }) != "" && await Refused("mods", new { target = "../x" }) != "", "only real choices");
 await Ask("loading", new { style = "Gradient", color = "#112233" }); var copied = nova.State.Mods.Copy(); await Ask("loading", new { style = "Original" });
 Check(copied.Loading is { Style: "Gradient", Color: "#112233" } && nova.State.Mods.Loading.Style == "Original", "building uses what was picked when it started");
-await Ask("mods", new { font = "Original", cursor = "Original", sound = "Original", texture = "Original", quality = -1, smooth = 0 }); Check(!nova.State.Mods.Any, "nothing picked");
+await Ask("mods", new { font = "Original", cursor = "Original", sound = "Original", quality = -1, smooth = 0 }); Check(!nova.State.Mods.Any, "nothing picked");
 
 // Where a cursor clicks.
 byte[] Shape(Func<int, int, bool> solid) { var all = new byte[64 * 64 * 4]; for (var y = 0; y < 64; y++) for (var x = 0; x < 64; x++) all[(y * 64 + x) * 4 + 3] = solid(x, y) ? (byte)255 : (byte)0; return all; }
@@ -216,9 +217,35 @@ Check(ArrowTip.Find(Shape((x, y) => (x - 31.5) * (x - 31.5) + (y - 31.5) * (y - 
 
 // What the pages show.
 var shown = Directory.GetFiles("Resources/Presets", "*", SearchOption.AllDirectories).ToDictionary(f => Path.GetRelativePath("Resources/Presets", f).Replace('\\', '/').Replace("Open/", "")); byte[]? See(string path, string query = "") => Bridge.Preview(path, query, shown.Keys, n => File.ReadAllBytes(shown[n]));
-Check(Mods.Choices["font"].All(f => See("fonts/" + Uri.EscapeDataString(f) + ".ttf") is [0, 1, 0, 0, ..]) && Mods.Choices["cursor"].All(c => See($"cursors/{c}.png") is [0x89, ..]) && Mods.Choices["sound"].All(s => See($"sounds/{s}.ogg") is [(byte)'O', ..]) && Mods.Choices["texture"].All(s => See($"textures/{s}.png") is [0x89, ..]), "every choice has a preview");
+Check(Mods.Choices["font"].All(f => See("fonts/" + Uri.EscapeDataString(f) + ".ttf") is [0, 1, 0, 0, ..]) && Mods.Choices["cursor"].All(c => See($"cursors/{c}.png") is [0x89, ..]) && Mods.Choices["sound"].All(s => See($"sounds/{s}.ogg") is [(byte)'O', ..]), "every choice has a preview");
 Check(Mods.Choices["sky"].All(s => new[] { "ft", "lf", "bk", "rt", "up", "dn" }.All(side => File.Exists($"Windows/Nova/skies/{s.ToLowerInvariant().Replace(' ', '-')}-{side}.jpg"))), "every sky has six sides");
 Check(See("crosshair.png", "?shape=Dot&color=%23FF0000&size=20") is [0x89, ..] && See("cursors/../state.json") == null && See("fonts/..%2Fx.ttf") == null && See("state.json") == null, "nothing else is shown");
+
+// New chat messages: counted once, shown once, and gone when they're read. The same story as the Mac's test.
+{
+    var chats = new Dictionary<string, List<(string Id, string Sender, string Body)>> { ["global"] = [("g1", "2", "hi")], ["dm"] = [("d1", "2", "yo")] }; var fetched = 0; var online = true; host.News.Clear(); nova.State.ChatMarks = null;
+    Task<JsonNode?> Load(string path, string? room) {
+        fetched++; if (!online) throw new HttpRequestException("offline");
+        return Task.FromResult(JsonSerializer.SerializeToNode(new { messages = chats[room!].Select((m, i) => new { id = m.Id, sender = m.Sender, body = m.Body, created = $"2027-01-01T00:00:0{i}Z" }), people = new[] { new { id = "2", display = "Sam" } } }));
+    }
+    var alerts = new ChatAlerts(nova, host) { Load = Load };
+    Task Look(string? seen = null) => alerts.Take([new("global", "global", "Nova Global", chats["global"][^1].Id), new("dm", "dm", null, chats["dm"][^1].Id)], "1", seen == null ? null : (seen, new(chats[seen][^1].Id, $"2027-01-01T00:00:0{chats[seen].Count - 1}Z")));
+    await Look(); Check(alerts.Total == 0 && fetched == 0 && host.News.Count == 0, "what was there before counts as read");
+    chats["dm"].AddRange([("d2", "2", "you there?"), ("d3", "2", "hello")]); await Look(); Check(alerts.Counts["dm"] == 2 && host.News.Single() == new ChatNews("dm", "Sam", "", "hello"), "two new messages, and one notification with the newest");
+    await Look(); Check(fetched == 1 && host.News.Count == 1, "nothing new isn't fetched or shown again");
+    chats["global"].Add(("g2", "1", "mine")); await Look(); Check(alerts.Total == 2 && host.News.Count == 1, "your own messages don't count");
+    chats["global"].Add(("g3", "2", "gg")); await Look(); Check(alerts.Total == 3 && host.News[^1].Place == "Nova Global", "the global chat counts too");
+    await Look("dm"); Check(alerts.Total == 1 && alerts.Counts.ContainsKey("global"), "opening a chat clears its number");
+    host.News.Clear(); alerts = new(nova, host) { Load = Load }; await Look(); Check(alerts.Total == 1 && host.News.Count == 0, "after a restart the number is back, without an old notification");
+    await Look("global"); Check(alerts.Total == 0, "the number goes away");
+    online = false; chats["dm"].Add(("d4", "2", "?")); await Look(); Check(alerts.Total == 0, "no internet"); online = true; await Look(); Check(alerts.Total == 1 && host.News.Count == 1, "it tries again");
+    await Ask("chatNotices", new { on = false }); chats["dm"].Add(("d5", "2", "!")); await Look(); Check(alerts.Total == 2 && host.News.Count == 1, "notifications can be off, and the number stays"); await Ask("chatNotices", new { on = true });
+    // The chat page's side of it.
+    nova.State.ChatMarks = null; nova.Alerts.Load = Load; object Said(string last, object? seen) => new { me = "1", from = "", rooms = new[] { new { id = "dm", kind = "dm", last } }, seen };
+    await Ask("rooms", Said("d4", null)); await Ask("rooms", Said("d5", null)); Check(nova.Alerts.Total == 1 && (int)nova.Snapshot()["unread"]! == 1 && nova.Snapshot()["chatMarks"] == null, "the page tells what's new");
+    host.Looks = false; await Ask("rooms", Said("d5", new { room = "dm", id = "d5", at = "" })); Check(nova.Alerts.Total == 1, "a chat behind another window isn't read"); host.Looks = true;
+    await Ask("rooms", Said("d5", new { room = "dm", id = "d5", at = "" })); nova.ChatRoom = "dm"; var start = await nova.Handle(new() { ["action"] = "config" }); Check(nova.Alerts.Total == 0 && (string?)start!["read"]!["dm"] == "d5" && (string?)start["profile"] == "dm" && nova.ChatRoom == "", "once it's read, the page knows that too");
+}
 
 // How Nova looks, and the chat button on the game.
 await Ask("theme", new { name = "Aqua Circuit" }); await Ask("theme", new { font = "Bangers" }); await Ask("theme", new { surface = "#222222" }); Check(nova.State.Theme is { Accent: "#28E1C0", Font: "Bangers", Surface: "#222222" } && Theme.BuiltIn.All(t => t.Font == ""), "a font for Nova itself, and the built-in themes stay as they are");
@@ -281,6 +308,7 @@ Console.WriteLine($"Passed {count} Windows logic checks.");
 
 sealed class FakeHost : IHost {
     public string? RobloxFolder { get; set; } public int PictureSide(byte[] picture) => 64; public byte[] PictureSquare(byte[] picture, int side) => new byte[side * side * 4]; public byte[] Font = []; public void KeepFont(string file) => Font = File.ReadAllBytes(file);
+    public List<ChatNews> News = []; public void Notify(ChatNews news) => News.Add(news); public bool Looks = true; public bool Looking(string page) => Looks;
     public List<string> Opened = []; public bool Roblox = true; public string Secret = "";
     public bool HasRoblox => Roblox;
     public bool Open(string link) { Opened.Add(link); return true; }

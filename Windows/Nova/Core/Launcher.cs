@@ -20,14 +20,18 @@ public interface IHost {
     byte[] PictureSquare(byte[] picture, int side);
     /// Keeps a copy of your own font.
     void KeepFont(string file);
+    /// Shows a notification for a new chat message.
+    void Notify(ChatNews news) { }
+    /// Whether you can see the chat on this page: the big window's, or the one on the game.
+    bool Looking(string page) => true;
 }
 
 /// Nova's settings and everything its pages can ask for.
 public sealed partial class Launcher(string folder, IHost host) {
     // The chat server every copy of Nova uses. Its key is meant to be public: on its own it can't read anything.
-    const string ChatServer = "https://wlguqldjjhqtaqmtxxwp.supabase.co", ChatKey = "sb_publishable_zdowBNkUjcV-hwVJaMXzug_BJCOf0o_";
+    internal const string ChatServer = "https://wlguqldjjhqtaqmtxxwp.supabase.co", ChatKey = "sb_publishable_zdowBNkUjcV-hwVJaMXzug_BJCOf0o_";
     /// Other people's words show up on the chat page, so it can't ask for anything else.
-    public static readonly HashSet<string> ChatActions = ["config", "saveClaim", "avatars", "readSession", "saveSession", "openInvite", "context"];
+    public static readonly HashSet<string> ChatActions = ["config", "saveClaim", "avatars", "readSession", "saveSession", "openInvite", "context", "rooms"];
     static readonly Dictionary<string, string> Sites = new() {
         ["discord"] = "https://discord.gg/7xUmVG25HU", ["github"] = "https://github.com/timmy100962/nova-roblox-launcher", ["roblox"] = "https://www.roblox.com/download",
         ["gamebanana"] = "https://gamebanana.com/games/2879", ["fonts"] = "https://fonts.google.com/", ["art"] = "https://opengameart.org/", ["kenney"] = "https://kenney.nl/assets", ["freesound"] = "https://freesound.org/", ["links"] = "https://create.roblox.com/docs/production/promotion/deeplinks"
@@ -36,6 +40,9 @@ public sealed partial class Launcher(string folder, IHost host) {
     public Shop Shop { get; } = new(folder, host);
     public event Action? Changed;
     string claim = "";
+    /// New chat messages, and the chat that the chat page opens with.
+    public ChatAlerts Alerts => alerts ??= new(this, host); ChatAlerts? alerts;
+    public string ChatRoom { get; set; } = "";
     [GeneratedRegex("^[A-Za-z0-9_-]{43}$")] private static partial Regex Session();
 
     public void Save() { State.Save(folder); Changed?.Invoke(); }
@@ -43,11 +50,12 @@ public sealed partial class Launcher(string folder, IHost host) {
         State.Daily.Turn(DateTime.Now);
         var all = JsonSerializer.SerializeToNode(State, NovaState.Json)!.AsObject();
         all["daily"]!["puzzles"] = new JsonArray([.. DailySet.Today(DateTime.Now).Select(p => (JsonNode)new JsonObject { ["title"] = p.Title, ["prompt"] = p.Prompt, ["hint"] = p.Hint })]);
-        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, setups = Mods.Setups, shapes = Crosshair.Shapes, regions = Region.All, fontTips = FontTip.All }, NovaState.Json);
+        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, openings = Opening.Styles, shapes = Crosshair.Shapes, regions = Region.All, fontTips = FontTip.All }, NovaState.Json);
         all["packs"] = JsonSerializer.SerializeToNode(Shop.Packs.Select(p => new { p.Id, p.Name, p.Kinds, p.Credit, page = GameBanana.PageId(p.Credit), on = State.Mods.Packs.Contains(p.Id) }), NovaState.Json);
         all["shop"] = JsonSerializer.SerializeToNode(new { Shop.Message, Shop.Busy, choices = Shop.Choices.Select(c => new { c.Name, c.Detail }) }, NovaState.Json);
         all["fonts"] = JsonSerializer.SerializeToNode(Shop.Fonts);
         all["playing"] = Playing is { } now ? new JsonObject { ["name"] = now.Place.Name, ["place"] = now.Place.Root } : null;
+        all["unread"] = Alerts.Total; all.Remove("chatMarks"); all["openingPage"] = Opening.Page(State, true);
         all["live"] = host.Status();
         return all;
     }
@@ -129,6 +137,8 @@ public sealed partial class Launcher(string folder, IHost host) {
             case "regional":
                 if (!State.RegionLookup) throw new NovaException("Turn on region lookup first.");
                 { var place = Place(m); return JsonSerializer.SerializeToNode(new { place, servers = await Web.Regional(place, OneOf(Region.All, Text(m, "region"))) }, NovaState.Json); }
+            case "opening": State.Opening = OneOf(Opening.Styles, Text(m, "style")); break;
+            case "chatNotices": State.ChatNotices = Flag(m, "on") == true; break;
             case "regionLookup": State.RegionLookup = Flag(m, "on") == true; break;
             case "join": case "saveServer": {
                 var link = RobloxLinks.ServerUrl(Text(m, "place"), Text(m, "server")) ?? throw new NovaException("Invalid server information.");
@@ -156,10 +166,6 @@ public sealed partial class Launcher(string folder, IHost host) {
                 if (m.ContainsKey("color")) home.Color = Color(Text(m, "color"));
                 if (m.ContainsKey("second")) home.Second = Color(Text(m, "second"));
                 break;
-            }
-            case "setup": { // Replaces everything that is picked, except the downloaded mods, which stay on this PC.
-                var s = Mods.Setups.FirstOrDefault(s => s.Name == Text(m, "name")) ?? throw new NovaException("Pick one of the choices.");
-                State.Mods = new() { Font = s.Font, Cursor = s.Cursor, Sound = s.Sound, Texture = s.Texture, Quality = s.Quality, Smooth = s.Smooth }; break;
             }
             case "mods":
                 foreach (var (kind, names) in Mods.Choices) if (m.ContainsKey(kind)) State.Mods.Set(kind, OneOf(kind == "cursor" ? [Mods.Original, Mods.Colored, Mods.Drawn, .. names] : [Mods.Original, .. Mine(kind), .. names], Text(m, kind)));
@@ -228,13 +234,22 @@ public sealed partial class Launcher(string folder, IHost host) {
             }
 
             // The chat page.
-            case "config": return new JsonObject { ["base"] = ChatServer + "/functions/v1/nova-social", ["key"] = ChatKey, ["compact"] = Flag(m, "compact") == true, ["profile"] = "", ["claim"] = claim };
+            case "config": {
+                var compact = Flag(m, "compact") == true; var first = compact ? "" : ChatRoom; if (!compact) ChatRoom = "";
+                return new JsonObject { ["base"] = ChatServer + "/functions/v1/nova-social", ["key"] = ChatKey, ["compact"] = compact, ["profile"] = first, ["claim"] = claim, ["read"] = new JsonObject((State.ChatMarks ?? []).Select(r => KeyValuePair.Create(r.Key, (JsonNode?)r.Value.Id))) };
+            }
+            case "rooms": {
+                // A chat behind another app's window isn't read yet.
+                var seen = m["seen"] is JsonObject s && Text(s, "room") is { } room && Text(s, "id") is { } last && host.Looking(Text(m, "from") ?? "") ? (room, new ChatMark(last, Text(s, "at"))) : ((string, ChatMark)?)null;
+                if (Text(m, "me") is { } me) await Alerts.Told([.. (m["rooms"] as JsonArray ?? []).Take(200).Select(ChatAlerts.Room).OfType<ChatRoom>()], me, seen);
+                return true;
+            }
             case "saveClaim": claim = Short(Text(m, "claim"), 2000); return true;
             case "readSession": return new JsonObject { ["token"] = host.ReadSecret() };
             case "saveSession":
                 var token = Text(m, "token") ?? "";
                 if (token != "" && !Session().IsMatch(token)) throw new NovaException("Could not save the chat login.");
-                host.WriteSecret(token); return true;
+                host.WriteSecret(token); Alerts.SignedIn(token != ""); return true;
             case "openInvite": Open(RobloxLinks.Invite(Text(m, "url")) ?? throw new NovaException("Invalid Roblox invite.")); return true;
             case "context":
                 // The server you're in, or else the game you played last. Roblox only lets people start in a game's first place.

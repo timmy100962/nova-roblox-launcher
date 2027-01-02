@@ -2,7 +2,7 @@
 name: Windows
 on:
   push:
-    paths: ['Windows/**', 'Resources/Social/public/**', 'install.ps1', '.github/workflows/windows.yml']
+    paths: ['Windows/**', 'Resources/Social/public/**', 'Resources/Opening/**', 'install.ps1', '.github/workflows/windows.yml']
   workflow_dispatch:
 permissions:
   contents: read

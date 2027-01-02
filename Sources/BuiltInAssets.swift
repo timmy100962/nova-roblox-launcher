@@ -121,11 +121,6 @@ enum BuiltInAssets {
         NovaPreset(id: "blip", name: "Digital Blip", detail: "Bright electronic blip", file: "Sounds/DigitalBlip.ogg", icon: "speaker.wave.2"),
         NovaPreset(id: "hit", name: "Retro Hit", detail: "Low electronic impact", file: "Sounds/RetroHit.ogg", icon: "speaker.wave.2")
     ]
-    static let textures = [
-        NovaPreset(id: "Violet", name: "Violet Grid", detail: "Purple loading art and grids", file: "Textures/Violet/LoadingBKG.png", icon: "square.grid.3x3"),
-        NovaPreset(id: "Mint", name: "Mint Circuit", detail: "Mint loading art and grids", file: "Textures/Mint/LoadingBKG.png", icon: "square.grid.3x3"),
-        NovaPreset(id: "Amber", name: "Amber Arcade", detail: "Gold loading art and grids", file: "Textures/Amber/LoadingBKG.png", icon: "square.grid.3x3")
-    ]
     static func root(_ override: URL? = nil) throws -> URL {
         if let override { return override }
         guard let resources = Bundle.main.resourceURL else { throw RobloxModError.message("Preset resources are missing.") }
@@ -133,19 +128,5 @@ enum BuiltInAssets {
     }
     static func data(_ file: String, root override: URL? = nil) throws -> Data {
         try Data(contentsOf: root(override).appendingPathComponent(file))
-    }
-    static func applyTexture(_ id: String, resources: URL, root: URL? = nil) throws {
-        guard textures.contains(where: { $0.id == id }) else { throw RobloxModError.message("Unknown texture preset.") }
-        let mapping = [
-            ("LoadingBKG.png", "content/textures/ui/LoadingBKG.png"),
-            ("GuiImagePlaceholder.png", "content/textures/ui/GuiImagePlaceholder.png"),
-            ("Grid128.png", "content/textures/grid2.png"),
-            ("Grid256.png", "content/textures/grid4.png"),
-            ("Grid512.png", "content/textures/grid16.png")
-        ]
-        for (file, target) in mapping {
-            let bytes = try data("Textures/\(id)/\(file)", root: root)
-            try RobloxModBuilder.replaceResource(target, data: bytes, resources: resources)
-        }
     }
 }

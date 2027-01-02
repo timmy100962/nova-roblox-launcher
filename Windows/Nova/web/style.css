@@ -104,3 +104,8 @@ body.hud{flex-direction:column;background:linear-gradient(145deg,#ffffff26,#ffff
 /* Windows' own settings: transparency effects off, and contrast themes. */
 @media (prefers-reduced-transparency:reduce){:root{--glass:var(--surface);--blur:none}#notice{background:var(--surface)}}
 @media (forced-colors:active){button,.panel,.card,#nav,#notice{border:1px solid}.check input,input[type=range]{appearance:auto}.check input::before{display:none}}
+/* New chat messages. */
+.badge{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#E5343D;color:#fff;font:700 10.5px/18px system-ui,sans-serif;text-align:center;margin-left:auto}.badge[hidden]{display:none}.links .badge~*,.links [aria-current] .badge+*{margin-left:0}
+[data-nav="Icon rail"] .links .badge,[data-nav="Top navigation"] .links .badge{position:absolute;top:1px;right:1px;margin:0}.links [data-page=chat]{position:relative}@media (max-width:760px){.links .badge{position:absolute;top:1px;right:1px}}
+.chat .badge{pointer-events:none;position:absolute;right:38px}.chat:not(.open) .badge{top:0;right:0}
+iframe.opening{flex:none;width:min(100%,520px);height:auto;aspect-ratio:16/9;border-radius:12px;pointer-events:none}

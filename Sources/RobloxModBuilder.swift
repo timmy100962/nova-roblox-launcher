@@ -195,9 +195,6 @@ enum RobloxModBuilder {
         }
         let resources = app.appendingPathComponent("Contents/Resources", isDirectory: true)
         try RobloxPacks.apply(profile.packIDs, directory: directory, resources: resources)
-        if let preset = profile.texturePreset {
-            try BuiltInAssets.applyTexture(preset, resources: resources, root: assetsRoot)
-        }
         if let id = profile.sky {
             guard let sky = RobloxSky(rawValue: id) else { throw RobloxModError.message("Choose a sky again.") }
             try sky.apply(resources: resources)

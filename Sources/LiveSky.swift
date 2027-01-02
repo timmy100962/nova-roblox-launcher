@@ -53,7 +53,7 @@ final class SkyPainter: @unchecked Sendable {
     }
 }
 
-/// The sky that is picked on the Mods page: one of Nova's, or the one in a downloaded mod.
+/// The sky that is picked on the Skies page: one of Nova's, or the one in a downloaded mod.
 struct LiveSky: Equatable, Sendable {
     let sky: RobloxSky?, pack: URL?
     init?(_ mods: RobloxModProfile, directory: URL) {

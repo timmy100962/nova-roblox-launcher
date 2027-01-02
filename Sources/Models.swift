@@ -177,7 +177,6 @@ struct RobloxModProfile: Codable, Equatable {
     var cursorPresetName: String? = nil
     /// Whether the cursor clicks with its tip or its middle. Nil lets Nova tell from the picture.
     var cursorTip: Bool? = nil
-    var texturePreset: String? = nil
     var soundEnabled = false
     var soundData: Data? = nil
     var soundLabel = ""
@@ -191,7 +190,7 @@ struct RobloxModProfile: Codable, Equatable {
     var fpsMode: Bool? = nil
     var shiftLock: Crosshair? = nil
     var hasEnabledMods: Bool {
-        fontEnabled || cursorEnabled || soundEnabled || texturePreset != nil || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
+        fontEnabled || cursorEnabled || soundEnabled || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
             || sky != nil || fpsMode == true || shiftLock != nil
     }
 }
@@ -213,6 +212,14 @@ struct CrosshairPreferences: Codable, Equatable {
     var look = Crosshair()
     var nudge: Double = 0
 }
+
+/// The animation over Roblox when it opens. The names are the ones in Resources/Opening/opening.js.
+enum OpeningStyle: String, Codable, CaseIterable, Identifiable {
+    case off = "Off", warp = "Warp", portal = "Portal", blocks = "Blocks", neon = "Neon"
+    var id: String { rawValue }
+}
+/// The newest message you read in a chat.
+struct ChatMark: Codable, Equatable { var id: String; var at: String? = nil }
 
 struct FlagPreferences: Codable {
     var texture = -1
@@ -457,6 +464,9 @@ struct RobloxHomePreferences: Codable, Equatable {
     var image: Data? = nil
 }
 struct LauncherState: Codable {
+    var opening: OpeningStyle? = nil // Nil is Warp.
+    var chatMarks: [String: ChatMark]? = nil
+    var chatAlerts: Bool? = nil // Nil is on.
     var crosshair: CrosshairPreferences? = nil
     var robloxHome: RobloxHomePreferences? = nil
     var gameShader: GameShaderPreferences? = nil

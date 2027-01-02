@@ -30,7 +30,7 @@ irm https://raw.githubusercontent.com/timmy100962/nova-roblox-launcher/main/inst
 
 You need 64-bit Windows 10 (version 2004) or newer. You can read [install.ps1](install.ps1) first. It downloads the latest release, checks it, puts Nova in your own Programs folder and adds it to the Start menu. It doesn't need administrator rights.
 
-- It has the same pages and looks as the Mac app: Home, Social, Library, AFK Circle, Daily Games, Servers, Roblox Mods, Game HUD, Appearance, Theme Studio, Guide and Settings. Skies, FPS mode, the crosshair, mod links, mod packs, all fonts and cursors, and chat in the game are there too.
+- It has the same pages and looks as the Mac app: Home, Social, Library, AFK Circle, Daily Games, Servers, Roblox Mods, Skies, Cursors, Shaders, Game HUD, Appearance, Theme Studio, Guide and Settings. Skies, FPS mode, the crosshair, mod links, mod packs, all fonts and cursors, and chat in the game are there too.
 - Only on the Mac: a new sky over a game's own sky, moving shader backgrounds, Cursor Lab, shared flag presets, AI Guess, Nova helper and the friends list on Home. On Windows a sky shows in games that use Roblox's normal sky.
 - Roblox Mods has not been tested with a real Roblox on Windows yet. It makes a separate copy of Roblox with your changes, and leaves the installed one alone. Roblox does not support changed copies and may stop them from working.
 - It is tested on Windows with a stand-in for the Roblox window, not with Roblox itself.
@@ -58,7 +58,7 @@ Nova is open source under the [MIT License](LICENSE). Parts made by others are l
 2. Open Nova and add a game in Library with the + button.
 3. Open Appearance to preview sidebar or top navigation, cards or lists, compact spacing, and a color, gradient, image or looping muted video. Apply saves the layout to Nova.
 4. Theme Studio and Cursor Lab style Nova's colors, fonts, shaders and pointer effects.
-5. In Roblox Mods, select a preset or choose a TTF/OTF font (a .zip from a font site is fine), PNG cursor or OGG sound. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. The crosshair and game shaders on the same page need no build.
+5. In Roblox Mods, choose a TTF/OTF font (a .zip from a font site is fine) or an OGG sound. Skies, Cursors and Shaders have their own tabs. Brick Clatter targets the legacy death sound. Build a modded copy, quit any running Roblox, and launch the copy from Nova. Building a new copy deletes the older ones. A copy that is open is deleted the next time you build. The crosshair, the game shaders and the opening animation need no build.
 6. Servers lists public servers by place ID. Quick join remembers the last game you played and the last public server you were in. If Roblox is already open, Join sends it to the new server, so you leave the game you're in. Servers may fill or close.
 
 ## Region lookup
@@ -67,13 +67,13 @@ Roblox's public server list does not include locations. Optional region searches
 
 ## Roblox assets and limitations
 
-Nova builds a separate, locally signed Roblox copy under Application Support. It leaves the original Roblox installation intact. It checks that the installed one is signed by Roblox (or was already signed again on your Mac) before copying it. **The copy loses Roblox's own signature. Roblox warns that changed copies can lead to account action, and it may stop them from opening at any time.** After a Roblox update, build the copy again. The crosshair, game shaders and the Roblox background don't need a copy. Roblox updates can change asset paths or prevent a copy from working. Nova does not modify game code. Games may supply their own fonts, cursors and sounds, so some changes will not appear in every game. Theme Studio shaders and backgrounds apply to Nova's window. Game shaders are drawn on top of Roblox.
+Nova builds a separate, locally signed Roblox copy under Application Support. It leaves the original Roblox installation intact. It checks that the installed one is signed by Roblox (or was already signed again on your Mac) before copying it. **The copy loses Roblox's own signature. Roblox warns that changed copies can lead to account action, and it may stop them from opening at any time.** After a Roblox update, build the copy again. The crosshair, game shaders, the Roblox background and the opening animation don't need a copy. Roblox updates can change asset paths or prevent a copy from working. Nova does not modify game code. Games may supply their own fonts, cursors and sounds, so some changes will not appear in every game. Theme Studio shaders and backgrounds apply to Nova's window. Game shaders are drawn on top of Roblox.
 
 Optional graphics flags affect all Roblox launches on this Mac. Nova asks before applying them and backs up the previous settings. Restore refuses to overwrite changes made by another app. Roblox may ignore unsupported flags.
 
 ## Assets and guide
 
-The Guide page includes a walkthrough and links to Google Fonts, OpenGameArt, Kenney and Freesound. Check each asset's license and attribution requirements. Nova's cursor art, textures and sound effects are original, and so are 39 of its 76 fonts. The other 37 are free fonts with [their own licenses](Resources/Presets/Fonts/Open/LICENSES.txt). The font presets cover basic Latin characters.
+The Guide page includes a walkthrough and links to Google Fonts, OpenGameArt, Kenney and Freesound. Check each asset's license and attribution requirements. Nova's cursor art and sound effects are original, and so are 39 of its 76 fonts. The other 37 are free fonts with [their own licenses](Resources/Presets/Fonts/Open/LICENSES.txt). The font presets cover basic Latin characters.
 
 ## Build and test
 
@@ -157,13 +157,17 @@ or control Roblox. The built-in games check secret answers locally.
 
 ## Skies, FPS mode, crosshair and mod links
 
-These are in Roblox Mods.
+**Skies** and **Cursors** (with the crosshair) have their own tabs. FPS mode and Get mods are in Roblox Mods.
 
 - **Sky changer** (under works) has 12 skies that Nova draws on your graphics chip, like a galaxy, a black hole and northern lights. Pick one and press **Build and open Roblox**. Your sky replaces the files of Roblox's built-in sky inside a modded copy. Many games download a sky of their own, and a copy can't change those. For them, Nova reads the game's six sky pictures from Roblox's downloads, works out where the camera points, and paints your sky exactly where the old one shows, clouds included. It only reads those pictures and never changes them. This starts when Nova has seen enough of the old sky, so look up at it for a moment after you join. It needs Screen Recording permission. This part isn't finished: the old sky can flash while you move, and in some games yours doesn't show at all. In games whose sky it can't recognize, or while only a little of it is in view, the game's own sky stays. You can turn it off with **Also cover the sky in games that bring their own**.
 - **FPS mode** makes plastic, studs and water flat, and asks Roblox for the lowest texture quality and graphics level, no grass and less detail far away. It only uses settings on Roblox's public list, and only in the copy. Roblox decides which ones it follows.
 - **Crosshair** draws one of 16 shapes on the middle of the game, in a window that clicks go through. It doesn't aim, click or read the game. Use as cursor too turns it into Roblox's cursor.
 - **Roblox cursor** has 20 cursors, a colored arrow and your own PNG. The red dot in the preview shows the spot that clicks. Arrows click with their tip, also those from downloaded mods, and you can switch that. Cursors need a built copy.
 - **Get mods** installs a Roblox mod from a [GameBanana](https://gamebanana.com/games/2879) link. Nova checks that the mod is for Roblox and that the site's virus scan marked it clean, unpacks it with macOS's own tools, and keeps only pictures and sounds that Roblox already has a place for. From a big collection it downloads only the look you pick. **Open a file** does the same with a .zip, .rar or .7z you already have, also when it's just a sky's six loose files, like `bk.tex` or `night_bk.tex`. The mods belong to their makers and aren't part of Nova. Your downloaded mods are right below it, under **Your mods**: switch one on, then press **Build and open Roblox**. Only one sky can be on at a time, and **More from this mod** lets you pick another one from the same download.
+
+## Opening animation
+
+Roblox Mods > Opening animation plays a short animation over Roblox's window when you open Roblox: Warp, Portal, Blocks or Neon, in the colors of your Nova theme. It lasts about three seconds, clicks go through it, and Roblox loads behind it. Roblox itself isn't changed. Nova has to be open. If your computer is set to reduce motion, you see a still picture. Pick Off to stop it.
 
 ## Shader and font galleries
 
@@ -181,8 +185,8 @@ Nova gets them from DaFont by itself the first time it opens.
 Nova's fonts cover basic
 Latin characters and are available in the preset gallery too.
 
-Those looks change the launcher window. To change how Roblox looks, open Roblox
-Mods > Game shaders and pick Deep Shadows, Everything Glass, Cinematic, Golden
+Those looks change the launcher window. To change how Roblox looks, open
+Shaders and pick Deep Shadows, Everything Glass, Cinematic, Golden
 Hour, Moonlight or Vivid. Nova records only the Roblox window and draws the look
 on top of it while Roblox is in front. It needs macOS Screen Recording
 permission. Nothing is saved or sent, and Roblox itself is not changed. You can
@@ -266,6 +270,10 @@ settings can hide the button or put it back. To join, type your Roblox
 username or ID and Nova gives you a code. Put it in your Roblox bio, press Check,
 and Nova makes your profile. You can take the code out again afterwards. There is
 no password or invite.
+
+New messages put a red number on Nova's icon, on the Social tab and on the chat
+button in games, and show a notification while Nova is open. Nova looks for new
+messages about every 30 seconds. Turn the notifications off in Settings.
 
 Everyone starts in Global chat, where each message shows who wrote it. Click a name
 to chat privately instead. New group makes a group from people you already chat with:

@@ -99,11 +99,6 @@ sealed class ModBuilder(string folder) {
         bool PutAll(IEnumerable<string> paths, byte[] data) => paths.Count(p => Put(p, data)) > 0;
         // Many cursor mods have the tip in the corner, but Roblox clicks with the middle of the picture.
         foreach (var (path, data) in packs) if (ModFiles.Allowed(path)) Put(path, Arrows.Contains(Path.GetFileName(path)) ? Pointer(data, null) : data);
-        if (mods.Texture != Mods.Original) {
-            var done = false;
-            foreach (var (file, target) in new[] { ("LoadingBKG", "ui/LoadingBKG"), ("GuiImagePlaceholder", "ui/GuiImagePlaceholder"), ("Grid128", "grid2"), ("Grid256", "grid4"), ("Grid512", "grid16") }) done |= Put($"content/textures/{target}.png", Preset($"Textures/{mods.Texture}/{file}.png"));
-            if (!done) throw new NovaException("This Roblox version keeps its textures somewhere else.");
-        }
         if (mods.Sky != Mods.Original) {
             var done = false; foreach (var side in Sides) done |= Put($"PlatformContent/pc/textures/sky/sky512_{side}.tex", SkySide(mods.Sky, side));
             if (!done) throw new NovaException("This Roblox version keeps its sky somewhere else.");

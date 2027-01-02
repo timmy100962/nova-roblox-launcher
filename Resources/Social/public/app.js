@@ -24,7 +24,7 @@ async function api(path,body,auth=true){
 }
 async function saveSession(t){state.token=t;await bridge('saveSession',{token:t});}
 async function clearSession(){Object.assign(state,{token:'',me:null,sync:null,room:GLOBAL,open:null,people:[],peopleAt:0,search:'',read:null,cursor:0,view:null,list:true,menu:false});
-  state.drafts.clear();closeCall();await bridge('saveSession',{token:''});}
+  backend.read=null;state.drafts.clear();closeCall();await bridge('saveSession',{token:''});}
 function avatar(p){const fallback=el('div',String(p?.display||p?.username||'?').slice(0,1).toUpperCase(),'avatar');
   const picture=state.pictures.get(p?.roblox);if(!picture)return fallback;
   try{const u=new URL(picture);if(u.protocol!=='https:'||u.hostname!=='tr.rbxcdn.com')return fallback;
@@ -110,7 +110,16 @@ async function invitePrompt(){
   await api('/api/message',{room:state.room,text:game&&link===preset?'Game invite · '+game:'Game invite',invite:link});await loadMessages();render();notice('Invite sent.');
 }
 async function loadMessages(){const room=state.room,open=await api('/api/messages',{room});
-  state.read?.set(room,open.last);if(room===state.room)state.open=open;}
+  state.read?.set(room,open.last);if(room===state.room)state.open=open;report();}
+// The chat on screen counts as read.
+const looking=()=>!state.view&&!listed()&&!hidden();
+// Tells Nova what's new, for the number on its icon and its notifications. Nova only asks the server by itself when this page doesn't.
+function report(){
+  if(!state.sync||!state.me)return;
+  const open=looking()&&state.open?.room===state.room?state.open:null;
+  bridge('rooms',{me:state.me.id,rooms:[state.sync.global,...state.sync.rooms].map(({id,kind,name,last})=>({id,kind,name,last:last||''})),
+    seen:open?{room:open.room,id:open.last||'',at:open.messages.at(-1)?.created||''}:null}).catch(()=>{});
+}
 const roomLast=id=>roomOf(id)?.last;
 let callSignature='';
 function renderCallBar(){
@@ -323,12 +332,14 @@ async function refresh(){
       if(!there.includes(state.me.id)){closeCall();notice('Call ended.');}
       else for(const id of state.call.peers.keys())if(!there.includes(id))hangUp(state.call,id);
     }
-    // Whatever was there when Nova opened counts as read.
-    state.read||=new Map([sync.global,...sync.rooms].map(r=>[r.id,r.last]));
-    if(!state.view&&!listed())state.read.set(state.room,roomLast(state.room));
+    // Nova remembers what you've read. The first time, whatever is there counts as read.
+    state.read||=new Map(Object.keys(backend.read||{}).length?Object.entries(backend.read):[sync.global,...sync.rooms].map(r=>[r.id,r.last]));
+    if(looking())state.read.set(state.room,roomLast(state.room));
+    report();
     if(Date.now()-state.peopleAt>60000)await loadPeople();else await loadPictures();
     renderCallBar();
-    if(backend.profile){const p=sync.friends.find(p=>p.id===backend.profile);backend.profile='';if(p){state.busy=false;await openChat(p);return;}}
+    if(backend.profile){const p=sync.friends.find(p=>p.id===backend.profile),room=roomOf(backend.profile)?.id;backend.profile='';if(p){state.busy=false;await openChat(p);return;}
+      if(room){state.busy=false;await showRoom(room);return;}}
     if(state.view)return;
     // Leave the box someone is typing in alone.
     const focused=document.activeElement?.tagName;
@@ -340,11 +351,11 @@ async function refresh(){
 window.addEventListener('beforeunload',()=>{if(state.call&&state.token)fetch(backend.base+'/api/call/leave',{method:'POST',
   headers:{'Content-Type':'application/json',...sessionHeader(),apikey:backend.key},body:'{}',keepalive:true}).catch(()=>{});closeCall();});
 document.addEventListener('click',()=>{for(const pc of state.call?.peers.values()||[])if(pc.audio.paused)pc.audio.play().catch(()=>{});});
-// Supabase's free plan allows 500,000 calls a month, so check less often when nobody is looking.
+// Supabase's free plan allows 500,000 calls a month, so check less often when nobody is looking. While this page is hidden, Nova checks instead.
 // In a call, stay well under the 45 seconds after which the server drops someone. Right after joining, connect quickly.
 let lastInput=Date.now(),timer;
 const hidden=()=>document.hidden||!innerHeight; // The chat on the game has no size while it is closed.
-const pollDelay=()=>state.call?(Date.now()-state.call.at<15000?1000:3000):hidden()?45000:Date.now()-lastInput>300000?20000:8000;
+const pollDelay=()=>state.call?(Date.now()-state.call.at<15000?1000:3000):hidden()?600000:Date.now()-lastInput>300000?20000:8000;
 function poll(delay=pollDelay()){
   clearTimeout(timer);timer=setTimeout(async()=>{await refresh().catch(e=>notice(e.message));poll();},delay);
 }

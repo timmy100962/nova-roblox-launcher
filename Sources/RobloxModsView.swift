@@ -193,6 +193,80 @@ private enum ModsDialog: String, Identifiable {
     var id: String { rawValue }
 }
 
+extension LauncherStore {
+    /// Asked before the first copy is built.
+    var buildQuestion: Alert {
+        Alert(
+            title: Text("Build a separate Roblox copy?"),
+            message: Text("Nova will copy Roblox and replace selected assets. The copy loses Roblox's own signature, and your installed Roblox stays as it is. Roblox warns that modified clients may lead to account action. Studio is the supported option for your own games."),
+            primaryButton: .default(Text("Build copy")) { self.buildManagedRoblox() },
+            secondaryButton: .cancel()
+        )
+    }
+}
+
+/// Builds the copy and opens it. It's at the top of every page with something that goes into the copy.
+struct BuildPanel: View {
+    @EnvironmentObject var store: LauncherStore
+    @State private var asking = false
+    var body: some View {
+        Panel {
+            VStack(alignment: .leading, spacing: 10) {
+                Eyebrow(text: "Roblox client")
+                Text("Mod Studio").font(store.font(25,.bold))
+                Text("Choose assets for a separate Roblox copy. Quit Roblox before launching the copy here or from your library.")
+                    .font(store.font(14)).foregroundStyle(.white.opacity(0.74))
+                Text("Roblox warns that modified clients can lead to account action. Use Studio for supported in-game UI changes.")
+                    .font(store.font(12)).foregroundStyle(Color(hex: "#FFD078"))
+                HStack {
+                    NovaButton(title: store.modBusy ? "Building…" : "Build modded copy",icon: "shippingbox",primary: true) {
+                        if let issue = store.modBuildIssue {
+                            store.modBuildMessage = issue; store.modBuildFailed = true
+                        } else { asking = true }
+                    }
+                        .disabled(store.modBusy)
+                    // Someone who already built a copy only has to press one button after changing a mod.
+                    if store.managedReady || store.managedRecord == nil {
+                        NovaButton(title: "Launch Roblox",icon: "play.fill") { store.openManaged() }
+                            .disabled(!store.managedReady || store.modBusy)
+                    } else {
+                        NovaButton(title: "Build and open Roblox",icon: "play.fill") { store.buildManagedRoblox(open: true) }.disabled(store.modBusy)
+                    }
+                }
+                if !store.mods.hasEnabledMods {
+                    NovaButton(title: "Enable colored cursor",icon: "cursorarrow") { store.enableGeneratedCursor() }
+                    Text("Pick a sky, a cursor, a mod or FPS mode, or enable the colored cursor to start.")
+                        .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                }
+                if let message = store.modBuildMessage {
+                    Text(message).font(store.font(13,.medium))
+                        .foregroundStyle(store.modBuildFailed ? Color(hex: "#FF9999") : Color(hex: "#52E3AE"))
+                        .textSelection(.enabled)
+                }
+                Text(store.managedReady ? "Everything you picked is in your copy." : store.managedRecord == nil ? "Build a copy after choosing your mods." : "What you picked isn't in your copy yet. Press Build and open Roblox. If you're in a game, you leave it.")
+                    .font(store.font(12)).foregroundStyle(Color(hex: store.managedReady ? "#52E3AE" : "#FFD078"))
+            }
+        }
+        .alert(isPresented: $asking) { store.buildQuestion }
+    }
+}
+
+private struct ModTab<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View { ScrollView { VStack(alignment: .leading, spacing: 16) { content }.padding(28) } }
+}
+struct SkiesView: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View { ModTab { BuildPanel(); SkyPanel(controller: store.gameShaders) } }
+}
+struct CursorsView: View {
+    var body: some View { ModTab { CrosshairPanel(); BuildPanel(); CursorPanel() } }
+}
+struct ShadersView: View {
+    @EnvironmentObject var store: LauncherStore
+    var body: some View { ModTab { GameShaderPanel(controller: store.gameShaders) } }
+}
+
 struct RobloxModsView: View {
     @EnvironmentObject var store: LauncherStore
     @State private var dialog: ModsDialog?
@@ -200,43 +274,8 @@ struct RobloxModsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Panel {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Eyebrow(text: "Roblox client")
-                        Text("Mod Studio").font(store.font(25,.bold))
-                        Text("Choose assets for a separate Roblox copy. Quit Roblox before launching the copy here or from your library.")
-                            .font(store.font(14)).foregroundStyle(.white.opacity(0.74))
-                        Text("Roblox warns that modified clients can lead to account action. Use Studio for supported in-game UI changes.")
-                            .font(store.font(12)).foregroundStyle(Color(hex: "#FFD078"))
-                        HStack {
-                            NovaButton(title: store.modBusy ? "Building…" : "Build modded copy",icon: "shippingbox",primary: true) {
-                                if let issue = store.modBuildIssue {
-                                    store.modBuildMessage = issue; store.modBuildFailed = true
-                                } else { dialog = .build }
-                            }
-                                .disabled(store.modBusy)
-                            // Someone who already built a copy only has to press one button after changing a mod.
-                            if store.managedReady || store.managedRecord == nil {
-                                NovaButton(title: "Launch Roblox",icon: "play.fill") { store.openManaged() }
-                                    .disabled(!store.managedReady || store.modBusy)
-                            } else {
-                                NovaButton(title: "Build and open Roblox",icon: "play.fill") { store.buildManagedRoblox(open: true) }.disabled(store.modBusy)
-                            }
-                        }
-                        if !store.mods.hasEnabledMods {
-                            NovaButton(title: "Enable colored cursor",icon: "cursorarrow") { store.enableGeneratedCursor() }
-                            Text("Pick a sky, a mod or FPS mode below, or enable the colored cursor to start.")
-                                .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
-                        }
-                        if let message = store.modBuildMessage {
-                            Text(message).font(store.font(13,.medium))
-                                .foregroundStyle(store.modBuildFailed ? Color(hex: "#FF9999") : Color(hex: "#52E3AE"))
-                                .textSelection(.enabled)
-                        }
-                        Text(store.managedReady ? "Everything you picked is in your copy." : store.managedRecord == nil ? "Build a copy after choosing your mods." : "What you picked isn't in your copy yet. Press Build and open Roblox. If you're in a game, you leave it.")
-                            .font(store.font(12)).foregroundStyle(Color(hex: store.managedReady ? "#52E3AE" : "#FFD078"))
-                    }
-                }
+                BuildPanel()
+                OpeningPanel()
                 GetModsPanel(downloader: store.modDownloader) { dialog = .build }
                 Panel {
                     VStack(alignment: .leading, spacing: 12) {
@@ -259,14 +298,9 @@ struct RobloxModsView: View {
                         }
                     }
                 }
-                SkyPanel(controller: store.gameShaders)
                 FPSPanel()
-                CrosshairPanel()
-                CursorPanel()
-                GameShaderPanel(controller: store.gameShaders)
                 RobloxHomePanel(controller: store.gameShaders)
                 PresetGallery()
-                LoadingScreenStudio()
                 LazyVGrid(columns: [GridItem(.flexible(),alignment: .top),GridItem(.flexible(),alignment: .top)],spacing: 15) {
                     Panel {
                         VStack(alignment: .leading, spacing: 13) {
@@ -288,7 +322,7 @@ struct RobloxModsView: View {
                                 Text("Damage · ouch").tag("ouch.ogg")
                                 Text("Legacy death · oof").tag("oof.ogg")
                             }
-                            Text("Try Brick Clatter in the preset gallery. Games may use their own sounds.")
+                            Text("Try Brick Clatter in Fonts and sounds. Games may use their own sounds.")
                                 .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
                             Text(store.mods.soundLabel.isEmpty ? "No sound selected" : store.mods.soundLabel)
                                 .font(store.font(12)).foregroundStyle(.white.opacity(0.74)).lineLimit(2)
@@ -301,17 +335,6 @@ struct RobloxModsView: View {
                             Text("Your original Roblox installation is left alone. Building a new copy deletes the older ones. A copy that's open goes the next time you build.")
                                 .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                             NovaButton(title: "Open copies folder",icon: "folder") { store.revealManaged() }
-                        }
-                    }
-                }
-                if let texture = store.mods.texturePreset {
-                    Panel {
-                        HStack {
-                            Text("Texture preset: \(texture)").font(store.font(14,.semibold))
-                            Spacer()
-                            NovaButton(title: "Clear texture preset") {
-                                var p = store.mods; p.texturePreset = nil; store.state.robloxMods = p
-                            }
                         }
                     }
                 }
@@ -345,13 +368,7 @@ struct RobloxModsView: View {
         } message: { _ in Text("This deletes Nova's copy of the mod. You can install it again later.") }
         .alert(item: $dialog) { item in
             switch item {
-            case .build:
-                return Alert(
-                    title: Text("Build a separate Roblox copy?"),
-                    message: Text("Nova will copy Roblox and replace selected assets. The copy loses Roblox's own signature, and your installed Roblox stays as it is. Roblox warns that modified clients may lead to account action. Studio is the supported option for your own games."),
-                    primaryButton: .default(Text("Build copy")) { store.buildManagedRoblox() },
-                    secondaryButton: .cancel()
-                )
+            case .build: return store.buildQuestion
             case .applyFlags, .restoreFlags:
                 return Alert(
                     title: Text("Change shared Roblox settings?"),
@@ -361,49 +378,6 @@ struct RobloxModsView: View {
                     },
                     secondaryButton: .cancel()
                 )
-            }
-        }
-    }
-}
-
-struct LoadingScreenStudio: View {
-    @EnvironmentObject var store: LauncherStore
-    private var style: Binding<RobloxLoadingStyle> {
-        Binding(get: { store.mods.loadingStyle ?? .original }, set: { value in
-            var p = store.mods; p.loadingStyle = value; store.state.robloxMods = p
-        })
-    }
-    private func color(_ key: WritableKeyPath<RobloxModProfile, String?>, fallback: String) -> Binding<String> {
-        Binding(get: { store.mods[keyPath: key] ?? fallback }, set: { value in
-            var p = store.mods; p[keyPath: key] = value; store.state.robloxMods = p
-        })
-    }
-    var body: some View {
-        Panel {
-            VStack(alignment: .leading,spacing: 13) {
-                Label("Roblox loading screen",systemImage: "photo.on.rectangle").font(store.font(19,.bold))
-                Text("This replaces the local loading background texture in the built copy. Games may supply their own loading screen.")
-                    .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
-                Picker("Loading background",selection: style) {
-                    ForEach(RobloxLoadingStyle.allCases) { Text($0.rawValue).tag($0) }
-                }
-                if style.wrappedValue != .original {
-                    if style.wrappedValue != .image {
-                        HexEditor(label: "Color",value: color(\.loadingColor,fallback: "#10121E"))
-                    }
-                    if style.wrappedValue == .gradient {
-                        HexEditor(label: "Second color",value: color(\.loadingAccent,fallback: "#34245A"))
-                    }
-                    if style.wrappedValue == .image {
-                        NovaButton(title: "Choose image",icon: "photo") { store.importLoadingImage() }
-                    }
-                    if let data = try? RobloxLoadingArt.render(store.mods), let image = NSImage(data: data) {
-                        Image(nsImage: image).resizable().scaledToFit().frame(maxHeight: 180)
-                            .clipShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    Text("Build the copy to apply. Custom loading art takes priority over preset textures.")
-                        .font(store.font(11)).foregroundStyle(.white.opacity(0.74))
-                }
             }
         }
     }

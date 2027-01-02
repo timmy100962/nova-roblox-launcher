@@ -67,6 +67,16 @@ final class SocialHomeClient: ObservableObject {
     /// The bio code someone is in the middle of using, so changing page doesn't give them a new one.
     var claims: [URL: String] = [:]
     private var generation = UUID()
+    /// Asks the chat server for `path`. A room's messages are at "messages?" and the room's id.
+    func get(_ path: String, _ service: SocialService, _ token: String) async throws -> Data {
+        let parts = path.split(separator: "?")
+        var req = URLRequest(url: service.origin.appendingPathComponent("functions/v1/nova-social/api/\(parts[0])"))
+        req.setValue(service.key, forHTTPHeaderField: "apikey"); req.setValue(token, forHTTPHeaderField: "x-nova-session")
+        if parts.count > 1 { req.httpMethod = "POST"; req.setValue("application/json", forHTTPHeaderField: "Content-Type"); req.httpBody = try JSONEncoder().encode(["room": String(parts[1])]) }
+        let (data, response) = try await session.data(for: req), status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else { throw URLError(status == 401 ? .userAuthenticationRequired : .badServerResponse) }
+        return data
+    }
     func refresh(_ service: SocialService?) async {
         let id = UUID(); generation = id
         var token = ""
@@ -76,11 +86,8 @@ final class SocialHomeClient: ObservableObject {
             me = nil; friends = []; message = "Add your Roblox account in Social to chat."; return
         }
         do {
-            var req = URLRequest(url: service.origin.appendingPathComponent("functions/v1/nova-social/api/home"))
-            req.setValue(service.key, forHTTPHeaderField: "apikey"); req.setValue(token, forHTTPHeaderField: "x-nova-session")
-            let (data, response) = try await session.data(for: req)
+            let data = try await get("home", service, token)
             guard id == generation else { return }
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.userAuthenticationRequired) }
             var result = try JSONDecoder().decode(SocialHomeResponse.self, from: data)
             let pictures = await ThumbnailService.shared.avatars(for: ([result.me] + result.friends).map(\.roblox))
             guard id == generation else { return }
@@ -177,7 +184,14 @@ struct SocialWebView: NSViewRepresentable {
             case "config":
                 replyHandler(["base": service.origin.appendingPathComponent("functions/v1/nova-social").absoluteString,
                               "key": service.key, "compact": compact, "profile": compact ? "" : store?.socialFocusID ?? "",
-                              "claim": store?.socialClient.claims[service.origin] ?? ""], nil)
+                              "claim": store?.socialClient.claims[service.origin] ?? "", "read": (store?.state.chatMarks ?? [:]).mapValues(\.id)], nil)
+            case "rooms":
+                let list = (body["rooms"] as? [[String: Any]] ?? []).prefix(200).compactMap { r in (r["id"] as? String).map { ChatRoom(id: $0, kind: r["kind"] as? String ?? "dm", name: r["name"] as? String, last: r["last"] as? String) } }
+                // A chat behind another app's window isn't read yet.
+                let looking = compact ? store?.gameOverlay.chatOpen == true && store?.gameOverlay.visible == true : NSApp.isActive
+                let seen = (body["seen"] as? [String: String]).flatMap { s in s["room"].map { (room: $0, mark: ChatMark(id: s["id"] ?? "", at: s["at"])) } }
+                if let me = body["me"] as? String { store?.chatAlerts.told(list, me: me, seen: looking ? seen : nil) }
+                replyHandler(true, nil)
             case "saveClaim": store?.socialClient.claims[service.origin] = body["claim"] as? String; replyHandler(true, nil)
             case "avatars":
                 let ids = body["ids"] as? [String] ?? []
@@ -187,6 +201,7 @@ struct SocialWebView: NSViewRepresentable {
                 guard let token = body["token"] as? String, SocialKeychain.write(token, origin: service.origin) else {
                     replyHandler(nil, "Could not save the session in Keychain."); return
                 }
+                store?.chatAlerts.signedIn(token)
                 if let store { Task { await store.socialClient.refresh(service) } }
                 replyHandler(true, nil)
             case "openInvite":
@@ -271,6 +286,7 @@ struct SocialHub: View {
     private func connect(_ service: SocialService?) {
         store.state.socialOrigin = service?.origin.absoluteString; store.state.socialPublishableKey = service?.key
         store.socialFocusID = nil; error = nil; reload = UUID(); setup = false
+        store.state.chatMarks = nil; store.chatAlerts.reload()
     }
     private func copySetup() {
         guard let resources else { return }

@@ -15,7 +15,7 @@ sealed class NovaView : WebView2 {
     /// The web view is ready to be shown.
     public event Action? Shown;
 
-    /// `mode` is "" for the big window, "hud" or "chat". `own` gives pictures that are not part of Nova.
+    /// `mode` is "" for the big window, "hud", "chat" or the opening animation's page. `own` gives pictures that are not part of Nova.
     public NovaView(Launcher nova, string mode, Func<string, byte[]?>? own = null) { this.nova = nova; this.mode = mode; this.own = own; Dock = DockStyle.Fill; DefaultBackgroundColor = ColorTranslator.FromHtml(nova.State.Theme.Background); }
     static Dictionary<string, byte[]> Load() {
         var assembly = typeof(NovaView).Assembly;
@@ -30,7 +30,7 @@ sealed class NovaView : WebView2 {
         web.AddWebResourceRequestedFilter(App + "*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         web.WebResourceRequested += (_, e) => e.Response = Serve(e.Request.Uri);
         web.NavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(App);
-        web.FrameNavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Chat);
+        web.FrameNavigationStarting += (_, e) => e.Cancel = !e.Uri.StartsWith(Chat) && !e.Uri.StartsWith(App + "opening.html?");
         web.NewWindowRequested += (_, e) => e.Handled = true;
         web.DownloadStarting += (_, e) => e.Cancel = true;
         // Only a call in chat may ask for the microphone, and Windows' web view asks you first.
@@ -39,7 +39,7 @@ sealed class NovaView : WebView2 {
         web.WebMessageReceived += (_, e) => { if (e.Source.StartsWith(App)) Answer(e.WebMessageAsJson, false, web.PostWebMessageAsJson); };
         web.FrameCreated += (_, f) => f.Frame.WebMessageReceived += (_, e) => { if (e.Source.StartsWith(Chat)) Answer(e.WebMessageAsJson, true, text => { if (f.Frame.IsDestroyed() == 0) f.Frame.PostWebMessageAsJson(text); }); };
         web.NavigationCompleted += (_, _) => Shown?.Invoke();
-        web.Navigate(App + (mode == "" ? "" : "?" + mode));
+        web.Navigate(App + (mode == "" || mode.StartsWith("opening.html") ? mode : "?" + mode));
     }
     CoreWebView2WebResourceResponse Serve(string address) {
         var uri = new Uri(address); var chat = address.StartsWith(Chat); var name = uri.AbsolutePath.TrimStart('/') is { Length: > 0 } path ? path : "index.html";

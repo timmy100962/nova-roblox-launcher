@@ -15,6 +15,7 @@ cp Info.plist "$APP/Contents/Info.plist"
 rm -rf "$APP/Contents/Resources/Presets"
 ditto Resources/Presets "$APP/Contents/Resources/Presets"
 ditto Resources/StudioKit "$APP/Contents/Resources/StudioKit"
+ditto Resources/Opening "$APP/Contents/Resources/Opening"
 rm -rf "$APP/Contents/Resources/Social"
 for part in public Supabase; do ditto "Resources/Social/$part" "$APP/Contents/Resources/Social/$part"; done
 swiftc Tools/make-icon.swift -o "$BUILD/make-icon"
@@ -27,6 +28,8 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$BUILD/Nova.iconset" -o "$APP/Contents/Resources/Nova.icns"
 plutil -lint "$APP/Contents/Info.plist"
+# Opening the folder in Finder can leave notes on files that signing refuses.
+xattr -cr "$APP"
 # Releases are signed with Nova's own key, so macOS keeps Accessibility permission across updates. Other builds are ad-hoc signed.
 KEY="$HOME/.nova-signing"
 if [ -f "$KEY/nova.keychain-db" ]; then

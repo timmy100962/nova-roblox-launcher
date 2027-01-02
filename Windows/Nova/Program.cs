@@ -23,15 +23,15 @@ static class Program {
 
 /// Nova's window, and everything that runs while it's open.
 sealed class MainWindow : Form, IHost {
-    public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; public readonly CrosshairWindow Cross = new(); readonly ModBuilder mods;
+    public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; readonly ModBuilder mods;
     readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 }; readonly GameWatch watch; DateTime watched;
-    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking;
+    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking; int badge; NotifyIcon? tray; string newsRoom = "";
 
     public MainWindow(string folder, string logs) {
         this.folder = folder; mods = new(folder); Nova = new(folder, this); watch = new(Nova, logs);
         Text = "Nova Launcher"; ClientSize = new(1120, 740); MinimumSize = new(640, 480); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ColorTranslator.FromHtml(Nova.State.Theme.Background); Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        Controls.Add(View = new(Nova, "", Own)); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs);
+        Controls.Add(View = new(Nova, "", Own)); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs); Opening = new(Nova, folder);
         Circle = new(() => finder.Front()?.Window); // The HUD doesn't count here: keys would go to it instead of the game.
         Nova.Changed += () => { Tick(); Tell(true); };
         timer.Tick += (_, _) => Tick();
@@ -53,22 +53,32 @@ sealed class MainWindow : Form, IHost {
         }
     }
     protected override void OnFormClosed(FormClosedEventArgs e) {
-        timer.Stop(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
+        timer.Stop(); tray?.Dispose(); Opening.Close(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
     }
     void Watch() {
         if (DateTime.UtcNow - watched < TimeSpan.FromSeconds(3)) return;
         watched = DateTime.UtcNow; var running = Process.GetProcessesByName(RobloxFinder.Name); foreach (var p in running) p.Dispose();
-        _ = watch.Tick(running.Length > 0);
+        _ = watch.Tick(running.Length > 0); _ = Nova.Alerts.Tick(Native.Away);
     }
+    /// The chat on this page is really in front of you.
+    public bool Looking(string page) => page == "chat" ? Chat.Visible && Nova.State.Chat.Open : WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
+    public void Notify(ChatNews news) {
+        if (tray == null) {
+            tray = new() { Icon = Icon, Text = "Nova Launcher", Visible = true }; tray.BalloonTipClicked += (_, _) => { Nova.ChatRoom = newsRoom; ShowPage("chat"); }; tray.Click += (_, _) => ShowPage("chat");
+        }
+        newsRoom = news.Room; tray.ShowBalloonTip(5000, news.Place == "" ? news.Title : $"{news.Title} · {news.Place}", news.Text == "" ? "New message" : news.Text, ToolTipIcon.None);
+    }
+    void ShowPage(string? page) { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); View.Send(new() { ["page"] = page }); }
     void Tick() {
         if (ticking || !timer.Enabled) return; // Showing a window can bring on another tick.
         Watch();
         ticking = true;
-        try { var roblox = finder.Front(Hud.IsHandleCreated ? Hud.Handle : 0, Chat.IsHandleCreated ? Chat.Handle : 0); Hud.Follow(roblox); Chat.Follow(roblox);
+        try { var roblox = finder.Front(Hud.IsHandleCreated ? Hud.Handle : 0, Chat.IsHandleCreated ? Chat.Handle : 0); if (Opening.Follow(roblox)) roblox = null; /* The rest waits until it's over. */ Hud.Follow(roblox); Chat.Follow(roblox);
             var hud = Hud.Visible ? Hud.Handle : 0; Cross.Follow(Nova.State.Crosshair.Enabled && roblox != null && Shaders.InGame() ? roblox : null, Nova.State.Crosshair, hud); Shaders.Tick(roblox, Cross.Visible ? Cross.Handle : hud); Tell(false); } finally { ticking = false; }
     }
     /// Tells the pages about a change.
     void Tell(bool always) {
+        if (badge != Nova.Alerts.Total && IsHandleCreated) Native.Badge(Handle, badge = Nova.Alerts.Total);
         var status = Status().ToJsonString() + Nova.Shop.Message + DateTime.Now.Date;
         if (!always && status == told) return;
         told = status; var message = new JsonObject { ["state"] = Nova.Snapshot() }; View.Send(message); Hud.View?.Send(message); Chat.View?.Send(message);
@@ -109,8 +119,7 @@ sealed class MainWindow : Form, IHost {
                 mods.Keep(kind, file); Nova.State.Mods.Set(kind, Mods.Own); if (kind == "cursor") Nova.State.Mods.Tip = null; Nova.Save(); break;
             }
             case "show":
-                if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-                Activate(); View.Send(new() { ["page"] = message["page"]?.DeepClone() }); break;
+                ShowPage(message["page"]?.ToString()); break;
             case "homeImage": {
                 var (home, name) = message["kind"]?.ToString() switch { "window" => (Nova.State.Window, "window-picture"), "loading" => (Nova.State.Mods.Loading, "loading-picture"), _ => (Nova.State.Home, "roblox-background") };
                 if (Pick("Choose a picture", Pictures) is not { } file) break;

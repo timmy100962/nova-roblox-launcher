@@ -55,12 +55,9 @@ public sealed record Mods {
         ["font"] = ["Lilita One", "Luckiest Guy", "Titan One", "Bangers", "Chewy", "Boogaloo", "Rubik Bubbles", "Comic Neue", "Patrick Hand", "Indie Flower", "Permanent Marker", "Pacifico", "Lobster", "Bungee", "Bebas Neue", "Anton", "Poppins", "Montserrat", "Roboto", "Open Sans", "Righteous", "Russo One", "Black Ops One", "Audiowide", "Michroma", "Monoton", "Rubik Glitch", "Press Start 2P", "VT323", "Silkscreen", "Jersey 10", "Creepster", "Nosifer", "Rubik Wet Paint", "Pirata One", "MedievalSharp", "UnifrakturCook",
             "Pixel Blocks", "Soft Arcade", "Terminal", "Dot Matrix", "Micro Dots", "Ring Dot", "Diamond Pixel", "Hex Pixel", "Soft Tile", "Scanline", "Stencil Cut", "Circuit Trace", "Cross Pixel", "Outline Tile", "Double Tile", "Slant Block", "Wide Block", "Narrow Block", "Bar Code", "Brick Pixel", "Star Pixel", "Neon Slash", "Corner Pixel", "Triangle Tile", "Octagon Pixel", "Split Horizontal", "Split Vertical", "Checker Tile", "Fine Grid", "Wire Matrix", "Signal Dot", "Double Slash", "Arrow Pixel", "Wave Tile", "Diamond Ring", "Half Tone", "Square Ring", "Step Pixel", "Line Matrix"],
         ["cursor"] = ["Violet Arrow", "Mint Arrow", "Amber Arrow", "Violet Pixel", "Mint Pixel", "Amber Pixel", "White Arrow", "Black Arrow", "Red Arrow", "Blue Arrow", "Pink Arrow", "Rainbow Arrow", "Galaxy Arrow", "Neon Arrow", "Hand", "Sword", "Dot", "Ring", "Star", "Heart"],
-        ["sound"] = ["Brick Clatter", "Soft Pop", "Digital Blip", "Retro Hit"],
-        ["texture"] = ["Violet", "Mint", "Amber"]
+        ["sound"] = ["Brick Clatter", "Soft Pop", "Digital Blip", "Retro Hit"]
     };
-    public sealed record Setup(string Name, string Color, string Font, string Cursor, string Sound, string Texture, int Quality, int Smooth);
-    public static readonly Setup[] Setups = [new("Nova Arcade", "#9B7BFF", "Pixel Blocks", "Violet Arrow", "Digital Blip", "Violet", 2, 2), new("Mint Circuit", "#3FE0AE", "Soft Arcade", "Mint Arrow", "Soft Pop", "Mint", 2, 4), new("Amber Terminal", "#FFAE3F", "Terminal", "Amber Arrow", "Retro Hit", "Amber", 1, 0)];
-    public string Font { get; set; } = Original; public string Cursor { get; set; } = Original; public string Sound { get; set; } = Original; public string Texture { get; set; } = Original; public string Sky { get; set; } = Original;
+    public string Font { get; set; } = Original; public string Cursor { get; set; } = Original; public string Sound { get; set; } = Original; public string Sky { get; set; } = Original;
     /// Whether the pointer clicks with its tip. Without it, Nova looks at the picture.
     public bool? Tip { get; set; }
     /// The arrow's color, and the crosshair that is used as a pointer.
@@ -76,8 +73,8 @@ public sealed record Mods {
     public List<string> Packs { get; set; } = [];
     /// Whether a file, without its ending, is this font. Fonts by other people also have their weight in the name.
     public static bool FontFile(string font, string file) => file.Split('-')[0] is var name && (name == font.Replace(" ", "") || name == "Nova" + font.Replace(" ", ""));
-    public void Set(string kind, string name) { switch (kind) { case "font": Font = name; break; case "cursor": Cursor = name; break; case "sound": Sound = name; break; case "texture": Texture = name; break; case "sky": Sky = name; break; } }
-    (string Kind, string Name)[] Picked => [("font", Font), ("cursor", Cursor), ("sound", Sound), ("texture", Texture), ("sky", Sky)];
+    public void Set(string kind, string name) { switch (kind) { case "font": Font = name; break; case "cursor": Cursor = name; break; case "sound": Sound = name; break; case "sky": Sky = name; break; } }
+    (string Kind, string Name)[] Picked => [("font", Font), ("cursor", Cursor), ("sound", Sound), ("sky", Sky)];
     public bool Any => Picked.Any(m => m.Name != Original) || ShiftLock != null || Fps || Quality >= 0 || Smooth > 0 || Loading.Style != Original || Packs.Count > 0;
     public Mods Copy() => this with { Packs = [.. Packs], Loading = new() { Style = Loading.Style, Color = Loading.Color, Second = Loading.Second, Picture = Loading.Picture } };
     public bool Good() => Packs != null && Loading != null && Home.Styles.Contains(Loading.Style) && Qualities.Contains(Quality) && Smooths.Contains(Smooth) && Targets.Contains(Target) &&
@@ -109,6 +106,11 @@ public sealed partial class NovaState {
     public Hud Chat { get; set; } = new();
     public DailyProgress Daily { get; set; } = new();
     public bool RegionLookup { get; set; }
+    /// The animation over Roblox when it opens.
+    public string Opening { get; set; } = "Warp";
+    /// What you read in each chat, and whether new messages show a notification.
+    public Dictionary<string, ChatMark>? ChatMarks { get; set; }
+    public bool ChatNotices { get; set; } = true;
 
     [GeneratedRegex("^#?[0-9A-Fa-f]{6}$")] private static partial Regex Hex();
     public static string? Color(string? value) => value != null && Hex().IsMatch(value.Trim()) ? "#" + value.Trim().TrimStart('#').ToUpperInvariant() : null;
@@ -127,6 +129,7 @@ public sealed partial class NovaState {
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         foreach (var h in new[] { Hud ??= new(), Chat ??= new() }) { if (!Hud.Corners.Contains(h.Corner)) h.Corner = "topRight"; if (h is not { X: >= 0 and <= 1, Y: >= 0 and <= 1 }) h.X = h.Y = null; }
         if (Mods?.Good() != true) Mods = new(); Mods.ShiftLock = Mods.ShiftLock?.Checked(); Mods.Aim = Mods.Aim?.Checked(); Crosshair = (Crosshair ?? new()).Checked();
+        if (!Nova.Opening.Styles.Contains(Opening)) Opening = "Warp"; if (ChatMarks?.Values.Any(m => m?.Id == null) == true) ChatMarks = null;
         Daily ??= new(); Daily.Completed ??= [];
         return this;
     }

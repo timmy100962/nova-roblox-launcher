@@ -11,7 +11,7 @@ from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 
 ROOT = Path(__file__).resolve().parent.parent / "Resources/Presets"
-for folder in ("Fonts", "Cursors", "Sounds", "Textures"):
+for folder in ("Fonts", "Cursors", "Sounds"):
     (ROOT / folder).mkdir(parents=True, exist_ok=True)
 
 # Original geometric 5-by-7 letter designs.
@@ -134,40 +134,6 @@ for name,(accent,light) in palettes.items():
                  (48,32),(48,24),(40,24),(40,20),(32,20),(32,16),(24,16),(24,12),(16,12),(16,8),(8,8)]
             d.polygon(pts,fill=accent+(255,),outline=(255,255,255,255),width=2)
         im.save(ROOT/"Cursors"/(name+style+".png"))
-
-for name,(accent,light) in palettes.items():
-    folder=ROOT/"Textures"/name; folder.mkdir(exist_ok=True)
-    # Distinct, original geometric artwork for the client's loading background.
-    im=Image.new("RGB",(648,360)); px=im.load()
-    for y in range(360):
-        for x in range(648):
-            glow=max(0,1-math.hypot((x-500)/550,(y-60)/360))
-            px[x,y]=(int(9+accent[0]*glow*.24),int(12+accent[1]*glow*.22),int(22+accent[2]*glow*.27))
-    d=ImageDraw.Draw(im)
-    for x in range(-360,850,32):
-        d.line((x,360,x+190,0),fill=tuple(int(v*.35) for v in accent),width=1)
-    for y in range(0,360,24):
-        d.line((0,y,648,y),fill=tuple(int(v*.23) for v in light),width=1)
-    for r in (38,57,78):
-        d.ellipse((498-r,105-r,498+r,105+r),outline=accent,width=2)
-    for i in range(45):
-        x=(i*137+27)%648; y=(i*83+31)%360
-        d.rectangle((x,y,x+2,y+2),fill=light)
-    im.save(folder/"LoadingBKG.png")
-    ph=Image.new("RGB",(256,256),(12,16,28)); d=ImageDraw.Draw(ph)
-    for x in range(0,256,16):
-        d.line((x,0,x,256),fill=tuple(int(v*.45) for v in accent))
-    for y in range(0,256,16):
-        d.line((0,y,256,y),fill=tuple(int(v*.45) for v in accent))
-    d.polygon([(128,76),(180,128),(128,180),(76,128)],outline=light,width=4)
-    ph.save(folder/"GuiImagePlaceholder.png")
-    for size in (128,256,512):
-        g=Image.new("RGB",(size,size),(14,18,30)); d=ImageDraw.Draw(g)
-        step=size//8
-        for x in range(0,size,step):
-            d.line((x,0,x,size),fill=accent,width=2)
-            d.line((0,x,size,x),fill=accent,width=2)
-        g.save(folder/("Grid"+str(size)+".png"))
 
 # Short, non-musical UI impact sounds synthesized from scratch.
 rate=44100

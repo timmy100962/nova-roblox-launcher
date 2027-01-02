@@ -385,7 +385,7 @@ struct UnderWorks: View {
     }
 }
 
-/// The skies to pick from, on the Mods page and in the HUD.
+/// The skies to pick from, on the Skies page and in the HUD.
 struct SkyChoices: View {
     @EnvironmentObject var store: LauncherStore
     var small = false
@@ -534,7 +534,7 @@ struct CrosshairPanel: View {
     }
 }
 
-/// The crosshairs to pick from, on the Mods page and in the HUD.
+/// The crosshairs to pick from, on the Cursors page and in the HUD.
 struct CrosshairShapes: View {
     @EnvironmentObject var store: LauncherStore
     var body: some View {
@@ -561,7 +561,7 @@ struct CursorPanel: View {
         Panel {
             VStack(alignment: .leading, spacing: 14) {
                 Toggle(isOn: store.modBinding(\.cursorEnabled)) { Label("Roblox cursor", systemImage: "cursorarrow").font(store.font(20, .bold)) }.tint(store.accent)
-                Text("Pick a cursor, then build the copy.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
+                Text("Pick a cursor, then press Build and open Roblox above.").font(store.font(13)).foregroundStyle(.white.opacity(0.74))
                 CursorChoices()
                 HStack(spacing: 14) {
                     ColorPicker("Arrow color", selection: Binding(get: { Color(hex: store.mods.cursorColor) }, set: {
@@ -588,7 +588,7 @@ struct CursorPanel: View {
     }
 }
 
-/// The cursors that come with Nova, on the Mods page and in the HUD.
+/// The cursors that come with Nova, on the Cursors page and in the HUD.
 struct CursorChoices: View {
     @EnvironmentObject var store: LauncherStore
     var body: some View {

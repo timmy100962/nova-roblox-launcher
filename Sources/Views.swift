@@ -23,6 +23,7 @@ struct Sidebar: View {
                             Image(systemName: item.icon).font(.system(size: 16,weight: .medium)).frame(width: 22)
                             Text(item.rawValue).font(store.font(14,store.section == item ? .semibold : .medium)).lineLimit(1).minimumScaleFactor(0.8)
                             Spacer()
+                            if item == .social { ChatBadge(alerts: store.chatAlerts) }
                             if store.section == item {
                                 Circle().fill(store.accent).frame(width: 6,height: 6)
                                     .shadow(color: store.accent,radius: 5)
@@ -420,6 +421,9 @@ struct PreferencesView: View {
                         Toggle("Show Roblox game thumbnails",isOn: $store.state.showThumbnails).tint(store.accent)
                         Text("Thumbnails are fetched from Roblox when visible. Turn this off to use generated artwork.")
                             .font(store.font(12)).foregroundStyle(.white.opacity(0.74))
+                        Toggle("Chat notifications",isOn: Binding(get: { store.state.chatAlerts != false },set: { store.state.chatAlerts = $0 })).tint(store.accent)
+                        Text("Shows a notification for new messages in Nova Chat while Nova is open. The red number on Nova's icon is always there. If you see no notifications, turn them on for Nova in System Settings, under Notifications.")
+                            .fixedSize(horizontal: false,vertical: true).font(store.font(12)).foregroundStyle(.white.opacity(0.74))
                         Toggle("Menu sounds",isOn: $store.state.theme.sounds).tint(store.accent)
                         SettingSlider(label: "Sound volume",value: $store.state.theme.volume,range: 0...1) { "\(Int($0*100))%" }
                         NovaButton(title: "Preview sound",icon: "speaker.wave.2") {

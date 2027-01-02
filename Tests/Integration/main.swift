@@ -239,20 +239,11 @@ if CommandLine.arguments.count > 1 {
         let data = try BuiltInAssets.data(sound.file, root: assets)
         require(data.starts(with: Data("OggS".utf8)), "Valid OGG header")
     }
-    let mock = root.appendingPathComponent("preset-resources")
-    let paths = ["content/textures/ui/LoadingBKG.png", "content/textures/ui/GuiImagePlaceholder.png",
-                 "content/textures/grid2.png", "content/textures/grid4.png", "content/textures/grid16.png"]
-    for path in paths {
-        let dest = mock.appendingPathComponent(path)
-        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data("original".utf8).write(to: dest)
-    }
-    for texture in BuiltInAssets.textures {
-        try BuiltInAssets.applyTexture(texture.id, resources: mock, root: assets)
-        let image = try Data(contentsOf: mock.appendingPathComponent(paths[0]))
-        require(RobloxModBuilder.pngIsValid(image), "Valid loading texture")
-    }
-    print("Passed bundled font, cursor, sound and texture preset checks.")
+    // Settings saved when Nova still had textures keep everything else.
+    var saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(RobloxModProfile())) as! [String: Any]; saved["texturePreset"] = "Amber"
+    let old = try JSONDecoder().decode(RobloxModProfile.self, from: JSONSerialization.data(withJSONObject: saved))
+    require(!old.hasEnabledMods, "An old texture choice doesn't count as a mod")
+    print("Passed bundled font, cursor and sound preset checks.")
 }
 
 var art = RobloxModProfile()

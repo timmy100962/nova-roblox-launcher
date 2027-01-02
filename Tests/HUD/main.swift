@@ -301,3 +301,53 @@ MainActor.assumeIsolated {
     let old = try! JSONDecoder().decode(GameEntry.self, from: Data(#"{"id":"6B29FC40-CA47-1067-B31D-00DD010662DA","name":"Old","placeID":"5","favorite":true}"#.utf8)); expect(old.seen == nil, "games saved by older versions still open")
     print("Passed played games checks.")
 }
+
+// New chat messages: counted once, shown once, and gone when they're read.
+MainActor.assumeIsolated {
+    func expect(_ ok: Bool, _ what: String) { if !ok { fatalError("Chat alerts: " + what) } }
+    let store = LauncherStore(); store.state = LauncherState()
+    var chats: [String: [(id: String, sender: String, body: String)]] = ["global": [("g1", "2", "hi")], "dm": [("d1", "2", "yo")]], asked: [String] = [], shown: [ChatAlerts.News] = [], online = true
+    func load(_ path: String) throws -> Data {
+        asked.append(path); if !online { throw URLError(.notConnectedToInternet) }
+        let room = String(path.split(separator: "?")[1])
+        let messages = chats[room]!.enumerated().map { i, m in ["id": m.id, "sender": m.sender, "body": m.body, "created": "2027-01-01T00:00:0\(i)Z"] }
+        return try JSONSerialization.data(withJSONObject: ["messages": messages, "people": [["id": "2", "display": "Sam"]]])
+    }
+    @MainActor func make() -> ChatAlerts { ChatAlerts(store: store, load: { try load($0) }, show: { shown.append($0) }) }
+    var alerts = make()
+    @MainActor func look(seen: String? = nil) {
+        let rooms = [ChatRoom(id: "global", kind: "global", name: "Nova Global", last: chats["global"]!.last?.id), ChatRoom(id: "dm", kind: "dm", last: chats["dm"]!.last?.id)]
+        let mark = seen.flatMap { room in chats[room]!.last.map { (room: room, mark: ChatMark(id: $0.id, at: "2027-01-01T00:00:0\(chats[room]!.count - 1)Z")) } }
+        let work = alerts.take(rooms, me: "1", seen: mark); var done = false
+        Task { await work.value; done = true }
+        let limit = Date().addingTimeInterval(5); while !done, Date() < limit { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        expect(done, "it got stuck")
+    }
+    look(); expect(alerts.total == 0 && asked.isEmpty && shown.isEmpty, "what was there before counts as read")
+    chats["dm"]! += [("d2", "2", "you there?"), ("d3", "2", "hello")]; look()
+    expect(alerts.counts == ["dm": 2] && NSApp.dockTile.badgeLabel == "2", "two new messages: \(alerts.counts)")
+    expect(shown == [.init(room: "dm", title: "Sam", place: "", text: "hello")], "one notification with the newest: \(shown)")
+    look(); expect(asked.count == 1 && shown.count == 1, "nothing new isn't fetched or shown again")
+    chats["global"]!.append(("g2", "1", "mine")); look(); expect(alerts.total == 2 && shown.count == 1, "your own messages don't count")
+    chats["global"]!.append(("g3", "2", "gg")); look(); expect(alerts.total == 3 && shown.last?.place == "Nova Global", "the global chat counts too")
+    look(seen: "dm"); expect(alerts.counts == ["global": 1], "opening a chat clears its number: \(alerts.counts)")
+    shown = []; alerts = make(); look(); expect(alerts.counts == ["global": 1] && shown.isEmpty, "after a restart the number is back, without an old notification")
+    look(seen: "global"); expect(alerts.total == 0 && NSApp.dockTile.badgeLabel == nil, "the number goes away")
+    online = false; chats["dm"]!.append(("d4", "2", "?")); look(); expect(alerts.total == 0, "no internet"); online = true; look(); expect(alerts.total == 1 && shown.count == 1, "it tries again")
+    store.state.chatAlerts = false; chats["dm"]!.append(("d5", "2", "!")); look(); expect(alerts.total == 2 && shown.count == 1, "notifications can be off, and the number stays")
+    chats["dm"]!.removeAll { $0.id == "d3" }; chats["dm"]!.append(("d6", "2", ".")); look(); expect(alerts.total > 0, "the message you read last was deleted")
+    print("Passed chat alert checks.")
+}
+
+// The opening animation: every style draws something, and bad text can't get into the page.
+MainActor.assumeIsolated {
+    func expect(_ ok: Bool, _ what: String) { if !ok { fatalError("Opening: " + what) } }
+    let folder = URL(fileURLWithPath: "Resources/Opening"), script = try! String(contentsOf: folder.appendingPathComponent("opening.js"), encoding: .utf8)
+    var theme = LauncherStore().theme; theme.accent = "</script>"
+    for style in OpeningStyle.allCases where style != .off {
+        let html = OpeningPage.html(style, theme: theme, loop: false, folder: folder)!
+        expect(html.contains("\"\(style.rawValue)\"") && script.contains("  \(style.rawValue)(t){") && html.components(separatedBy: "</script>").count == 2 && !html.contains("opening.js\"") && !html.contains("opening.css\""), "\(style.rawValue) is one whole page")
+    }
+    expect(script.contains("document.title='Playing'"), "the page tells when it starts, which Nova waits for")
+    print("Passed opening animation checks.")
+}

@@ -19,7 +19,7 @@ extension Color {
 }
 
 enum Section: String, CaseIterable, Identifiable {
-    case home = "Home", social = "Social", library = "Library", circle = "AFK Circle", daily = "Daily Games", ai = "AI Guess", servers = "Servers", mods = "Roblox Mods", hud = "Game HUD", appearance = "Appearance", themes = "Theme Studio", cursor = "Cursor Lab", guide = "Guide", settings = "Settings"
+    case home = "Home", social = "Social", library = "Library", circle = "AFK Circle", daily = "Daily Games", ai = "AI Guess", servers = "Servers", mods = "Roblox Mods", skies = "Skies", cursors = "Cursors", shaders = "Shaders", hud = "Game HUD", appearance = "Appearance", themes = "Theme Studio", cursor = "Cursor Lab", guide = "Guide", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -34,6 +34,9 @@ enum Section: String, CaseIterable, Identifiable {
         case .appearance: return "rectangle.on.rectangle"
         case .guide: return "book"
         case .mods: return "shippingbox"
+        case .skies: return "moon.stars"
+        case .cursors: return "cursorarrow"
+        case .shaders: return "camera.filters"
         case .themes: return "paintpalette"
         case .cursor: return "cursorarrow.rays"
         case .settings: return "slider.horizontal.3"
@@ -52,6 +55,9 @@ enum Section: String, CaseIterable, Identifiable {
         case .appearance: return "Arrange your workspace and preview backgrounds"
         case .guide: return "Get started and find customization resources"
         case .mods: return "Customize your Roblox client assets"
+        case .skies: return "Change the sky in Roblox"
+        case .cursors: return "Roblox's cursor and your crosshair"
+        case .shaders: return "Change how your games look"
         case .themes: return "Shape the look of your workspace"
         case .cursor: return "Design your pointer and click effects"
         case .settings: return "Preferences and app information"
@@ -107,6 +113,9 @@ final class LauncherStore: ObservableObject {
     lazy var gameShaders = GameShaderController(store: self)
     lazy var crosshairs = CrosshairController(store: self)
     lazy var modDownloader = ModDownloader(store: self)
+    lazy var chatAlerts = ChatAlerts(store: self)
+    lazy var openings = OpeningController(store: self)
+    var opening: OpeningStyle { state.opening ?? .warp }
     var gameShader: GameShaderPreferences { state.gameShader ?? GameShaderPreferences() }
     func setGameShader(_ change: (inout GameShaderPreferences) -> Void) {
         var look = gameShader; change(&look); state.gameShader = look
