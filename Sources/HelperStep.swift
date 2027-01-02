@@ -49,7 +49,7 @@ struct HelperKey: Equatable {
 
 /// One thing the screen helper does. Places are in the pixels of the picture the AI saw, from the top left.
 enum HelperStep: Equatable {
-    case look, wait(Double), open(String), type(String), key(HelperKey, times: Int)
+    case look, wait(Double), open(String), type(String), key(HelperKey, times: Int), hold(HelperKey, Double)
     case click(CGPoint, count: Int, right: Bool, holding: [HelperKey.Holding]), scroll(CGPoint?, x: Int, y: Int)
 
     /// Reads one of Claude's computer actions. Anything unknown, incomplete or oversized is refused.
@@ -71,6 +71,9 @@ enum HelperStep: Equatable {
         case "key":
             guard let key = HelperKey(text ?? "") else { return nil }
             self = .key(key, times: min(20, max(1, (input["repeat"] as? NSNumber)?.intValue ?? 1)))
+        case "hold_key":
+            guard let key = HelperKey(text ?? "") else { return nil }
+            self = .hold(key, min(5, max(0.05, (input["duration"] as? NSNumber)?.doubleValue ?? 0.5)))
         case "scroll":
             let amount = min(20, max(1, (input["scroll_amount"] as? NSNumber)?.intValue ?? 3))
             switch input["scroll_direction"] as? String {
@@ -104,9 +107,28 @@ enum HelperStep: Equatable {
         case .open(let name): return "Open \(name)"
         case .type(let text): return "Type “\(text.replacingOccurrences(of: "\n", with: "⏎"))”"
         case .key(let key, let times): return "Press \(key.label)" + (times > 1 ? " \(times) times" : "")
+        case .hold(let key, let seconds): return "Hold \(key.label) for \(seconds.formatted()) s"
         case .click(_, let count, let right, let holding):
             return holding.map(\.rawValue).joined() + (right ? "Right-click" : count == 1 ? "Click" : count == 2 ? "Double-click" : "Triple-click") + " in the circle"
         case .scroll(_, let x, let y): return "Scroll " + (y > 0 ? "up" : y < 0 ? "down" : x > 0 ? "left" : "right")
+        }
+    }
+}
+
+/// What the AI may do by itself while it plays. Everything else still needs a yes.
+enum HelperPlay {
+    private static let money = #"\b(buy|bought|purchase|robux|pay|trade|trading|gift|donate|sell|subscribe|premium|confirm|delete)\b|\br\$"#
+    /// Words on screen that mean a click could cost or give away something.
+    static func risky(_ words: [String]) -> Bool { words.contains { $0.range(of: money, options: [.regularExpression, .caseInsensitive]) != nil } }
+    /// The move, jump and item keys. Chat starts with / or Return, and shortcuts could leave the game.
+    static func free(_ step: HelperStep) -> Bool {
+        let keys = Set("WASDEFQRCZX1234567890").union([])
+        func plain(_ key: HelperKey) -> Bool { key.holding.isEmpty && (key.name.count == 1 ? keys.contains(Character(key.name)) : ["Space", "Left", "Right", "Up", "Down"].contains(key.name)) }
+        switch step {
+        case .look, .wait, .scroll: return true
+        case .key(let key, _), .hold(let key, _): return plain(key)
+        case .click(_, _, _, let holding): return holding.isEmpty
+        case .open, .type: return false
         }
     }
 }

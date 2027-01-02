@@ -189,9 +189,11 @@ struct RobloxModProfile: Codable, Equatable {
     var sky: String? = nil
     var fpsMode: Bool? = nil
     var shiftLock: Crosshair? = nil
+    /// The copy may open more than once.
+    var many: Bool? = nil
     var hasEnabledMods: Bool {
         fontEnabled || cursorEnabled || soundEnabled || !packIDs.isEmpty || (loadingStyle != nil && loadingStyle != .original)
-            || sky != nil || fpsMode == true || shiftLock != nil
+            || sky != nil || fpsMode == true || shiftLock != nil || many == true
     }
 }
 
@@ -465,7 +467,19 @@ struct RobloxHomePreferences: Codable, Equatable {
 }
 /// The pretend blue check next to your name.
 struct FakeVerifyPreferences: Codable, Equatable { var on = false, name = "" }
+/// A shader and crosshair that belong to one game.
+struct GameLook: Codable, Equatable { var name: String, shader: GameShaderPreferences, crosshair: CrosshairPreferences? }
+struct ExtrasPreferences: Codable, Equatable {
+    var stats = false, fps = false, clicks = false, keys = false, clips = false, place = false, quiet = false
+    var corner: HUDPosition = .topLeft
+    var looks: [String: GameLook] = [:]
+    /// What you had before a game's own look came on.
+    var normal: GameLook? = nil
+}
 struct LauncherState: Codable {
+    var extras: ExtrasPreferences? = nil
+    /// Seconds played, by the game's first place.
+    var playTime: [String: Double]? = nil
     var opening: OpeningStyle? = nil // Nil is Warp.
     var fakeVerify: FakeVerifyPreferences? = nil
     var chatMarks: [String: ChatMark]? = nil

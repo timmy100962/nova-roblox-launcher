@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import SwiftUI
 
@@ -368,4 +369,61 @@ MainActor.assumeIsolated {
     let check = FakeVerifyController.badge(beside: found[0], in: size)
     expect(abs(check.minX - 650 - wide) < 12 && abs(size.height - check.midY - 69) < 6 && (12...24).contains(check.width), "the check is right after it: \(check), name ends at \(650 + wide)")
     print("Passed Fake Verify checks.")
+}
+
+// Extras: time played, looks for each game, server places, rates and clips.
+MainActor.assumeIsolated {
+    func expect(_ ok: Bool, _ what: String) { if !ok { fatalError("Extras: " + what) } }
+    let store = LauncherStore(); store.state.extras = nil; store.state.playTime = nil
+    let id = "11111111-1111-4111-8111-111111111111", playing = GameWatch.Playing(join: RobloxJoin(place: "5", server: id, date: Date(), closed: false), place: RobloxPlace(root: "5", name: "Game 5"))
+    expect(PlayTime.text(20) == "Under a minute" && PlayTime.text(240) == "4 min" && PlayTime.text(7500) == "2 h 5 min", "time in words")
+    // A whole visit, from the log to the minutes.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nova-extras-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let log = folder.appendingPathComponent("0.1_Player_A_last.log")
+    try! "2027-01-02T05:00:00.000Z,1,a,6 [FLog::Output] ! Joining game '\(id)' place 5 at 10.1.2.3\n2027-01-02T05:00:00.100Z,1,a,6 [FLog::Network] UDMUX Address = 128.116.1.2, Port = 57131 | RCC Server Address = 10.1.2.3, Port = 57131\n".write(to: log, atomically: true, encoding: .utf8)
+    var games = RobloxGames(log: RobloxStage(folder: folder)); _ = games.read(); expect(games.now?.place == "5" && games.address == "128.116.1.2", "the server's address")
+    let more = try! FileHandle(forWritingTo: log); more.seekToEndOfFile(); more.write(Data("2027-01-02T05:01:00.000Z,1,a,6 [FLog::SingleSurfaceApp] setStage: (stage:LuaApp)\n".utf8)); _ = games.read(); expect(games.now == nil && games.address == nil, "no address after you leave")
+    expect(["10.1.2.3", "192.168.1.1", "172.20.0.1", "127.0.0.1", "100.70.0.1", "1.2.3", "1.2.3.4.5", "1.2.3.999", "a"].allSatisfy { !ServerPlace.open($0) } && ServerPlace.open("128.116.1.2"), "only addresses on the internet")
+    expect(ServerPlace.name(city: "Ashburn", region: "Virginia", country: "US") == "Ashburn, Virginia, United States" && ServerPlace.name(city: "Frankfurt", region: "Hesse", country: "DE") == "Frankfurt, Germany" && ServerPlace.name(city: "x", region: nil, country: nil) == nil, "places in words")
+    // Minutes: counted while you're in a game, without the time the Mac slept.
+    try! FileManager.default.removeItem(at: log)
+    try! "2027-01-02T06:00:00.000Z,1,a,6 [FLog::Output] ! Joining game '\(id)' place 5 at 10.1.2.3\n".write(to: log, atomically: true, encoding: .utf8)
+    let watch = GameWatch(store: store, games: RobloxGames(log: RobloxStage(folder: folder)), find: { RobloxPlace(root: $0, name: "Game \($0)") })
+    let end = Date().addingTimeInterval(5); while watch.playing == nil, Date() < end { watch.tick(open: true); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+    expect(watch.playing?.place == playing.place, "in the game")
+    let start = Date().addingTimeInterval(100); watch.count(at: start, new: watch.playing)
+    for i in 1...12 { watch.count(at: start.addingTimeInterval(Double(i) * 3), new: watch.playing) }
+    watch.count(at: start.addingTimeInterval(9000), new: watch.playing); watch.count(at: start.addingTimeInterval(9003), new: nil)
+    expect(abs((store.state.playTime?["5"] ?? 0) - 39) < 1.5, "the minutes add up: \(store.state.playTime ?? [:])")
+    // Looks.
+    store.state.gameShader = GameShaderPreferences(); store.useLook(for: "5"); store.state.gameShader = GameShaderPreferences(shader: .moonlight, strength: 1); store.saveLook(playing.place)
+    store.useLook(for: nil); expect(store.gameShader.shader == .off, "the normal look comes back"); store.useLook(for: "5"); expect(store.gameShader.shader == .moonlight, "the game's look comes on")
+    store.useLook(for: "6"); expect(store.gameShader.shader == .off && store.extras.normal == nil, "another game has the normal look"); store.state.gameShader = GameShaderPreferences(shader: .vivid, strength: 1); store.useLook(for: nil); expect(store.gameShader.shader == .vivid, "without a saved look nothing changes back")
+    store.state = try! JSONDecoder().decode(LauncherState.self, from: JSONEncoder().encode(store.state)); expect(store.extras.looks["5"]?.shader.shader == .moonlight, "looks are kept")
+    var rate = Rate(); expect(rate.add(10, at: 0) == 0 && rate.add(13, at: 0.5) == 3 && rate.add(15, at: 1) == 5 && rate.add(15, at: 1.6) == 2 && rate.add(15, at: 3) == 0, "how many in a second")
+    expect(ManyRobloxes.canOpen(2, pro: false) && !ManyRobloxes.canOpen(3, pro: false) && ManyRobloxes.canOpen(9, pro: true) && !ManyRobloxes.canOpen(10, pro: true), "3 for free and 10 with Pro")
+    // Low FPS mode really slows a program down and lets it go again.
+    let p = Process(); p.executableURL = URL(fileURLWithPath: "/bin/sleep"); p.arguments = ["20"]; try! p.run()
+    func priority() -> Int32 { var info = proc_taskinfo(); return proc_pidinfo(p.processIdentifier, PROC_PIDTASKINFO, 0, &info, Int32(MemoryLayout<proc_taskinfo>.size)) > 0 ? info.pti_priority : -1 }
+    let normal = priority(); ManyRobloxes.slow(p.processIdentifier, true); let low = priority(); ManyRobloxes.slow(p.processIdentifier, false); let back = priority(); p.terminate()
+    expect(low < normal && back == normal, "slower in the back: \(normal), \(low), \(back)")
+    // A 40 second recording becomes a clip of the last 30.
+    let recorder = try! ClipRecorder(width: 160, height: 90) {}; var pixels: CVPixelBuffer?, format: CMFormatDescription?, silence: CMFormatDescription?
+    CVPixelBufferCreate(nil, 160, 90, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &pixels); CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: pixels!, formatDescriptionOut: &format)
+    var wave = AudioStreamBasicDescription(mSampleRate: 48000, mFormatID: kAudioFormatLinearPCM, mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked, mBytesPerPacket: 8, mFramesPerPacket: 1, mBytesPerFrame: 8, mChannelsPerFrame: 2, mBitsPerChannel: 32, mReserved: 0)
+    CMAudioFormatDescriptionCreate(allocator: nil, asbd: &wave, layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil, extensions: nil, formatDescriptionOut: &silence)
+    for i in 0..<400 {
+        let time = CMTime(value: CMTimeValue(5000 + i), timescale: 10); var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: 10), presentationTimeStamp: time, decodeTimeStamp: .invalid), sample: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: pixels!, formatDescription: format!, sampleTiming: &timing, sampleBufferOut: &sample); recorder.add(sample!, sound: false)
+        var block: CMBlockBuffer?, tone: CMSampleBuffer?; CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: 38400, blockAllocator: nil, customBlockSource: nil, offsetToData: 0, dataLength: 38400, flags: kCMBlockBufferAssureMemoryNowFlag, blockBufferOut: &block); CMBlockBufferFillDataBytes(with: 0, blockBuffer: block!, offsetIntoDestination: 0, dataLength: 38400)
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block!, formatDescription: silence!, sampleCount: 4800, presentationTimeStamp: time, packetDescriptions: nil, sampleBufferOut: &tone); recorder.add(tone!, sound: true)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.008))
+    }
+    let file = folder.appendingPathComponent("clip.mp4"), until = Date().addingTimeInterval(10); while recorder.buffer.count < 15, Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    guard let video = recorder.buffer.video() else { fatalError("Extras: no video was kept") }
+    var length = 0.0, tracks = 0, problem = "", done = false
+    Task { do { try await ClipBuffer.write(video, to: file); let a = AVURLAsset(url: file); length = try await a.load(.duration).seconds; tracks = try await a.load(.tracks).count } catch { problem = "\(error)" }; done = true }
+    while !done, Date() < until.addingTimeInterval(10) { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+    recorder.finish(); expect(problem.isEmpty && tracks == 2 && (27...30.5).contains(length), "a clip with sound: \(length) s, \(tracks) tracks, \(recorder.buffer.count) pieces \(problem)")
+    try? FileManager.default.removeItem(at: folder); print("Passed extras checks.")
 }

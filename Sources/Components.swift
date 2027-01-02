@@ -348,6 +348,7 @@ struct GameCard: View {
             }
             VStack(alignment: .leading,spacing: 5) {
                 Text(game.name).font(store.font(17,.bold)).foregroundStyle(.white).lineLimit(1)
+                if let time = store.state.playTime?[game.placeID] { Text("Played \(PlayTime.text(time))").font(store.font(11,.semibold)).foregroundStyle(store.accent) }
                 Text("PLACE  \(game.placeID)").font(.system(size: 10,weight: .medium,design: .monospaced))
                     .foregroundStyle(.white.opacity(0.74)).lineLimit(1)
                 HStack {

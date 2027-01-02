@@ -401,6 +401,9 @@ if hasGPU {
     let settings = try JSONSerialization.jsonObject(with: Data(contentsOf: app.appendingPathComponent("Contents/MacOS/ClientSettings/ClientAppSettings.json"))) as! [String: Any]
     require(settings["DFIntDebugFRMQualityLevelOverride"] as? Int == 1 && settings["DFFlagTextureQualityOverrideEnabled"] as? Bool == true, "FPS settings are in the copy")
     require(read(roblox, RobloxSky.path("ft")) == Data("sky".utf8) && !fm.fileExists(atPath: roblox.appendingPathComponent("Contents/MacOS/ClientSettings").path), "The installed Roblox isn't changed")
+    let twice = { var p = RobloxModProfile(); p.many = true; return p }(), copy = RobloxModBuilder.appURL(modded, try RobloxModBuilder.build(profile: twice, directory: modded, source: roblox).versionID)
+    func once(_ app: URL) -> Bool? { NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist"))?["LSMultipleInstancesProhibited"] as? Bool }
+    guard once(copy) == false, once(roblox) != false else { fatalError("Only the copy may open more than once") }
     fails("An app signed by someone else is refused") { _ = try RobloxModBuilder.build(profile: { var p = RobloxModProfile(); p.sky = "planet"; return p }(), directory: modded, source: URL(fileURLWithPath: "/System/Applications/Calculator.app")) }
     require(RobloxModBuilder.isCurrent(app, source: roblox), "A new copy can be opened")
     try put(try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "nova.test", "CFBundleExecutable": "RobloxPlayer", "CFBundlePackageType": "APPL", "CFBundleVersion": "2"], format: .xml, options: 0), "Contents/Info.plist", in: roblox)

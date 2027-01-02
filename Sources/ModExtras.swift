@@ -9,6 +9,7 @@ extension LauncherStore {
         modBuildMessage = p.hasEnabledMods ? "\(text) \(next)" : text; modBuildFailed = false
         gameShaders.refresh(askForPermission: liveSky && LiveSky(p, directory: directory) != nil) // It draws the sky.
     }
+    func setMany(_ on: Bool) { choose(on ? "Your next copy can open more than once." : "Your next copy opens once, like normal.") { $0.many = on ? true : nil } }
     func setSky(_ sky: RobloxSky?) {
         if sky != nil { state.liveSky = true } // Whoever picks a sky wants to see it, also when painting was switched off before.
         choose(sky.map { "\($0.name) sky selected." } ?? "Roblox's own sky selected.") { $0.sky = sky?.rawValue }

@@ -19,7 +19,7 @@ extension Color {
 }
 
 enum Section: String, CaseIterable, Identifiable {
-    case home = "Home", social = "Social", library = "Library", circle = "AFK Circle", daily = "Daily Games", ai = "AI Guess", servers = "Servers", mods = "Roblox Mods", skies = "Skies", cursors = "Cursors", shaders = "Shaders", hud = "Game HUD", appearance = "Appearance", themes = "Theme Studio", cursor = "Cursor Lab", guide = "Guide", settings = "Settings"
+    case home = "Home", social = "Social", library = "Library", circle = "AFK Circle", daily = "Daily Games", ai = "AI Guess", servers = "Servers", mods = "Roblox Mods", skies = "Skies", cursors = "Cursors", shaders = "Shaders", extras = "Extras", hud = "Game HUD", appearance = "Appearance", themes = "Theme Studio", cursor = "Cursor Lab", guide = "Guide", settings = "Settings"
     var id: String { rawValue }
     var icon: String {
         switch self {
@@ -37,6 +37,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .skies: return "moon.stars"
         case .cursors: return "cursorarrow"
         case .shaders: return "camera.filters"
+        case .extras: return "wand.and.stars"
         case .themes: return "paintpalette"
         case .cursor: return "cursorarrow.rays"
         case .settings: return "slider.horizontal.3"
@@ -58,6 +59,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .skies: return "Change the sky in Roblox"
         case .cursors: return "Roblox's cursor and your crosshair"
         case .shaders: return "Change how your games look"
+        case .extras: return "Stats, clips, looks for each game and more"
         case .themes: return "Shape the look of your workspace"
         case .cursor: return "Design your pointer and click effects"
         case .settings: return "Preferences and app information"
@@ -81,6 +83,8 @@ final class LauncherStore: ObservableObject {
     @Published var notice: String?
     @Published var focusSearch = false
     private var saveTask: DispatchWorkItem?
+    /// The shader and crosshair from when you joined the game you're in.
+    var lookBefore: GameLook?
     private var noticeTask: DispatchWorkItem?
     let directory: URL
     var stateFile: URL { directory.appendingPathComponent("state.json") }
@@ -116,6 +120,9 @@ final class LauncherStore: ObservableObject {
     lazy var chatAlerts = ChatAlerts(store: self)
     lazy var openings = OpeningController(store: self)
     lazy var fakeVerify = FakeVerifyController(store: self)
+    lazy var statsOverlay = StatsOverlayController(store: self)
+    lazy var clips = ClipController(store: self)
+    lazy var manyRobloxes = ManyRobloxes(store: self)
     var opening: OpeningStyle { state.opening ?? .warp }
     var gameShader: GameShaderPreferences { state.gameShader ?? GameShaderPreferences() }
     func setGameShader(_ change: (inout GameShaderPreferences) -> Void) {

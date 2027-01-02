@@ -216,6 +216,12 @@ enum RobloxModBuilder {
             guard let image = look.png else { throw RobloxModError.message("Could not draw the crosshair.") }
             try replaceResource("content/textures/MouseLockedCursor.png", data: image, resources: resources)
         }
+        if profile.many == true {
+            let file = app.appendingPathComponent("Contents/Info.plist")
+            guard var info = try PropertyListSerialization.propertyList(from: Data(contentsOf: file), format: nil) as? [String: Any] else { throw RobloxModError.message("Could not read Roblox's settings.") }
+            info["LSMultipleInstancesProhibited"] = false
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: file, options: .atomic)
+        }
         if profile.fpsMode == true { try RobloxFPS.flatten(resources) }
         if profile.fpsMode == true {
             let settings = try RobloxFPS.writeFlags(app)

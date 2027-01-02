@@ -165,6 +165,12 @@ or control Roblox. The built-in games check secret answers locally.
 - **Roblox cursor** has 20 cursors, a colored arrow and your own PNG. The red dot in the preview shows the spot that clicks. Arrows click with their tip, also those from downloaded mods, and you can switch that. Cursors need a built copy.
 - **Get mods** installs a Roblox mod from a [GameBanana](https://gamebanana.com/games/2879) link. Nova checks that the mod is for Roblox and that the site's virus scan marked it clean, unpacks it with macOS's own tools, and keeps only pictures and sounds that Roblox already has a place for. From a big collection it downloads only the look you pick. **Open a file** does the same with a .zip, .rar or .7z you already have, also when it's just a sky's six loose files, like `bk.tex` or `night_bk.tex`. The mods belong to their makers and aren't part of Nova. Your downloaded mods are right below it, under **Your mods**: switch one on, then press **Build and open Roblox**. Only one sky can be on at a time, and **More from this mod** lets you pick another one from the same download.
 
+## Extras (Mac)
+
+The Extras tab shows a clock, FPS, clicks and keys over Roblox, saves the last 30 seconds as a clip, takes screenshots, remembers a shader and crosshair for each game and can show which city your server is in. Your library shows how long you played each game while Nova was open.
+
+It can also let Nova's own Roblox copy open up to three times. Roblox only allows one, so this can get accounts banned. Your installed Roblox isn't changed. Low FPS mode covers the Robloxes in the back with a black screen and gives them less of the Mac.
+
 ## Fake Verify
 
 Roblox Mods has a switch that puts a pretend blue check next to your name, on the Roblox home page and on the player list in games. It is a picture on your own screen: other players don't see it, and your account doesn't change. Nova finds your name by reading the words in the Roblox window on your computer. Nothing is saved or sent. Don't use it to trick people.

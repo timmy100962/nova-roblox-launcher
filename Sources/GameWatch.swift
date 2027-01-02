@@ -14,12 +14,14 @@ struct RobloxGames {
     private var log: RobloxStage, closed = false
     /// The server you're in, or the last one before Roblox was closed.
     private(set) var now: RobloxJoin?
+    /// The server's address on the internet.
+    private(set) var address: String?
     init(log: RobloxStage = RobloxStage()) { self.log = log }
-    private static let marks = try! NSRegularExpression(pattern: #"joinGamePost(\w+)|(initiateTeleportToReservedServer)|setStage: \(stage:(\w+)\)|! Joining game '([0-9a-fA-F-]{36})' place (\d{1,19}) at"#)
+    private static let marks = try! NSRegularExpression(pattern: #"joinGamePost(\w+)|(initiateTeleportToReservedServer)|setStage: \(stage:(\w+)\)|! Joining game '([0-9a-fA-F-]{36})' place (\d{1,19}) at|UDMUX Address = (\d{1,3}(?:\.\d{1,3}){3}),"#)
     /// The servers joined since the last time.
     mutating func read() -> [RobloxJoin] {
         let file = log.file; log.look()
-        if file != log.file { now = nil; closed = false } // Roblox was opened again.
+        if file != log.file { now = nil; address = nil; closed = false } // Roblox was opened again.
         _ = log.read()
         return find(log.news)
     }
@@ -39,7 +41,8 @@ struct RobloxGames {
             func part(_ i: Int) -> String? { m.range(at: i).location == NSNotFound ? nil : text.substring(with: m.range(at: i)) }
             if let kind = part(1) { closed = kind == "PrivateServer" }
             else if part(2) != nil { closed = true }
-            else if let stage = part(3) { if stage != "UGCGame" { now = nil } }
+            else if let stage = part(3) { if stage != "UGCGame" { now = nil; address = nil } }
+            else if let found = part(6) { address = found }
             else if let server = part(4), let place = part(5).flatMap(RobloxLinks.validID) {
                 let line = text.substring(with: text.lineRange(for: m.range))
                 let join = RobloxJoin(place: place, server: server, date: dates.date(from: String(line.prefix { $0 != "," })) ?? Date(), closed: closed)
@@ -82,21 +85,37 @@ struct RobloxPlace: Equatable {
 final class GameWatch: ObservableObject {
     struct Playing: Equatable { let join: RobloxJoin, place: RobloxPlace }
     @Published private(set) var playing: Playing?
+    @Published private(set) var serverPlace: String?
     private weak var store: LauncherStore?
     private let find: (String) async throws -> RobloxPlace
     private var timer: Timer?, games: RobloxGames, waiting: [RobloxJoin] = [], known: [String: RobloxPlace] = [:]
+    private var counted: Date?, waitingTime = 0.0, askedAddress: String?
     private var asking = false, started = false, reading = false, retry = Date.distantPast
     init(store: LauncherStore, games: RobloxGames = RobloxGames(), find: @escaping (String) async throws -> RobloxPlace = RobloxPlace.find) {
         self.store = store; self.games = games; self.find = find
     }
     func start() {
         guard timer == nil else { return }
+        store?.useLook(for: nil) // After a crash, a game's own look would still be on.
         let t = Timer(timeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick(open: !NSRunningApplication.runningApplications(withBundleIdentifier: "com.roblox.RobloxPlayer").isEmpty) }
         }
         t.tolerance = 1; timer = t; RunLoop.main.add(t, forMode: .common); t.fire()
     }
     func stop() { timer?.invalidate(); timer = nil }
+    /// Adds up the time in a game, and writes it down twice a minute and when you leave.
+    func count(at date: Date, new: Playing?) {
+        if let playing, let counted { let passed = date.timeIntervalSince(counted); if passed > 0, passed < 15 { waitingTime += passed } // A longer gap means that the Mac slept.
+            if waitingTime >= 30 || (new?.place.root != playing.place.root && waitingTime > 0) { store?.addPlayTime(waitingTime, root: playing.place.root); waitingTime = 0 } }
+        counted = new == nil ? nil : date
+    }
+    /// Asks where the server is, once for each server.
+    func findServer() {
+        guard store?.extras.place == true else { serverPlace = nil; askedAddress = nil; return }
+        guard playing != nil, let address = games.address, address != askedAddress else { return }
+        askedAddress = address; serverPlace = nil
+        Task { let place = try? await ServerPlace.find(address); if askedAddress == address { serverPlace = place } }
+    }
     /// The first time it also reads what you played while Nova was closed.
     func tick(open: Bool) {
         guard let store, !reading else { return }
@@ -116,7 +135,10 @@ final class GameWatch: ObservableObject {
         if open { add(games.read()) }
         while let join = waiting.first, let place = known[join.place] { store.played(join, place); waiting.removeFirst() }
         let now = open ? games.now : nil, new = now.flatMap { join in known[join.place].map { Playing(join: join, place: $0) } }
+        count(at: Date(), new: new)
+        if playing?.place.root != new?.place.root { store.useLook(for: new?.place.root) }
         if playing != new { playing = new }
+        if playing == nil || games.address == nil { serverPlace = nil; askedAddress = nil } else { findServer() }
         guard !asking, Date() > retry, let unknown = waiting.first?.place ?? now?.place, known[unknown] == nil else { return }
         asking = true
         Task {
@@ -167,6 +189,8 @@ struct PlayingNow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Playing now").font(store.font(11, .semibold)).foregroundStyle(store.accent)
                     Text(place.name).font(store.font(15, .bold)).lineLimit(1)
+                    let time = store.state.playTime?[place.root], more = [time.map { "Played " + PlayTime.text($0) }, store.extras.place ? watch.serverPlace : nil].compactMap { $0 }
+                    if !more.isEmpty { Text(more.joined(separator: " · ")).font(store.font(11)).foregroundStyle(.white.opacity(0.74)).lineLimit(1) }
                 }
                 Spacer(minLength: 0)
             }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
