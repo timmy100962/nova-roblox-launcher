@@ -108,6 +108,7 @@ public sealed partial class NovaState {
     public bool RegionLookup { get; set; }
     /// The animation over Roblox when it opens.
     public string Opening { get; set; } = "Warp";
+    public FakeVerify Verify { get; set; } = new();
     /// What you read in each chat, and whether new messages show a notification.
     public Dictionary<string, ChatMark>? ChatMarks { get; set; }
     public bool ChatNotices { get; set; } = true;
@@ -129,6 +130,7 @@ public sealed partial class NovaState {
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         foreach (var h in new[] { Hud ??= new(), Chat ??= new() }) { if (!Hud.Corners.Contains(h.Corner)) h.Corner = "topRight"; if (h is not { X: >= 0 and <= 1, Y: >= 0 and <= 1 }) h.X = h.Y = null; }
         if (Mods?.Good() != true) Mods = new(); Mods.ShiftLock = Mods.ShiftLock?.Checked(); Mods.Aim = Mods.Aim?.Checked(); Crosshair = (Crosshair ?? new()).Checked();
+        Verify ??= new(); Verify.Name ??= "";
         if (!Nova.Opening.Styles.Contains(Opening)) Opening = "Warp"; if (ChatMarks?.Values.Any(m => m?.Id == null) == true) ChatMarks = null;
         Daily ??= new(); Daily.Completed ??= [];
         return this;

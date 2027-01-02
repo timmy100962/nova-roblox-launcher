@@ -221,6 +221,12 @@ Check(Mods.Choices["font"].All(f => See("fonts/" + Uri.EscapeDataString(f) + ".t
 Check(Mods.Choices["sky"].All(s => new[] { "ft", "lf", "bk", "rt", "up", "dn" }.All(side => File.Exists($"Windows/Nova/skies/{s.ToLowerInvariant().Replace(' ', '-')}-{side}.jpg"))), "every sky has six sides");
 Check(See("crosshair.png", "?shape=Dot&color=%23FF0000&size=20") is [0x89, ..] && See("cursors/../state.json") == null && See("fonts/..%2Fx.ttf") == null && See("state.json") == null, "nothing else is shown");
 
+// Fake Verify finds the whole name, also when reading mixes letters up.
+string? Read(string name, string line) => NameFinder.Find(name, line) is { } at ? line[at.From..at.To] : null;
+Check(Read("Nova_Kid01", "@nova_kidO1 online") == "nova_kidO1" && Read("lilSam", "Hi, IiISam!") == "IiISam", "letters that look the same");
+Check(Read("Sam", "Samuel") == null && Read("Sam", "x_Sam") == null && Read("Sam", "Sam_2") == null && Read("ab", "ab") == null && Read("Sam", "") == null, "only the whole name");
+await Ask("verify", new { on = true, name = "  Nova_Kid01 " }); Check(nova.State.Verify is { On: true, Name: "Nova_Kid01" }, "the name for the check"); await Ask("verify", new { on = false });
+
 // New chat messages: counted once, shown once, and gone when they're read. The same story as the Mac's test.
 {
     var chats = new Dictionary<string, List<(string Id, string Sender, string Body)>> { ["global"] = [("g1", "2", "hi")], ["dm"] = [("d1", "2", "yo")] }; var fetched = 0; var online = true; host.News.Clear(); nova.State.ChatMarks = null;

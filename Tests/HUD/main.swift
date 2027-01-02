@@ -351,3 +351,21 @@ MainActor.assumeIsolated {
     expect(script.contains("document.title='Playing'"), "the page tells when it starts, which Nova waits for")
     print("Passed opening animation checks.")
 }
+
+// Fake Verify: finds the whole name in a picture, and puts the check right after it.
+MainActor.assumeIsolated {
+    func expect(_ ok: Bool, _ what: String) { if !ok { fatalError("Fake Verify: " + what) } }
+    func has(_ name: String, _ line: String) -> String? { NameFinder.range(of: name, in: line).map { String(line[$0]) } }
+    expect(has("Nova_Kid01", "@nova_kidO1 online") == "nova_kidO1" && has("lilSam", "Hi, IiISam!") == "IiISam", "letters that look the same")
+    expect(has("Sam", "Samuel") == nil && has("Sam", "x_Sam") == nil && has("Sam", "Sam_2") == nil && has("ab", "ab") == nil && has("Sam", "") == nil, "only the whole name")
+    let size = CGSize(width: 900, height: 560), image = NSImage(size: size, flipped: true) { _ in
+        NSColor(white: 0.1, alpha: 1).setFill(); CGRect(origin: .zero, size: size).fill()
+        for (text, y) in [("PretendPlayer", 60.0), ("PretendPlayer2", 90.0), ("Somebody", 120.0)] { (text as NSString).draw(at: CGPoint(x: 650, y: y), withAttributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white]) }
+        return true
+    }
+    let found = NameFinder.find("PretendPlayer", in: image.cgImage(forProposedRect: nil, context: nil, hints: nil)!), wide = ("PretendPlayer" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold)]).width
+    expect(found.count == 1, "your name once, and not someone else's: \(found)")
+    let check = FakeVerifyController.badge(beside: found[0], in: size)
+    expect(abs(check.minX - 650 - wide) < 12 && abs(size.height - check.midY - 69) < 6 && (12...24).contains(check.width), "the check is right after it: \(check), name ends at \(650 + wide)")
+    print("Passed Fake Verify checks.")
+}

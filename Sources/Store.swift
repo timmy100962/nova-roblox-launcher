@@ -115,6 +115,7 @@ final class LauncherStore: ObservableObject {
     lazy var modDownloader = ModDownloader(store: self)
     lazy var chatAlerts = ChatAlerts(store: self)
     lazy var openings = OpeningController(store: self)
+    lazy var fakeVerify = FakeVerifyController(store: self)
     var opening: OpeningStyle { state.opening ?? .warp }
     var gameShader: GameShaderPreferences { state.gameShader ?? GameShaderPreferences() }
     func setGameShader(_ change: (inout GameShaderPreferences) -> Void) {

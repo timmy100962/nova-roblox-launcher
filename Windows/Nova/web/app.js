@@ -206,6 +206,12 @@ const studio=()=>panel('',eyebrow('Roblox client'),el('h1',{},'Mod Studio'),text
 const opening=()=>panel(title('Opening animation','play'),text("Plays over Roblox every time you open it. You don't need to build a copy. Nova has to be open."),
   live(s=>[s.opening,s.openingPage],([now,page])=>[choice('',state.options.openings,now,style=>act('opening',{style})),now!=='Off'&&[el('iframe',{className:'opening',src:page,title:'Preview of '+now,tabIndex:-1}),small('It uses the colors of your Nova theme. Roblox loads behind it, and it lasts about three seconds.')]]),
   line(),el('span',{className:'label'},"Picture behind Roblox's own loading screen"),backdrop('loading',s=>s.mods.loading,'Original'),small('The picture needs a built copy, and games may show a loading screen of their own.'));
+// A pretend blue check next to your name, only on your screen.
+function fakeVerify(){
+  const name=el('input',{type:'text',maxLength:30,placeholder:'Your name, as Roblox shows it','aria-label':'Your name, as Roblox shows it',value:state.verify.name,onchange(){act('verify',{name:this.value});}});
+  return panel(live(s=>s.verify.on,on=>toggle('Fake Verify',on,on=>act('verify',{on,name:name.value}))),text("Puts a pretend blue check next to your name in Roblox. Only you see it, and your account doesn't change. You don't need to build a copy."),name,
+    live(s=>s.live.verify,said=>said&&small(said)),small("It works on the Roblox home page and on the player list in games. The check can lag a little when you scroll. Nova reads the words in the Roblox window on this PC, and nothing is saved or sent. It's just for fun, so don't use it to trick people."));
+}
 function getMods(){
   const link=el('input',{type:'text',placeholder:'gamebanana.com/mods/566572','aria-label':'Mod link',onkeydown(e){if(e.key==='Enter')get(this.value);},oninput(){install.disabled=!this.value.trim()||state.shop.busy;}}),get=async address=>{if(await act('modFind',{link:address}))link.value='';};
   const install=button('Install','down',()=>get(link.value),true,{disabled:true});
@@ -259,7 +265,7 @@ const pages={
     live(s=>[s.saved,s.history],([saved,history])=>(saved.length||history.length)&&panel(title('Saved servers','star'),saved.length?saved.map(s=>server(s,s.name,s.server.slice(0,8))):small('Star a search result to save it.'),history.length&&[line(),title('Recently joined','clock'),history.map(s=>server(s,s.name,s.server.slice(0,8)))])),
     panel(title('Find a server','servers'),finder(),small('Public lists come from Roblox. Region results are approximate and depend on the lookup service.'))];}},
   mods:{name:'Roblox Mods',sub:'Customize your Roblox client assets',draw(){return [
-    studio(),opening(),
+    studio(),opening(),fakeVerify(),
     getMods(),yourMods(),
     panel(live(s=>s.mods.fps,on=>toggle('FPS mode',on,fps=>{act('mods',{fps});if(fps)act('shader',{look:'Off'});},'gauge')),text('Makes Roblox simpler so it can run faster: flat plastic, studs and water, blurry textures, no grass, less detail far away and the lowest graphics level. Then build the copy.'),small("Turning it on turns off game shaders, because they cost frames. Pictures that a game's maker added stay, just blurrier. Roblox decides which of these settings it follows, and it can change that in an update.")),
     panel(title('Roblox background','photo'),text("Changes the color behind your games and friends in the Roblox app. You don't need to build a copy."),backdrop('home',s=>s.home,'Original')),

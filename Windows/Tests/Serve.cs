@@ -56,7 +56,7 @@ static class Serve {
         public Task<JsonNode?> Handle(string action, JsonObject message) { walking = action == "circleStart"; built |= action == "modBuild"; if (action == "modRemove") built = false; Console.WriteLine(action); return Task.FromResult<JsonNode?>(true); }
         public string? RobloxFolder => null; public int PictureSide(byte[] picture) => 64; public byte[] PictureSquare(byte[] picture, int side) => new byte[side * side * 4]; public void KeepFont(string file) { }
         public JsonObject Status() => new() {
-            ["roblox"] = true, ["shader"] = "Ready. It shows when Roblox is in front.", ["chat"] = "/chat/", ["version"] = "test",
+            ["roblox"] = true, ["shader"] = "Ready. It shows when Roblox is in front.", ["verify"] = "", ["chat"] = "/chat/", ["version"] = "test",
             ["mods"] = new JsonObject { ["ready"] = built, ["built"] = built, ["busy"] = false, ["message"] = built ? "Your copy is ready. Play and Join in Nova open it now." : "", ["failed"] = false, ["fresh"] = built },
             ["walk"] = new JsonObject { ["active"] = walking, ["message"] = walking ? "Click the game within 30 seconds." : "Ready.", ["left"] = walking ? 30 : 0 }
         };

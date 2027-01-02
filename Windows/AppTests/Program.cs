@@ -120,6 +120,14 @@ static class Program {
             File.AppendAllText(Path.Combine(logs, "0.1_Player_TEST_last.log"), $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss.fff}Z,1.5,abc,6 [FLog::Output] ! Joining game 'b529252d-3b78-4fea-9e82-907d6a97b2f9' place 920587237 at 10.0.0.1\n");
             Check(real == null || await Until(() => nova.Nova.Playing?.Place == real, 20) && nova.Nova.State.Games.Single(g => g.Place == real.Root).Played != null && nova.Nova.State.LastServer?.Server.StartsWith("b529252d") == true, $"Nova sees which game you join: {real}, {nova.Nova.Playing}");
 
+            // The pretend check. Windows' text reader may be missing on GitHub's PCs, so this says when it is.
+            if (!nova.Verify.CanRead) Check(nova.Nova.State.Verify.Name == "", "SKIPPED Fake Verify: this Windows has no text reader");
+            else {
+                await Ask("verify", new { on = true, name = "PretendPlayer" }); var ends = client.X + PretendRoblox.NameAt.X + PretendRoblox.NameWide;
+                Check(await Until(() => nova.Verify.Shown.Length == 1, 12) && Math.Abs(nova.Verify.Shown[0].X - ends) < 14 && Math.Abs(nova.Verify.Shown[0].Y + nova.Verify.Shown[0].Height / 2 - client.Y - PretendRoblox.NameAt.Y - 12) < 9, $"the check is right after your name, and not after another: {string.Join(", ", nova.Verify.Shown)}, the name ends at {ends}"); await Task.Delay(300); using (Shot("game-verify")) { }
+                await Ask("verify", new { on = false }); Check(await Until(() => nova.Verify.Shown.Length == 0, 5), "it goes away");
+            }
+
             await Ask("shader", new { look = "Moonlight" });
             Check(await Until(() => nova.Shaders.Current?.Frames > 60, 40), $"Moonlight is drawn on Roblox: {nova.Shaders.Current?.Frames} pictures, {nova.Shaders.Message}");
             using (var shot = Shot("game-moonlight")) { var now = Average(shot, middle); Check(now.R < before.R * 0.75 && now.B / now.R > before.B / before.R * 1.3, $"it can be seen: {before} became {now}"); }
@@ -174,6 +182,7 @@ static class Program {
 
 /// Stands in for Roblox: a moving world, or a home page when its log says so. Writes down the keys and clicks it gets.
 sealed class PretendRoblox : Form {
+    public static readonly Point NameAt = new(640, 60); public static int NameWide { get { using var f = new Font("Segoe UI", 12, FontStyle.Bold); return TextRenderer.MeasureText("PretendPlayer", f, Size.Empty, TextFormatFlags.NoPadding).Width; } }
     readonly StreamWriter heard; readonly string folder; int step; bool home;
     public PretendRoblox(string folder) {
         this.folder = folder; heard = new(new FileStream(Path.Combine(folder, "heard.txt"), FileMode.Create, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };
@@ -188,6 +197,7 @@ sealed class PretendRoblox : Form {
             using var font = new Font("Segoe UI", 18, FontStyle.Bold); g.DrawString("Recommended For You", font, Brushes.White, 80, 250); return;
         }
         for (var x = 0; x < 70; x++) for (var y = 0; y < 15; y++) { var shade = 60 + (x * 37 + y * 91) % 130; Box(x * 40 - step * 4 % 1600, y * 40, 40, 40, 90 + shade / 2, 200 - shade, 90); }
+        Box(620, 50, 250, 90, 25, 27, 32); using (var list = new Font("Segoe UI", 12, FontStyle.Bold)) { TextRenderer.DrawText(g, "PretendPlayer", list, NameAt, Color.White, TextFormatFlags.NoPadding); TextRenderer.DrawText(g, "PretendPlayer2", list, new Point(NameAt.X, NameAt.Y + 34), Color.White, TextFormatFlags.NoPadding); }
         using var menu = new Font("Segoe UI", 22, FontStyle.Bold); g.DrawString("Shop   Pets   Trade", menu, Brushes.White, 30, ClientSize.Height - 70);
     }
 }

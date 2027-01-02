@@ -463,8 +463,11 @@ struct RobloxHomePreferences: Codable, Equatable {
     var color = "#10121E", second = "#34245A"
     var image: Data? = nil
 }
+/// The pretend blue check next to your name.
+struct FakeVerifyPreferences: Codable, Equatable { var on = false, name = "" }
 struct LauncherState: Codable {
     var opening: OpeningStyle? = nil // Nil is Warp.
+    var fakeVerify: FakeVerifyPreferences? = nil
     var chatMarks: [String: ChatMark]? = nil
     var chatAlerts: Bool? = nil // Nil is on.
     var crosshair: CrosshairPreferences? = nil

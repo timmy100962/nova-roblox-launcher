@@ -23,7 +23,7 @@ static class Program {
 
 /// Nova's window, and everything that runs while it's open.
 sealed class MainWindow : Form, IHost {
-    public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; readonly ModBuilder mods;
+    public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public readonly NovaView View; public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; public readonly FakeVerifyWindows Verify = new(); readonly ModBuilder mods;
     readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 }; readonly GameWatch watch; DateTime watched;
     readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking; int badge; NotifyIcon? tray; string newsRoom = "";
 
@@ -53,7 +53,7 @@ sealed class MainWindow : Form, IHost {
         }
     }
     protected override void OnFormClosed(FormClosedEventArgs e) {
-        timer.Stop(); tray?.Dispose(); Opening.Close(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
+        timer.Stop(); tray?.Dispose(); Opening.Close(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Verify.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
     }
     void Watch() {
         if (DateTime.UtcNow - watched < TimeSpan.FromSeconds(3)) return;
@@ -74,7 +74,7 @@ sealed class MainWindow : Form, IHost {
         Watch();
         ticking = true;
         try { var roblox = finder.Front(Hud.IsHandleCreated ? Hud.Handle : 0, Chat.IsHandleCreated ? Chat.Handle : 0); if (Opening.Follow(roblox)) roblox = null; /* The rest waits until it's over. */ Hud.Follow(roblox); Chat.Follow(roblox);
-            var hud = Hud.Visible ? Hud.Handle : 0; Cross.Follow(Nova.State.Crosshair.Enabled && roblox != null && Shaders.InGame() ? roblox : null, Nova.State.Crosshair, hud); Shaders.Tick(roblox, Cross.Visible ? Cross.Handle : hud); Tell(false); } finally { ticking = false; }
+            var hud = Hud.Visible ? Hud.Handle : 0; Cross.Follow(Nova.State.Crosshair.Enabled && roblox != null && Shaders.InGame() ? roblox : null, Nova.State.Crosshair, hud); Verify.Follow(roblox, Nova.State.Verify, Nova.State.Verify.On && Shaders.InGame(), hud); Shaders.Tick(roblox, Cross.Visible ? Cross.Handle : hud); Tell(false); } finally { ticking = false; }
     }
     /// Tells the pages about a change.
     void Tell(bool always) {
@@ -96,7 +96,7 @@ sealed class MainWindow : Form, IHost {
     public string ReadSecret() { try { return File.Exists(Secret) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(Secret), null, DataProtectionScope.CurrentUser)) : ""; } catch (CryptographicException) { return ""; } }
     public void WriteSecret(string value) { if (value == "") File.Delete(Secret); else File.WriteAllBytes(Secret, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser)); }
     public JsonObject Status() => new() {
-        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(Nova.State.Mods),
+        ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["verify"] = Verify.Message, ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(Nova.State.Mods),
         ["walk"] = new JsonObject { ["active"] = Circle.Active, ["message"] = Circle.Message, ["left"] = Circle.Left }
     };
     public string? RobloxFolder => ModBuilder.Installed();

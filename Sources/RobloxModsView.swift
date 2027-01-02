@@ -276,6 +276,7 @@ struct RobloxModsView: View {
             VStack(alignment: .leading, spacing: 16) {
                 BuildPanel()
                 OpeningPanel()
+                FakeVerifyPanel(controller: store.fakeVerify)
                 GetModsPanel(downloader: store.modDownloader) { dialog = .build }
                 Panel {
                     VStack(alignment: .leading, spacing: 12) {

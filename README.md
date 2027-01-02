@@ -165,6 +165,10 @@ or control Roblox. The built-in games check secret answers locally.
 - **Roblox cursor** has 20 cursors, a colored arrow and your own PNG. The red dot in the preview shows the spot that clicks. Arrows click with their tip, also those from downloaded mods, and you can switch that. Cursors need a built copy.
 - **Get mods** installs a Roblox mod from a [GameBanana](https://gamebanana.com/games/2879) link. Nova checks that the mod is for Roblox and that the site's virus scan marked it clean, unpacks it with macOS's own tools, and keeps only pictures and sounds that Roblox already has a place for. From a big collection it downloads only the look you pick. **Open a file** does the same with a .zip, .rar or .7z you already have, also when it's just a sky's six loose files, like `bk.tex` or `night_bk.tex`. The mods belong to their makers and aren't part of Nova. Your downloaded mods are right below it, under **Your mods**: switch one on, then press **Build and open Roblox**. Only one sky can be on at a time, and **More from this mod** lets you pick another one from the same download.
 
+## Fake Verify
+
+Roblox Mods has a switch that puts a pretend blue check next to your name, on the Roblox home page and on the player list in games. It is a picture on your own screen: other players don't see it, and your account doesn't change. Nova finds your name by reading the words in the Roblox window on your computer. Nothing is saved or sent. Don't use it to trick people.
+
 ## Opening animation
 
 Roblox Mods > Opening animation plays a short animation over Roblox's window when you open Roblox: Warp, Portal, Blocks or Neon, in the colors of your Nova theme. It lasts about three seconds, clicks go through it, and Roblox loads behind it. Roblox itself isn't changed. Nova has to be open. If your computer is set to reduce motion, you see a still picture. Pick Off to stop it.

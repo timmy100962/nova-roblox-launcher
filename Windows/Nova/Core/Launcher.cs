@@ -137,6 +137,7 @@ public sealed partial class Launcher(string folder, IHost host) {
             case "regional":
                 if (!State.RegionLookup) throw new NovaException("Turn on region lookup first.");
                 { var place = Place(m); return JsonSerializer.SerializeToNode(new { place, servers = await Web.Regional(place, OneOf(Region.All, Text(m, "region"))) }, NovaState.Json); }
+            case "verify": State.Verify.On = Flag(m, "on") ?? State.Verify.On; if (Text(m, "name") is { } shownName) State.Verify.Name = shownName.Trim() is { Length: > 30 } cut ? cut[..30] : shownName.Trim(); break;
             case "opening": State.Opening = OneOf(Opening.Styles, Text(m, "style")); break;
             case "chatNotices": State.ChatNotices = Flag(m, "on") == true; break;
             case "regionLookup": State.RegionLookup = Flag(m, "on") == true; break;
