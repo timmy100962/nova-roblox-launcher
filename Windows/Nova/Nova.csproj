@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>Nova Launcher</AssemblyName>
     <RootNamespace>Nova</RootNamespace>
-    <Version>3.10.0</Version>
+    <Version>3.11.0</Version>
     <Company>Nova Launcher</Company>
     <Product>Nova Launcher</Product>
     <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
