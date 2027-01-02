@@ -112,8 +112,8 @@ sealed class ModBuilder(string folder) {
         var flags = new Dictionary<string, JsonNode>();
         if (mods.Quality >= 0) { flags["DFFlagTextureQualityOverrideEnabled"] = true; flags["DFIntTextureQualityOverride"] = mods.Quality; }
         if (mods.Smooth > 0) flags["FIntDebugForceMSAASamples"] = mods.Smooth;
-        if (mods.Fps) {
-            foreach (var (name, value) in Fast) flags[name] = value;
+        if (mods.Fps) foreach (var (name, value) in Fast) flags[name] = value;
+        if (mods.Fps || mods.Plain) {
             // Roblox may drop a texture in an update, so missing ones are fine.
             foreach (var name in new[] { "studs", "plastic/diffuse", "plastic/normal", "plastic/normaldetail" }.Concat(Enumerable.Range(1, 25).Select(i => $"water/normal_{i:00}"))) {
                 var path = $"PlatformContent/pc/textures/{name}.dds"; var file = Path.Combine(copy, path);
@@ -126,6 +126,14 @@ sealed class ModBuilder(string folder) {
             File.WriteAllText(file, all.ToJsonString());
         }
         if (mods.Sound != Mods.Original && !Put("content/sounds/" + mods.Target, mods.Sound == Mods.Own ? File.ReadAllBytes(Own("sound")) : Preset($"Sounds/{mods.Sound.Replace(" ", "")}.ogg"))) throw new NovaException("This Roblox version doesn't have that sound to change.");
+        if (mods.Emoji != Mods.Original) {
+            const string path = "content/fonts/TwemojiMozilla.ttf"; var file = Path.Combine(copy, path);
+            if (!File.Exists(file) || EmojiFont.Recolor(File.ReadAllBytes(file), mods.Emoji) is not { } colored) throw new NovaException("This Roblox version keeps its emojis somewhere else."); Put(path, colored);
+        }
+        foreach (var (spot, sound) in mods.Sounds) {
+            var data = sound == Mods.Own ? File.ReadAllBytes(Own("move-" + spot)) : Preset($"Sounds/{sound.Replace(" ", "")}.ogg"); if (!MoveSound.Spots.ContainsKey(spot) || !MoveSound.Fits(data)) throw new NovaException("Choose the movement sounds again.");
+            if (!Put("content/sounds/" + spot, data)) throw new NovaException($"This Roblox version keeps the sound for {MoveSound.Spots[spot]} somewhere else.");
+        }
         if (mods.Font != Mods.Original) {
             var data = mods.Font == Mods.Own ? File.ReadAllBytes(Own("font")) : FontTip.Kept(folder, mods.Font) is { } kept ? File.ReadAllBytes(kept) : Font(mods.Font); var name = data[0] == 'O' ? "NovaCustomFont.otf" : "NovaCustomFont.ttf";
             var fonts = Path.Combine(copy, "content", "fonts"); var families = Path.Combine(fonts, "families");
@@ -183,7 +191,8 @@ sealed class ModBuilder(string folder) {
     }
 
     public string Own(string kind) => Path.Combine(folder, "mod-" + kind);
-    public static string Filter(string kind) => kind switch { "font" => "Fonts|*.ttf;*.otf;*.zip;*.rar;*.7z", "cursor" => "PNG pictures|*.png", "sound" => "OGG sounds|*.ogg", "mod" => "Mods and fonts|*.zip;*.rar;*.7z;*.ttf;*.otf", _ => throw new NovaException("Unknown request.") };
+    public static string Filter(string kind) => kind switch { "font" => "Fonts|*.ttf;*.otf;*.zip;*.rar;*.7z", "cursor" => "PNG pictures|*.png", "sound" => "OGG sounds|*.ogg", "move" => "MP3 and OGG sounds|*.mp3;*.ogg", "mod" => "Mods and fonts|*.zip;*.rar;*.7z;*.ttf;*.otf", _ => throw new NovaException("Unknown request.") };
+    public void KeepMove(string spot, string file) { if (new FileInfo(file).Length > 2_000_000 || File.ReadAllBytes(file) is var data && !MoveSound.Fits(data)) throw new NovaException("Pick an MP3 or OGG file up to 2 MB."); File.Copy(file, Own("move-" + spot), true); }
     /// Checks a file you picked and keeps a copy of it.
     public void Keep(string kind, string file) {
         if (new FileInfo(file).Length > (kind == "sound" ? 8_000_000 : 2_000_000)) throw new NovaException("That file is too large.");

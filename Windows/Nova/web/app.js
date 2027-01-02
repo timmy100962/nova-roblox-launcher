@@ -66,7 +66,7 @@ function update(next){
   document.body.classList.toggle('compact',state.layout.compact);if(!floats)document.body.dataset.nav=state.layout.nav;
   if(!current)go(isHud?'quick':mode==='chat'?'panel':'home');
   if(floats)document.body.classList.toggle('open',mode==='chat'?state.chat.open:state.hud.open);
-  badges();
+  badges();if(!floats)falling(state.extras.falling);
   for(const l of lives)if(l.box.isConnected)l.refresh();else lives.delete(l);
 }
 
@@ -84,7 +84,7 @@ function loadPicture(place){
 const byPlayed=games=>games.filter(g=>g.played).sort((a,b)=>b.played.localeCompare(a.played));
 const play=g=>act('play',{id:g.id},'Opening '+g.name+'…'),join=s=>act('join',{place:s.place,server:s.server,name:s.name},'Opening server…');
 // The game you're in.
-const playingNow=()=>live(s=>s.playing,g=>g&&el('div',{className:'row playing'},art(g),el('div',{className:'grow'},el('small',{className:'accent'},'Playing now'),el('strong',{className:'clip'},g.name))));
+const playingNow=()=>live(s=>[s.playing,s.playing&&s.playTime[s.playing.place],s.extras.place&&s.extras.where],([g,time,where])=>g&&el('div',{className:'row playing'},art(g),el('div',{className:'grow'},el('small',{className:'accent'},'Playing now'),el('strong',{className:'clip'},g.name),(time||where)&&el('small',{},[time&&'Played '+playTime(time),where].filter(Boolean).join(' · ')))));
 const favorite=g=>symbol(g.favorite?'starred':'star','Favorite '+g.name,()=>act('favorite',{id:g.id}),g.favorite?'gold':'',{'aria-pressed':String(g.favorite)});
 const filters={All:games=>games,Favorites:games=>games.filter(g=>g.favorite),Recent:byPlayed};
 // The filter, the search box and the games. `card` draws one.
@@ -95,7 +95,7 @@ function collection(card,looks,holder){
     const games=filters[filter](state.games).filter(g=>g.name.toLowerCase().includes(find.lastChild.value.trim().toLowerCase()));grid.className=holder?.()||'cards';
     grid.replaceChildren(...(games.length?games.map(card):[text('No games match this view. Add a game or change the filter.')]));
   };
-  return [el('div',{className:'row between'},picker,find),live(s=>[s.games,s.layout.pictures,s.layout.list],()=>{draw();return grid;})];
+  return [el('div',{className:'row between'},picker,find),live(s=>[s.games,s.layout.pictures,s.layout.list,s.playTime],()=>{draw();return grid;})];
 }
 const editGame=g=>sheet(close=>{
   const name=el('input',{type:'text',maxLength:70,placeholder:'Optional display name',value:g?.name||''}),place=el('input',{type:'text',placeholder:'https://www.roblox.com/games/…',value:g?.place||''}),link=el('input',{type:'text',placeholder:'https://www.roblox.com/share?…',value:g?.link||''}),wrong=text('','bad');
@@ -180,7 +180,7 @@ function tools(){
   };
   const tick=()=>{if(timers.end)left.textContent=clock(Math.ceil((timers.end-Date.now())/1000));else if(left.isConnected)draw();time.textContent=clock(elapsed()/1000);};
   const every=setInterval(()=>time.isConnected?tick():clearInterval(every),250);setTimeout(draw);
-  return [title('Session tools','tools'),line(),el('h3',{},'Countdown'),count,line(),el('h3',{},'Stopwatch'),time,watch,laps,line(),el('h3',{},'HUD appearance'),position(),row(button('More HUD settings','settings',()=>act('show',{page:'hud'})))];
+  return [title('Music','sound'),music(),line(),title('Party','people'),party(),line(),title('Screenshot','photo'),shots(),line(),title('Session tools','tools'),line(),el('h3',{},'Countdown'),count,line(),el('h3',{},'Stopwatch'),time,watch,laps,line(),el('h3',{},'HUD appearance'),position(),row(button('More HUD settings','settings',()=>act('show',{page:'hud'})))];
 }
 if(isHud)setInterval(()=>{if(timers.end&&Date.now()>=timers.end){timers.end=0;new Audio('sounds/Digital Blip.ogg').play().catch(()=>{});barText("Time's up!");setTimeout(barText,6000);}else if(timers.end)barText(clock(Math.ceil((timers.end-Date.now())/1000)));else if(document.body.dataset.bar==='clock')barText();},500);
 function barText(words){const at=document.querySelector('.bar span');if(!at)return;document.body.dataset.bar=words&&words!=="Time's up!"?'clock':'';at.textContent=words||'Nova HUD';}
@@ -210,7 +210,8 @@ const opening=()=>panel(title('Opening animation','play'),text("Plays over Roblo
 function fakeVerify(){
   const name=el('input',{type:'text',maxLength:30,placeholder:'Your name, as Roblox shows it','aria-label':'Your name, as Roblox shows it',value:state.verify.name,onchange(){act('verify',{name:this.value});}});
   return panel(live(s=>s.verify.on,on=>toggle('Fake Verify',on,on=>act('verify',{on,name:name.value}))),text("Puts a pretend blue check next to your name in Roblox. Only you see it, and your account doesn't change. You don't need to build a copy."),name,
-    live(s=>s.live.verify,said=>said&&small(said)),small("It works on the Roblox home page and on the player list in games. The check can lag a little when you scroll. Nova reads the words in the Roblox window on this PC, and nothing is saved or sent. It's just for fun, so don't use it to trick people."));
+    line(),el('div',{className:'row'},[['shownName','Pretend name',30],['robux','Your Robux, as Roblox shows it',20],['shownRobux','Pretend Robux',20]].map(([key,hint,maxLength])=>el('input',{type:'text',maxLength,placeholder:hint,'aria-label':hint,value:state.verify[key],onchange(){act('verify',{[key]:this.value});}}))),
+    small("Covers your name and Robux with other words on your own screen. Your Robux don't change. It needs 3 letters or digits to find them, and Nova's screenshots show the real ones."),live(s=>s.live.verify,said=>said&&small(said)),small("It works on the Roblox home page and on the player list in games. The check can lag a little when you scroll. Nova reads the words in the Roblox window on this PC, and nothing is saved or sent. It's just for fun, so don't use it to trick people."));
 }
 function getMods(){
   const link=el('input',{type:'text',placeholder:'gamebanana.com/mods/566572','aria-label':'Mod link',onkeydown(e){if(e.key==='Enter')get(this.value);},oninput(){install.disabled=!this.value.trim()||state.shop.busy;}}),get=async address=>{if(await act('modFind',{link:address}))link.value='';};
@@ -235,11 +236,41 @@ function cursorPreview(){
   return live(s=>[s.mods.cursor,s.mods.tip,s.mods.arrow,s.mods.aim],([name,tip])=>name!=='Original'&&el('div',{className:'row'},el('div',{className:'aim'},el('img',{src:'cursor.png?'+Date.now(),alt:'The cursor, with a red dot where it clicks'}),el('i')),
     stack(el('strong',{},name==='My file'?'Your PNG':name),row(choice('It clicks with',[{name:'Automatic',value:null},{name:'The tip',value:true},{name:'The middle',value:false}],tip,v=>act('mods',{tip:v}))),small("The red dot is the spot that clicks. It isn't in the real cursor."))));
 }
-const wanted=()=>live(s=>s.mods,m=>{const any=m.sky!=='Original'||m.cursor!=='Original'||m.font!=='Original'||m.sound!=='Original'||m.fps||m.shiftLock||m.packs.length||m.quality>=0||m.smooth||m.loading.style!=='Original';
+const wanted=()=>live(s=>s.mods,m=>{const any=m.sky!=='Original'||m.cursor!=='Original'||m.font!=='Original'||m.sound!=='Original'||m.fps||m.plain||m.emoji!=='Original'||Object.keys(m.sounds).length||m.shiftLock||m.packs.length||m.quality>=0||m.smooth||m.loading.style!=='Original';
   return !any&&[row(button('Enable colored cursor','cursor',()=>act('mods',{cursor:'Colored arrow'}))),text('Pick a sky, a cursor, a mod or FPS mode, or enable the colored cursor to start.')];});
 // A newer Nova. Nova never installs it by itself.
 const updateNote=()=>live(s=>s.update,v=>v&&panel(title(`Nova ${v} is here`,'download'),text('To update: 1. Copy the command. 2. Close Nova. 3. Open PowerShell from the Start menu, paste it and press Enter. Your games and settings are kept.'),
   row(button('Copy the command','link',()=>act('copyUpdate',{},'Copied. Now close Nova and paste it in PowerShell.'),true),button("See what's new",'out',()=>act('open',{what:'release'})))));
+// The Extras page. Its music and party parts are also in the HUD.
+const extras=(change,done)=>act('extras',change,done),playTime=s=>{const m=Math.floor(s/60);return m<1?'Under a minute':m<60?m+' min':`${Math.floor(m/60)} h ${m%60} min`;};
+const music=()=>[live(s=>[s.extras.songs,s.live.extras],([songs,now])=>[songs>0&&[el('strong',{className:'clip'},now?.song||`${songs} songs ready`),row(button('Back','reset',()=>act('musicSkip',{by:-1})),button(now?.playing?'Pause':'Play',now?.playing?'stop':'play',()=>act('musicToggle'),true),button('Skip','play',()=>act('musicSkip',{by:1})))],
+    row(button('Add songs','plus',()=>act('musicAdd')),button('Add a folder','folder',()=>act('musicFolder')),songs>0&&button('Clear list','x',()=>act('musicClear'))),now?.music&&text(now.music,'accent')]),
+  live(s=>s.extras.songs>0&&s.extras.volume,v=>v!==false&&slider('Volume',0,1,.05,v,n=>Math.round(n*100)+'%',volume=>extras({volume})))];
+const party=()=>{ask('partyRooms').catch(()=>{});return live(s=>[s.extras.rooms,s.extras.partyRoom,s.extras.party,s.extras.partyBusy],([rooms,room,said,busy])=>[rooms.length?[select('Chat',[{value:'',name:'Pick a chat'},...rooms],room,partyRoom=>extras({partyRoom})),row(button('Call my party','people',()=>act('partyCall'),true,{disabled:!room||busy}))]:text('Start a private chat or a group in Social first.'),said&&text(said,'accent')]);};
+const shots=()=>[row(button('Screenshot','photo',()=>act('screenshot'),!isHud),button('Open folder','folder',()=>act('shotFolder'))),live(s=>s.live.extras?.shot,t=>t&&text(t,'accent'))];
+function setupCode(){
+  const code=el('input',{type:'text',placeholder:"Paste a friend's code",'aria-label':"A friend's setup code",maxLength:4000});
+  const use=async()=>{let what;try{what=await ask('setupRead',{text:code.value});}catch(e){notice(e.message);return;}if(await sure('Use this setup?',what+'. This replaces your picks for these.','Use it')){await act('setupUse',{text:code.value},'Setup loaded. Build your copy to see the sky, cursor and textures.');code.value='';}};
+  return [row(button('Copy my code','copy',()=>act('setupCopy',{},'Your setup code is copied.'),true)),el('div',{className:'row nowrap'},code,button('Use it','check',use)),small('The code has your shader, crosshairs, sky, cursor, emoji color, textures, FPS mode and season. It also works on a Mac. Your own files, name and chats are never in it.')];
+}
+// Snow, pumpkins, hearts or blossom over Nova's window.
+const pieces={Snow:['❄️','•','•'],Halloween:['🎃','👻','🦇'],Hearts:['💜','🩷','❤️'],Blossom:['🌸']};
+function falling(kind){
+  const old=$('falling');if(old?.dataset.kind===kind)return;old?.remove();if(!kind||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const c=el('canvas',{id:'falling'}),g=c.getContext('2d'),part=k=>{const v=Math.sin(k)*43758.5;return v-Math.floor(v);};c.dataset.kind=kind;c.setAttribute('aria-hidden','true');document.body.append(c);
+  const draw=ms=>{
+    if(!c.isConnected)return;requestAnimationFrame(draw);const scale=devicePixelRatio,w=innerWidth,h=innerHeight,now=ms/1000;if(c.width!==Math.round(w*scale)||c.height!==Math.round(h*scale)){c.width=Math.round(w*scale);c.height=Math.round(h*scale);}
+    g.setTransform(scale,0,0,scale,0,0);g.clearRect(0,0,w,h);g.fillStyle='#fff';
+    for(let i=1;i<=34;i++){const p=k=>part(i*k+k),high=h+60;g.globalAlpha=.2+p(5.1)*.35;g.font=`${9+p(9.2)*11}px "Segoe UI Emoji",sans-serif`;g.fillText(pieces[kind][i%pieces[kind].length],p(3.3)*w+Math.sin(now*.6+i)*18,(p(7.7)*high+now*(18+p(12.9)*30))%high-30);}
+  };requestAnimationFrame(draw);
+}
+// Sounds, emojis and textures that go into the copy.
+const moreMods=()=>[
+  panel(title('Movement sounds','sound'),live(s=>s.mods.sounds,mine=>Object.entries(state.options.moves).map(([spot,name])=>row(select(name,[{value:'Original',name:"Roblox's own"},...state.options.mods.sound,{value:'My file',name:'Your own file…'}],mine[spot]||'Original',v=>v==='My file'?act('modFile',{kind:'move',spot}):act('moveSound',{spot,name:v},`${name}: ${v==='Original'?"Roblox's own sound":v}. Build the copy to hear it.`)),
+    mine[spot]&&symbol('play','Listen to '+name,()=>new Audio(mine[spot]==='My file'?`own/move-${spot}?${Date.now()}`:`sounds/${encodeURIComponent(mine[spot])}.ogg`).play().catch(()=>notice('This sound could not be played.')),'round'),mine[spot]==='My file'&&button('Change','',()=>act('modFile',{kind:'move',spot}))))),
+    small('MP3 or OGG, up to 2 MB. Only you hear them, and games with their own sounds keep those.')),
+  panel(title('Emojis and textures','bulb'),live(s=>s.mods.emoji,e=>select('Emoji color',[{value:'Original',name:"Roblox's own"},...state.options.emojis],e,emoji=>act('mods',{emoji}))),small('Changes the colors of emojis in Roblox, like in the chat. Only you see it.'),line(),
+    live(s=>s.mods.plain,on=>toggle('Plain textures',on,plain=>act('mods',{plain}))),small("Makes plastic, studs and water smooth. Grass, brick and wood come from Roblox's servers, so those stay. FPS mode already does this."))];
 const visited=new Set();
 
 const pages={
@@ -253,8 +284,8 @@ const pages={
   library:{name:'Library',sub:'Your personal collection',draw(){return [
     el('section',{className:'panel hero'},el('div',{className:'stack'},eyebrow('Launch deck'),el('h1',{},'Your launchpad.'),text('Your Roblox collection, ready when you are.'),row(button('Add a game','plus',()=>editGame(),true),button('Themes','themes',()=>go('themes')))),orbit(()=>[state.theme.accent,state.theme.second])),
     el('div',{className:'row between'},el('div',{className:'row'},el('h2',{className:'large'},'Game collection'),live(s=>s.games.length,n=>el('span',{className:'count'},String(n)))),symbol('plus','Add a game',()=>editGame(),'round')),
-    collection(g=>state.layout.list?el('article',{className:'card list'},art(g),el('div',{className:'grow'},el('h3',{className:'clip'},g.name),el('small',{className:'mono'},'PLACE  '+g.place)),favorite(g),button('Play','play',()=>play(g),true),more(g))
-      :el('article',{className:'card'},art(g,favorite(g)),el('h3',{className:'clip',title:g.name},g.name),el('small',{className:'mono'},(g.link?'PRIVATE  ':'PLACE  ')+g.place),el('div',{className:'row between'},button('Play','play',()=>play(g),true),more(g))),'dark',()=>state.layout.list?'stack':'cards tall')];}},
+    collection(g=>state.layout.list?el('article',{className:'card list'},art(g),el('div',{className:'grow'},el('h3',{className:'clip'},g.name),el('small',{className:'mono'},'PLACE  '+g.place),state.playTime[g.place]>0&&el('small',{className:'accent'},'Played '+playTime(state.playTime[g.place]))),favorite(g),button('Play','play',()=>play(g),true),more(g))
+      :el('article',{className:'card'},art(g,favorite(g)),el('h3',{className:'clip',title:g.name},g.name),el('small',{className:'mono'},(g.link?'PRIVATE  ':'PLACE  ')+g.place),state.playTime[g.place]>0&&el('small',{className:'accent'},'Played '+playTime(state.playTime[g.place])),el('div',{className:'row between'},button('Play','play',()=>play(g),true),more(g))),'dark',()=>state.layout.list?'stack':'cards tall')];}},
   circle:{name:'AFK Circle',sub:'Circle walking for the focused Roblox window',draw(){return [panel(title('Circle walk','circle'),text('Walk a repeating loop using the standard WASD controls while the Roblox game is focused.'),
       live(s=>s.circle,c=>[choice('Walking speed',state.options.speeds,c.speed,speed=>act('circle',{speed})),select('Stop after',state.options.times.map(m=>({name:m?m+' min':'Until turned off',value:m})),c.minutes,m=>act('circle',{minutes:+m}))]),walk(),small(helpWalk+' Your PC stays awake while it runs.')),
     panel(title('Before you start','info'),small("Close chat and menus, and keep the camera steady. The path depends on the game's controls and obstacles. Roblox can still disconnect idle players. Check the experience rules before using automation, as it may put your account at risk."))];}},
@@ -272,7 +303,7 @@ const pages={
     getMods(),yourMods(),
     panel(live(s=>s.mods.fps,on=>toggle('FPS mode',on,fps=>{act('mods',{fps});if(fps)act('shader',{look:'Off'});},'gauge')),text('Makes Roblox simpler so it can run faster: flat plastic, studs and water, blurry textures, no grass, less detail far away and the lowest graphics level. Then build the copy.'),small("Turning it on turns off game shaders, because they cost frames. Pictures that a game's maker added stay, just blurrier. Roblox decides which of these settings it follows, and it can change that in an update.")),
     panel(title('Roblox background','photo'),text("Changes the color behind your games and friends in the Roblox app. You don't need to build a copy."),backdrop('home',s=>s.home,'Original')),
-    gallery(),
+    gallery(),...moreMods(),
     el('div',{className:'halves'},
       panel(title('Roblox font','font'),live(s=>[s.mods.font,s.ownFont],([name])=>[toggle('Replace UI fonts',name!=='Original',on=>act('mods',{font:on?state.options.mods.font[0]:'Original'})),name==='Original'?text('No font selected'):(()=>{const p=el('p',{className:'letters'},'Aa 123');p.style.fontFamily=font(name);return [p,text(fontName(name))];})()]),row(button('Choose TTF, OTF or ZIP','folder',()=>act('modFile',{kind:'font'})))),
       panel(title('Roblox sound','sound'),live(s=>[s.mods.sound,s.mods.target],([name,target])=>[toggle('Replace client sound',name!=='Original',on=>act('mods',{sound:on?state.options.mods.sound[1]:'Original'})),select('Sound',[{value:'ouch.ogg',name:'Damage · ouch'},{value:'oof.ogg',name:'Legacy death · oof'}],target,v=>act('mods',{target:v})),text(name==='Original'?'No sound selected':name==='My file'?'Your sound':name)]),small('Try Brick Clatter in Fonts and sounds. Games may use their own sounds.'),row(button('Choose OGG','folder',()=>act('modFile',{kind:'sound'})))),
@@ -290,6 +321,20 @@ const pages={
     studio(),
     panel(live(s=>s.mods.cursor!=='Original',on=>toggle('Roblox cursor',on,v=>act('mods',{cursor:v?'Colored arrow':'Original'}),'cursor')),text('Pick a cursor, then press Build and open Roblox above.'),cursorTiles(),
       live(s=>s.mods.arrow,c=>row(el('span',{className:'label'},'Arrow color'),el('input',{type:'color',value:c.toLowerCase(),'aria-label':'Arrow color',onchange(){act('mods',{arrow:this.value});}}),button('Choose PNG','photo',()=>act('modFile',{kind:'cursor'})))),cursorPreview())];}},
+  extras:{name:'Extras',sub:'Stats, screenshots, music, parties and more',draw(){return [playingNow(),
+    panel(title('On your screen','gauge'),live(s=>s.extras,x=>[toggle('Clock and time in this game',x.stats,stats=>extras({stats})),toggle('FPS',x.fps,fps=>extras({fps})),toggle('Clicks each second',x.clicks,clicks=>extras({clicks})),toggle('Keys and mouse buttons',x.keys,keys=>extras({keys})),select('Corner',corners,x.corner,corner=>extras({corner}))]),
+      small("Shows over Roblox, and clicks go through it. FPS counts new pictures in the Roblox window, so it can't go above what your screen shows. Windows 10 draws a yellow line around Roblox while FPS is on. The keys are W, A, S, D, Shift and Space, and nothing you press is saved.")),
+    panel(title('Screenshots and clips','photo'),shots(),small("Saves a picture of the Roblox window without Nova's HUD in Pictures, Nova. For a clip, press Win + Alt + G in the game: Windows' own Game Bar saves the last 30 seconds. Turn that on once in Windows' Settings, under Gaming, Captures.")),
+    panel(title('A look for each game','sparkles'),live(s=>s.playing,g=>g?row(button('Save this look for '+g.name,'plus',()=>act('saveLook',{},'Saved. It comes on when you join '+g.name+'.'),true)):small('Join a game, set up your shader and crosshair, then come back here and save them for that game.')),
+      live(s=>s.extras.looks,looks=>{const all=Object.entries(looks).sort((a,b)=>a[1].name.localeCompare(b[1].name));return [all.map(([root,l])=>el('div',{className:'item'},el('div',{className:'grow'},el('div',{className:'clip'},l.name),el('small',{},`Shader: ${l.shader.look} · Crosshair: ${l.crosshair.enabled?'on':'off'}`)),symbol('trash','Remove the look for '+l.name,()=>act('removeLook',{root})))),all.length>0&&small('Your normal look comes back when you leave the game.')];})),
+    panel(title('Where your server is','servers'),live(s=>[s.extras.place,s.extras.where],([on,where])=>[toggle("Show the city of the server I'm in",on,place=>extras({place})),on&&where&&text(where,'accent')]),small('Nova asks ipinfo.io where the game server\'s address is. Like every website, it also sees your own address. It can be wrong about the city.')),
+    panel(title('Party','people'),party(),live(s=>[s.extras.partyTell,s.extras.partyRoom],([on,room])=>{const t=toggle('Tell this chat when I join a game',on,partyTell=>extras({partyTell}));t.lastChild.disabled=!room;return t;}),small('Everyone in the chat who has Nova open gets a notification, and a click on it joins you. A message with your game goes into the chat.')),
+    panel(title('Music','sound'),music(),small('Plays songs from your PC. In a game, Ctrl + Alt + P plays or pauses and Ctrl + Alt + N skips.')),
+    panel(title('Zoom','search'),live(s=>[s.extras.zoom,s.live.extras?.zoom],([z,said])=>[select('Zoom',[{value:0,name:'Off'},...state.options.zooms.map(v=>({value:v,name:v+'×'}))],z||0,v=>extras({zoom:+v})),said&&text(said,'accent')]),small("Press Ctrl + Alt + Z in a game to zoom in and again to go back. It doesn't work in shooters, where it would be unfair. Clicks still go where they would without zoom.")),
+    panel(title('Discord status','chat'),live(s=>s.extras.discord,on=>toggle('Show my game on Discord',on,discord=>extras({discord}))),el('input',{type:'text',inputMode:'numeric',maxLength:24,placeholder:'Discord application ID','aria-label':'Discord application ID',value:state.extras.discordApp,onchange(){extras({discordApp:this.value});}}),live(s=>s.live.extras?.discord,t=>t&&text(t,'accent')),
+      small("This needs a free Discord application once. Open discord.com/developers, press New Application, call it Roblox or Nova, and paste its Application ID here. The ID isn't a secret. Never paste a token.")),
+    panel(title('Seasons','cloud'),live(s=>s.extras.season,now=>select('Falling things',[{value:'',name:'Off'},...state.options.seasons],now||'',season=>extras({season}))),small("Falls over Nova's window, not over Roblox. By date shows snow in December, pumpkins in October, hearts in February and blossom in April.")),
+    panel(title('Share your setup','link'),setupCode())];}},
   shaders:{name:'Shaders',sub:'Change how your games look',draw(){return [
     panel(title('Game shaders','shaders'),text("Pick a look for Roblox. It works in every game, and you don't need to build a copy."),lookTiles(),live(s=>[s.shader.look,s.shader.strength],([look,v])=>look!=='Off'&&slider('Strength',.2,1,.05,v,n=>Math.round(n*100)+'%',strength=>act('shader',{strength}))),live(s=>s.live.shader,m=>m&&text(m,'accent')),
       small("Nova records only the Roblox window and draws the look on top, so Roblox itself isn't changed. Nothing is saved or sent. Shaders stay off on the Roblox home page. In a game, a look starts once you move or look around, because Nova finds menus by watching what stays still. A big menu can still look a little different while it's open. Shaders use more power and add a tiny delay."))];}},
@@ -360,7 +405,7 @@ if(floats){
   if(isHud)$('nav').append(el('div',{className:'tabs'},link('quick','Quick'),link('hudServers','Servers','servers'),link('hudCircle','AFK','circle'),link('hudShaders','Shaders','shaders'),link('hudSkies','Skies','skies'),link('hudCursors','Cursors','cursors'),link('tools','Tools'),link('notes','Notes'),
     (()=>{const b=plain('',()=>act('chat',{open:true,enabled:true}));b.title='Open Nova Chat';b.append(svg('chat'),el('span',{},'Chat'));return b;})()));
 }else{
-  $('nav').append(el('div',{className:'brand'},el('div',{className:'logo'},mark()),el('div',{},el('b',{},'NOVA'),el('span',{},'LAUNCHER'))),eyebrow('Workspace'),el('div',{className:'links'},['home','chat','library','circle','daily','servers','mods','skies','cursors','shaders','hud','appearance','themes','guide','settings'].map(p=>link(p,pages[p].name))),
+  $('nav').append(el('div',{className:'brand'},el('div',{className:'logo'},mark()),el('div',{},el('b',{},'NOVA'),el('span',{},'LAUNCHER'))),eyebrow('Workspace'),el('div',{className:'links'},['home','chat','library','circle','daily','servers','mods','skies','cursors','shaders','extras','hud','appearance','themes','guide','settings'].map(p=>link(p,pages[p].name,p==='extras'?'sparkles':p))),
     el('div',{className:'where'},el('b',{},'LOCAL WORKSPACE'),el('p',{},'Preferences stay on this PC.'),el('span',{id:'version'})));
 }
 ask('state').then(s=>{update(s);if($('version'))$('version').textContent='NOVA  /  '+s.live.version;},e=>notice(e.message));

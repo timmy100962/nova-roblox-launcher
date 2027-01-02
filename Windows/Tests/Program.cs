@@ -340,6 +340,7 @@ Check(new Launcher(data, host).State is { Games.Count: 0, Theme.Accent: "#9B7BFF
     again.Updates.Ask = () => throw new HttpRequestException("offline"); await again.Updates.Tick();
 }
 Check(FontTip.All.Select(t => t.Id).Distinct().Count() == 7 && await Refused("fontGet", new { id = "../x" }) == "Unknown font.", "only the listed fonts can be asked for");
+await ExtrasTests.Run(Check, folder, server);
 Directory.Delete(folder, true); // Only this test's own temporary folder.
 Console.WriteLine($"Passed {count} Windows logic checks.");
 

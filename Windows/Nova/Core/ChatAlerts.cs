@@ -7,7 +7,7 @@ namespace Nova;
 /// The newest message you read in a chat.
 public sealed record ChatMark(string Id, string? At = null);
 public sealed record ChatRoom(string Id, string Kind, string? Name, string? Last);
-public sealed record ChatNews(string Room, string Title, string Place, string Text);
+public sealed record ChatNews(string Room, string Title, string Place, string Text, string? Invite = null);
 
 /// Counts the chat messages you haven't read, and shows a notification for a new one. The same rules as in the Mac's ChatAlerts.swift.
 /// The chat page tells it what's new while it's open. Otherwise it asks the server itself.
@@ -40,6 +40,19 @@ public sealed class ChatAlerts(Launcher nova, IHost host) {
         catch (Exception e) when (Offline(e)) { shareRetry = DateTime.UtcNow.AddMinutes(e is HttpRequestException { StatusCode: HttpStatusCode.NotFound } ? 60 : 1); if (now == null) shared = null; } // An older chat server doesn't have this yet.
         finally { sharing = false; }
     }
+    /// Your private chats and groups, for a party.
+    public IReadOnlyList<(string Id, string Title)> Parties { get; private set; } = [];
+    void Keep(JsonNode sync) {
+        var me = Text(sync["me"]?["id"]); var all = (sync["rooms"] as JsonArray ?? []).OfType<JsonObject>().Where(r => Text(r["id"]) != null && Text(r["status"]) != "pending")
+            .Select(r => (Text(r["id"])!, Text(r["kind"]) == "dm" ? Text((r["people"] as JsonArray)?.FirstOrDefault(p => Text(p?["id"]) != me)?["display"]) ?? "Private chat" : Text(r["name"]) ?? "Group")).ToList();
+        if (all.SequenceEqual(Parties)) return; Parties = all; nova.Tell();
+    }
+    public async Task FindParties() { var mine = run; try { if (await Get("sync", null) is { } sync && mine == run) Keep(sync); } catch (Exception e) when (Offline(e)) { } }
+    /// A name that the chat doesn't allow would stop the whole message, so then it goes without.
+    public async Task SendInvite(string room, string text, string link) {
+        if (RobloxLinks.Invite(link) == null && RobloxLinks.PlaceId(link) == null || Post == null && host.ReadSecret() == "") throw new HttpRequestException("no login");
+        try { await Send("message", new { room, text, invite = link }); } catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.UnprocessableEntity) { await Send("message", new { room, text = "Game invite", invite = link }); }
+    }
     async Task Send(string path, object body) {
         if (Post != null) { await Post(path, body); return; }
         var token = host.ReadSecret(); if (token == "") return;
@@ -48,17 +61,17 @@ public sealed class ChatAlerts(Launcher nova, IHost host) {
     }
 
     /// Someone else signed in, or nobody did.
-    public void SignedIn(bool someone) { shared = null; shareRetry = default; run++; known = null; told = default; signedOut = !someone; Counts = []; if (!someone) nova.State.ChatMarks = null; nova.Save(); }
+    public void SignedIn(bool someone) { shared = null; shareRetry = default; run++; known = null; told = default; signedOut = !someone; Counts = []; Parties = []; if (!someone) { nova.State.ChatMarks = null; nova.State.Extras.PartyRoom = ""; nova.State.Extras.PartyTell = false; } nova.Save(); }
     /// shortcut: looks every 30 seconds, and less often when nobody is at the PC, because the free server allows 500,000 calls a month. Use Supabase Realtime when that gets too slow or too much.
     public async Task Tick(bool away) {
         if (signedOut || DateTime.UtcNow - told < TimeSpan.FromSeconds(away ? 180 : 29)) return;
         told = DateTime.UtcNow; var mine = run;
         try {
             var sync = await Get("sync", null);
-            if (mine == run && sync != null) await Take([.. new[] { sync["global"] }.Concat(sync["rooms"] as JsonArray ?? []).Select(Room).OfType<ChatRoom>()], sync["me"]?["id"]?.ToString() ?? "");
+            if (mine == run && sync != null) Keep(sync); if (mine == run && sync != null) await Take([.. new[] { sync["global"] }.Concat(sync["rooms"] as JsonArray ?? []).Select(Room).OfType<ChatRoom>()], sync["me"]?["id"]?.ToString() ?? "");
         } catch (Exception e) when (Offline(e)) { if (e is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } && mine == run) { signedOut = true; if (Counts.Count > 0) { Counts = []; nova.Save(); } } }
     }
-    static bool Offline(Exception e) => e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException;
+    public static bool Offline(Exception e) => e is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException or InvalidOperationException;
     async Task<JsonNode?> Get(string path, string? room) {
         if (Load != null) return await Load(path, room);
         var token = host.ReadSecret(); if (token == "") { signedOut = true; return null; }
@@ -87,13 +100,13 @@ public sealed class ChatAlerts(Launcher nova, IHost host) {
             if (mine != run) return;
             if (found?["messages"] is not JsonArray messages) continue;
             looked[room.Id] = last;
-            var all = messages.OfType<JsonObject>().Select(m => (Id: Text(m["id"]) ?? "", Sender: Text(m["sender"]), Body: Text(m["body"]) ?? "", At: Text(m["created"]) ?? "")).ToList();
+            var all = messages.OfType<JsonObject>().Select(m => (Id: Text(m["id"]) ?? "", Sender: Text(m["sender"]), Body: Text(m["body"]) ?? "", At: Text(m["created"]) ?? "")).ToList(); string? Link(string id) => RobloxLinks.Invite(Text(messages.FirstOrDefault(m => Text(m?["id"]) == id)?["invite"]));
             var fresh = New(all, marks.GetValueOrDefault(room.Id)).Where(m => m.Sender != me).ToList();
             if (fresh.Count == 0) { now.Remove(room.Id); if (all.Count > 0) marks[room.Id] = new(all[^1].Id, all[^1].At); continue; }
             now[room.Id] = fresh.Count; var newest = fresh[^1];
             if (first || newest.Id != all[^1].Id || !nova.State.ChatNotices) continue;
             var name = Text((found["people"] as JsonArray)?.FirstOrDefault(p => Text(p?["id"]) == newest.Sender)?["display"]) ?? "Nova Chat";
-            host.Notify(new(room.Id, name, room.Kind == "dm" ? "" : room.Name ?? "", newest.Body));
+            host.Notify(new(room.Id, name, room.Kind == "dm" ? "" : room.Name ?? "", newest.Body, Link(newest.Id)));
         }
         known = looked; var same = now.Count == Counts.Count && now.All(c => Counts.GetValueOrDefault(c.Key) == c.Value) && nova.State.ChatMarks is { } before && before.Count == marks.Count && marks.All(m => before.GetValueOrDefault(m.Key) == m.Value);
         if (same) return;

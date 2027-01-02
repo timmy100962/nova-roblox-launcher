@@ -58,6 +58,7 @@ static class Serve {
         public JsonObject Status() => new() {
             ["roblox"] = true, ["shader"] = "Ready. It shows when Roblox is in front.", ["verify"] = "", ["chat"] = "/chat/", ["version"] = "test",
             ["mods"] = new JsonObject { ["ready"] = built, ["built"] = built, ["busy"] = false, ["message"] = built ? "Your copy is ready. Play and Join in Nova open it now." : "", ["failed"] = false, ["fresh"] = built },
+            ["extras"] = new JsonObject { ["zoom"] = "", ["song"] = "", ["playing"] = false, ["music"] = "", ["discord"] = "", ["shot"] = "" },
             ["walk"] = new JsonObject { ["active"] = walking, ["message"] = walking ? "Click the game within 30 seconds." : "Ready.", ["left"] = walking ? 30 : 0 }
         };
     }

@@ -52,7 +52,7 @@ static class Program {
         var link = (await Web.Images(["920587237"], false)).GetValueOrDefault("920587237"); var reply = "no link";
         if (link != null) try { using var client = new HttpClient(); reply = ((int)(await client.GetAsync(link)).StatusCode).ToString(); } catch (HttpRequestException e) { reply = e.Message; }
         var pictures = await Js("JSON.stringify([...document.images].map(i=>new URL(i.src).host+' '+i.naturalWidth))"); Check(reply != "200" || pictures.Contains("rbxcdn.com 256"), $"game pictures show: {pictures}, picture server: {reply}");
-        foreach (var page in new[] { "library", "servers", "mods", "skies", "cursors", "shaders", "circle", "daily", "hud", "appearance", "themes", "guide", "settings" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
+        foreach (var page in new[] { "library", "servers", "mods", "skies", "cursors", "shaders", "extras", "circle", "daily", "hud", "appearance", "themes", "guide", "settings" }) { await Js($"go('{page}')"); Check(await Page("document.querySelector('#page').innerText.length>40"), $"the {page} page opens"); await Picture("page-" + page); }
         // Your own font, in the zip it was downloaded in. The gallery shows it first, in its own letters.
         var star = Path.Combine(data, "star.zip"); using (var zip = System.IO.Compression.ZipFile.Open(star, System.IO.Compression.ZipArchiveMode.Create)) using (var s = zip.CreateEntry("Star.ttf").Open()) s.Write(ModBuilder.Font("Lobster"));
         nova.Nova.Got(await nova.Nova.Shop.Open(star)); await nova.Nova.Handle(new() { ["action"] = "theme", ["font"] = Mods.Own }); await Js("go('themes')");
@@ -89,11 +89,12 @@ static class Program {
     static void Mod(string data) {
         var copy = Path.Combine(data, "pretend"); string At(string path) => Path.Combine(copy, path); void Old(string path, byte[] was) { Directory.CreateDirectory(Path.GetDirectoryName(At(path))!); File.WriteAllBytes(At(path), was); }
         string[] sky = [.. new[] { "ft", "lf", "bk", "rt", "up", "dn" }.Select(s => $"PlatformContent/pc/textures/sky/sky512_{s}.tex")];
-        string[] changed = [.. sky, "content/textures/ui/LoadingBKG.png", "content/textures/Cursors/KeyboardMouse/ArrowCursor.png", "content/textures/Cursors/KeyboardMouse/ArrowFarCursor.png", "content/textures/MouseLockedCursor.png", "content/sounds/ouch.ogg", "PlatformContent/pc/textures/studs.dds"];
+        string[] changed = [.. sky, "content/textures/ui/LoadingBKG.png", "content/textures/Cursors/KeyboardMouse/ArrowCursor.png", "content/textures/Cursors/KeyboardMouse/ArrowFarCursor.png", "content/textures/MouseLockedCursor.png", "content/sounds/ouch.ogg", "PlatformContent/pc/textures/studs.dds", "content/sounds/action_jump.mp3", "content/sounds/action_falling.ogg"];
         var plain = Dds.Make([.. Enumerable.Range(0, 16 * 16 * 4).Select(i => (byte)(i * 7))], 16);
         foreach (var path in changed) Old(path, path.EndsWith(".dds") ? plain : [1]); Old("content/fonts/families/Test.json", """{"name":"Test","faces":[{"name":"Regular","assetId":"rbxasset://fonts/Test.ttf"}]}"""u8.ToArray()); Old("content/other.txt", [1]);
-        var mods = new Mods { Sky = "Milky Way", Font = "Lilita One", Cursor = "Violet Arrow", Sound = "Soft Pop", Fps = true, Quality = 1, ShiftLock = new() }; mods.Loading.Style = "Gradient";
-        new ModBuilder(Directory.CreateDirectory(Path.Combine(data, "mods")).FullName).Change(copy, mods, [("content/other.txt", [2]), ("RobloxPlayerBeta.exe", [2])]);
+        var mods = new Mods { Sky = "Milky Way", Font = "Lilita One", Cursor = "Violet Arrow", Sound = "Soft Pop", Fps = true, Quality = 1, ShiftLock = new(), Sounds = new() { ["action_jump.mp3"] = "Soft Pop", ["action_falling.ogg"] = Mods.Own } }; mods.Loading.Style = "Gradient";
+        var builder = new ModBuilder(Directory.CreateDirectory(Path.Combine(data, "mods")).FullName); var mine = Path.Combine(data, "mine.mp3"); File.WriteAllBytes(mine, [.. "ID3"u8, 4, 5]); builder.KeepMove("action_falling.ogg", mine);
+        builder.Change(copy, mods, [("content/other.txt", [2]), ("RobloxPlayerBeta.exe", [2])]);
         var same = changed.Where(p => File.ReadAllBytes(At(p)).AsSpan().SequenceEqual(p.EndsWith(".dds") ? plain : [1])).ToArray(); Check(same.Length == 0, "every kind of mod changes its files: " + string.Join(", ", same));
         Check(sky.All(p => Dds.Is(File.ReadAllBytes(At(p)))) && sky.Select(p => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(At(p))))).Distinct().Count() == 6, "the sky has six different sides");
         using (var cursor = new Bitmap(At(changed[7]))) Check(cursor.Size == new Size(64, 64) && cursor.GetPixel(34, 36).A > 100 && cursor.GetPixel(28, 26).A < 100, "the arrow's tip is in the middle, where Roblox clicks");
@@ -126,8 +127,24 @@ static class Program {
             else {
                 await Ask("verify", new { on = true, name = "PretendPlayer" }); var ends = client.X + PretendRoblox.NameAt.X + PretendRoblox.NameWide;
                 Check(await Until(() => nova.Verify.Shown.Length == 1, 12) && Math.Abs(nova.Verify.Shown[0].X - ends) < 14 && Math.Abs(nova.Verify.Shown[0].Y + nova.Verify.Shown[0].Height / 2 - client.Y - PretendRoblox.NameAt.Y - 12) < 9, $"the check is right after your name, and not after another: {string.Join(", ", nova.Verify.Shown)}, the name ends at {ends}"); await Task.Delay(300); using (Shot("game-verify")) { }
-                await Ask("verify", new { on = false }); Check(await Until(() => nova.Verify.Shown.Length == 0, 5), "it goes away");
+                await Ask("verify", new { on = true, name = "PretendPlayer", shownName = "King" });
+                Check(await Until(() => nova.Verify.Covers.Length == 1 && nova.Verify.Shown.Length == 1, 12) && nova.Verify.Covers[0].Contains(client.X + PretendRoblox.NameAt.X + 20, client.Y + PretendRoblox.NameAt.Y + 12) && nova.Verify.Covers[0].Right >= ends - 4 && nova.Verify.Shown[0].X < ends, $"a pretend name covers yours, and the check follows it: {string.Join(", ", nova.Verify.Covers)}"); await Task.Delay(300); using (Shot("game-pretend-name")) { }
+                await Ask("verify", new { on = false, shownName = "" }); Check(await Until(() => nova.Verify.Shown.Length == 0 && nova.Verify.Covers.Length == 0, 5), "it goes away");
             }
+
+            // The Extras page: numbers and keys, a screenshot, music and zoom.
+            nova.Stats.Software = true; await Ask("extras", new { stats = true, fps = true, clicks = true, keys = true, corner = "bottomLeft" }); await Front(); await Task.Delay(1500); Native.Press('W', true); await Task.Delay(200); mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0);
+            Check(await Until(() => nova.Stats.Lines.Any(l => l.EndsWith(" FPS") && l != "0 FPS") && nova.Stats.Lines.Contains("1 clicks/s"), 8) && nova.Stats.Visible && client.Contains(nova.Stats.Bounds), $"the numbers show on the game: {string.Join(", ", nova.Stats.Lines)}, {nova.Stats.Bounds}"); using (Shot("game-stats")) { } Native.Press('W', false);
+            SetCursorPos(nova.Stats.Bounds.X + 20, nova.Stats.Bounds.Y + 20); var heard = Told(data).Split("click").Length; mouse_event(2, 0, 0, 0, 0); mouse_event(4, 0, 0, 0, 0); Check(await Until(() => Told(data).Split("click").Length > heard, 5), "clicks go through the numbers");
+            await Ask("extras", new { stats = false, fps = false, clicks = false, keys = false }); Check(await Until(() => !nova.Stats.Visible, 5), "the numbers can be turned off");
+            nova.Shots = Path.Combine(data, "shots"); await Ask("screenshot"); using (var taken = new Bitmap(Directory.GetFiles(nova.Shots, "*.png").Single())) Check(taken.Size == client.Size && Math.Abs(Average(taken, new(middle.X - client.X, middle.Y - client.Y, middle.Width, middle.Height)).G - before.G) < 25, $"a screenshot of the game: {taken.Size}");
+            var song = Path.Combine(data, "song.wav"); Wave(song); nova.Music.Add([song]); await Ask("musicToggle"); await Task.Delay(700); Check(nova.Music.Playing && nova.Music.Title == "song" || nova.Music.Message.StartsWith("Nova can't play"), $"music plays, or says why not: {nova.Music.Playing} {nova.Music.Title} {nova.Music.Message}"); await Ask("musicClear"); Check(!nova.Music.Playing && nova.Music.Title == "", "an empty list stops it");
+            await Ask("extras", new { zoom = 2 }); var here = nova.Nova.Playing; if (here is { } playing) {
+                nova.Nova.Playing = (playing.Join, playing.Place with { Genre = "Shooter" }); nova.Zoom.Press(); Check(!nova.Zoom.On && nova.Zoom.Message.StartsWith("Zoom is off in"), "no zoom in a shooter"); nova.Nova.Playing = (playing.Join, playing.Place with { Genre = "Town" }); nova.Zoom.Press();
+                Check(await Until(() => nova.Shaders.Current is { Zoom: 2, Frames: > 3 }, 20), $"zoom is drawn: {nova.Zoom.Message} {nova.Shaders.Message}"); await Task.Delay(300); using (Shot("game-zoom")) { } Check(Native.GetForegroundWindow() == roblox, "the game keeps the keyboard");
+                if (nova.Zoom.On) nova.Zoom.Press(); Check(await Until(() => nova.Shaders.Current == null, 5), "and goes back");
+            } else { nova.Zoom.Press(); Check(!nova.Zoom.On && nova.Zoom.Message == "Zoom works once you're in a game.", "zoom needs a game"); }
+            await Ask("extras", new { zoom = 0 }); await Front();
 
             await Ask("shader", new { look = "Moonlight" });
             Check(await Until(() => nova.Shaders.Current?.Frames > 60, 40), $"Moonlight is drawn on Roblox: {nova.Shaders.Current?.Frames} pictures, {nova.Shaders.Message}");
@@ -196,6 +213,8 @@ static class Program {
         } finally { if (!other.HasExited) other.Kill(); }
         async Task Ask(string action, object? extra = null) { var m = System.Text.Json.JsonSerializer.SerializeToNode(extra ?? new { })!.AsObject(); m["action"] = action; await nova.Nova.Handle(m); }
     }
+    /// A second of silence.
+    static void Wave(string file) { using var w = new BinaryWriter(File.Create(file)); w.Write("RIFF"u8); w.Write(36 + 16000); w.Write("WAVEfmt "u8); w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(8000); w.Write(16000); w.Write((short)2); w.Write((short)16); w.Write("data"u8); w.Write(16000); w.Write(new byte[16000]); }
     static string Told(string data) { try { using var s = new StreamReader(new FileStream(Path.Combine(data, "heard.txt"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)); return s.ReadToEnd().ReplaceLineEndings("\n"); } catch (FileNotFoundException) { return ""; } }
     sealed class CoreFrame(Microsoft.Web.WebView2.Core.CoreWebView2Frame frame) { public async Task<string> Js(string code) => JsonNode.Parse(await frame.ExecuteScriptAsync(code).WaitAsync(TimeSpan.FromSeconds(10)))?.ToString() ?? ""; }
 }

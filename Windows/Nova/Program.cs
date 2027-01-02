@@ -24,16 +24,20 @@ static class Program {
 /// Nova's window, and everything that runs while it's open.
 sealed class MainWindow : Form, IHost {
     public readonly Launcher Nova; public readonly HudWindow Hud, Chat; public readonly ShaderController Shaders; public readonly CircleWalk Circle; public NovaView View { get; private set; } public readonly CrosshairWindow Cross = new(); public readonly OpeningWindow Opening; public readonly FakeVerifyWindows Verify = new(); readonly ModBuilder mods;
+    public readonly StatsWindow Stats; public readonly MusicPlayer Music; public readonly ZoomSwitch Zoom; readonly Shortcuts keys = new(); readonly DiscordStatus discord; string shot = "";
+    /// Where screenshots go. Tests bring their own.
+    public string Shots = Screenshot.Folder;
     readonly string folder; readonly RobloxFinder finder = new(); readonly System.Windows.Forms.Timer timer = new() { Interval = 100 }; readonly GameWatch watch; DateTime watched;
-    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking, running; int badge; NotifyIcon? tray; string newsRoom = "", newsPage = "chat";
+    readonly Native.WinEvent switched; readonly nint hook; string told = ""; bool ticking, running; int badge; NotifyIcon? tray; string newsRoom = "", newsPage = "chat"; string? newsJoin;
 
     public MainWindow(string folder, string logs) {
         this.folder = folder; mods = new(folder); Nova = new(folder, this); watch = new(Nova, logs);
         Text = "Nova Launcher"; ClientSize = new(1120, 740); MinimumSize = new(640, 480); StartPosition = FormStartPosition.CenterScreen; AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ColorTranslator.FromHtml(Nova.State.Theme.Background); Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         Controls.Add(View = Page()); Hud = new(Nova, folder, Own); Chat = new(Nova, folder, Own, true); Shaders = new(Nova, folder, logs); Opening = new(Nova, folder);
+        Stats = new(Nova); Music = new(Nova); Zoom = new(Nova, Shaders); discord = new(Nova); keys.Pressed += id => { if (id == Shortcuts.Zoom) Zoom.Press(); else if (id == Shortcuts.Music) Music.Toggle(); else Music.Skip(1); };
         Circle = new(() => finder.Front()?.Window); // The HUD doesn't count here: keys would go to it instead of the game.
-        Nova.Changed += () => { Tick(); Tell(true); };
+        Nova.Changed += () => { Music.Volume(); if (Nova.State.Extras.Music.Count == 0) Music.Empty(); Tick(); Tell(true); };
         timer.Tick += (_, _) => Tick();
         switched = (_, _, _, _, _, _, _) => { if (!IsDisposed) Tick(); }; // Another app came to the front.
         hook = Native.SetWinEventHook(3, 3, 0, switched, 0, 0, 0);
@@ -47,7 +51,7 @@ sealed class MainWindow : Form, IHost {
     protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); Native.DarkTitle(Handle); }
     /// Pictures that you picked yourself.
     byte[]? Own(string name) {
-        var file = name switch { "home.jpg" => HomeArt.File(folder), "window.jpg" => HomeArt.File(folder, "window-picture"), "loading.jpg" => HomeArt.File(folder, "loading-picture"), "own/font.ttf" => mods.Own("font"), "own/sound.ogg" => mods.Own("sound"), _ => name.StartsWith("fonts/") ? FontTip.Kept(folder, Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(name))) : null };
+        var file = name switch { "home.jpg" => HomeArt.File(folder), "window.jpg" => HomeArt.File(folder, "window-picture"), "loading.jpg" => HomeArt.File(folder, "loading-picture"), "own/font.ttf" => mods.Own("font"), "own/sound.ogg" => mods.Own("sound"), _ when name.StartsWith("own/move-") && MoveSound.Spots.ContainsKey(name[9..]) => mods.Own(name[4..]), _ => name.StartsWith("fonts/") ? FontTip.Kept(folder, Path.GetFileNameWithoutExtension(Uri.UnescapeDataString(name))) : null };
         return name == "cursor.png" ? mods.Cursor(Nova.State.Mods) : file != null && File.Exists(file) ? File.ReadAllBytes(file) : null;
     }
     protected override async void OnLoad(EventArgs e) {
@@ -59,23 +63,23 @@ sealed class MainWindow : Form, IHost {
         }
     }
     protected override void OnFormClosed(FormClosedEventArgs e) {
-        timer.Stop(); tray?.Dispose(); Opening.Close(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Verify.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
+        timer.Stop(); tray?.Dispose(); Opening.Close(); Stats.Dispose(); Music.Dispose(); keys.Dispose(); discord.Dispose(); Native.UnhookWinEvent(hook); Circle.Dispose(); Shaders.Dispose(); Cross.Dispose(); Verify.Dispose(); Chat.Close(); Hud.Close(); base.OnFormClosed(e);
     }
     void Watch() {
         if (DateTime.UtcNow - watched < TimeSpan.FromSeconds(3)) return;
         watched = DateTime.UtcNow; running = RobloxFinder.Running().Count > 0;
-        _ = watch.Tick(running); _ = Nova.Alerts.Tick(Native.Away); _ = Nova.Alerts.Share(); _ = Nova.Updates.Tick();
+        _ = watch.Tick(running); _ = Nova.Alerts.Tick(Native.Away); _ = Nova.Alerts.Share(); _ = Nova.Updates.Tick(); _ = discord.Tick();
     }
     /// The chat on this page is really in front of you.
     public bool Looking(string page) => page == "chat" ? Chat.Visible && Nova.State.Chat.Open : WindowState != FormWindowState.Minimized && Native.GetForegroundWindow() == Handle;
-    public void Notify(ChatNews news) => Balloon(news.Place == "" ? news.Title : $"{news.Title} · {news.Place}", news.Text == "" ? "New message" : news.Text, "chat", news.Room);
+    public void Notify(ChatNews news) => Balloon(news.Place == "" ? news.Title : $"{news.Title} · {news.Place}", (news.Text == "" ? "New message" : news.Text) + (news.Invite == null ? "" : "\nClick here to join."), "chat", news.Room, news.Invite);
     public void Notice(string title, string text, string page) => Balloon(title, text, page, "");
     public void Copy(string text) { try { Clipboard.SetText(text); } catch (System.Runtime.InteropServices.ExternalException) { throw new NovaException("Another app is using the clipboard. Try again."); } }
-    void Balloon(string title, string text, string page, string room) {
+    void Balloon(string title, string text, string page, string room, string? join = null) {
         if (tray == null) {
-            tray = new() { Icon = Icon, Text = "Nova Launcher", Visible = true }; tray.BalloonTipClicked += (_, _) => { if (newsPage == "chat") Nova.ChatRoom = newsRoom; ShowPage(newsPage); }; tray.Click += (_, _) => ShowPage("chat");
+            tray = new() { Icon = Icon, Text = "Nova Launcher", Visible = true }; tray.BalloonTipClicked += (_, _) => { if (newsJoin is { } link) { Open(link); return; } if (newsPage == "chat") Nova.ChatRoom = newsRoom; ShowPage(newsPage); }; tray.Click += (_, _) => ShowPage("chat");
         }
-        (newsPage, newsRoom) = (page, room); tray.ShowBalloonTip(5000, title, text, ToolTipIcon.None);
+        (newsPage, newsRoom, newsJoin) = (page, room, join); tray.ShowBalloonTip(5000, title, text, ToolTipIcon.None);
     }
     void ShowPage(string? page) { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); View.Send(new() { ["page"] = page }); }
     void Tick() {
@@ -83,7 +87,8 @@ sealed class MainWindow : Form, IHost {
         Watch();
         ticking = true;
         try { var roblox = finder.Front(Hud.IsHandleCreated ? Hud.Handle : 0, Chat.IsHandleCreated ? Chat.Handle : 0); if (Opening.Follow(roblox)) roblox = null; /* The rest waits until it's over. */ Hud.Follow(roblox); Chat.Follow(roblox);
-            var hud = Hud.Visible ? Hud.Handle : 0; Cross.Follow(Nova.State.Crosshair.Enabled && roblox != null && Shaders.InGame() ? roblox : null, Nova.State.Crosshair, hud); Verify.Follow(roblox, Nova.State.Verify, Nova.State.Verify.On && Shaders.InGame(), hud); Shaders.Tick(roblox, Cross.Visible ? Cross.Handle : hud); Tell(false); } finally { ticking = false; }
+            var hud = Hud.Visible ? Hud.Handle : 0; Cross.Follow(Nova.State.Crosshair.Enabled && roblox != null && Shaders.InGame() ? roblox : null, Nova.State.Crosshair, hud); Verify.Follow(roblox, Nova.State.Verify, Nova.State.Verify.Any && Shaders.InGame(), hud); Zoom.Follow(roblox); Stats.Follow(Nova.Playing != null || Shaders.InGame() ? roblox : null, hud);
+            keys.Set(Shortcuts.Zoom, roblox != null && Nova.State.Extras.Zoom != null); keys.Set(Shortcuts.Music, roblox != null && Nova.State.Extras.Music.Count > 0); keys.Set(Shortcuts.Skip, roblox != null && Nova.State.Extras.Music.Count > 0); Shaders.Tick(roblox, Cross.Visible ? Cross.Handle : hud); Tell(false); } finally { ticking = false; }
     }
     /// Tells the pages about a change.
     void Tell(bool always) {
@@ -106,6 +111,7 @@ sealed class MainWindow : Form, IHost {
     public void WriteSecret(string value) { if (value == "") File.Delete(Secret); else File.WriteAllBytes(Secret, ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser)); }
     public JsonObject Status() => new() {
         ["roblox"] = HasRoblox, ["shader"] = Shaders.Message, ["verify"] = Verify.Message, ["hud"] = HudReason.Say(Nova.State.Hud.Enabled, Hud.Problem, Hud.Visible, running, finder.Small), ["chat"] = NovaView.Chat, ["version"] = Application.ProductVersion.Split('+')[0], ["mods"] = mods.Status(Nova.State.Mods),
+        ["extras"] = new JsonObject { ["zoom"] = keys.Taken(Shortcuts.Zoom) ? "Another app uses Ctrl + Alt + Z, so zoom doesn't work." : Zoom.Message, ["song"] = Music.Title, ["playing"] = Music.Playing, ["music"] = Music.Message, ["discord"] = discord.Message, ["shot"] = shot },
         ["walk"] = new JsonObject { ["active"] = Circle.Active, ["message"] = Circle.Message, ["left"] = Circle.Left }
     };
     public string? RobloxFolder => ModBuilder.Installed();
@@ -123,7 +129,8 @@ sealed class MainWindow : Form, IHost {
             case "modRemove": mods.Remove(); break;
             case "modFile": {
                 var kind = message["kind"]?.ToString() ?? "";
-                if (Pick("Choose your own " + kind, ModBuilder.Filter(kind)) is not { } file) break;
+                if (Pick("Choose your own " + (kind == "move" ? "sound" : kind), ModBuilder.Filter(kind)) is not { } file) break;
+                if (kind == "move") { var spot = message["spot"]?.ToString() ?? ""; if (!MoveSound.Spots.ContainsKey(spot)) throw new NovaException("Unknown request."); mods.KeepMove(spot, file); Nova.State.Mods.Sounds[spot] = Mods.Own; Nova.Save(); break; }
                 if (kind is "mod" or "font") { var got = Nova.Got(await Nova.Shop.Open(file)); return kind == "font" && Nova.Shop.Font == null ? throw new NovaException(Nova.Shop.Message) : got; }
                 mods.Keep(kind, file); Nova.State.Mods.Set(kind, Mods.Own); if (kind == "cursor") Nova.State.Mods.Tip = null; Nova.Save(); break;
             }
@@ -134,6 +141,12 @@ sealed class MainWindow : Form, IHost {
                 if (Pick("Choose a picture", Pictures) is not { } file) break;
                 HomeArt.Keep(file, HomeArt.File(folder, name)); home.Style = "Image"; home.Picture++; Nova.Save(); break;
             }
+            case "screenshot": { var window = finder.Window; if (window == 0) throw new NovaException("Open Roblox first, and don't minimize it."); var file = await Task.Run(() => Screenshot.Take(window, Shots)); shot = $"Saved {Path.GetFileName(file)}."; break; }
+            case "shotFolder": Open(Directory.CreateDirectory(Shots).FullName); break;
+            case "musicAdd": { using var pick = new OpenFileDialog { Title = "Add songs", Multiselect = true, Filter = "Songs|" + string.Join(';', Songs.Endings.Select(e => "*" + e)) }; if (pick.ShowDialog(this) == DialogResult.OK) Music.Add(pick.FileNames); break; }
+            case "musicFolder": { using var pick = new FolderBrowserDialog { Description = "Add a folder with songs", UseDescriptionForTitle = true }; if (pick.ShowDialog(this) == DialogResult.OK) Music.Add([pick.SelectedPath]); break; }
+            case "musicToggle": Music.Toggle(); break;
+            case "musicSkip": Music.Skip(message["by"]?.ToString() == "-1" ? -1 : 1); break;
             case "modFolder": Open(Directory.CreateDirectory(Path.Combine(folder, "Roblox")).FullName); break;
             case "drag": (message["from"]?.ToString() == "chat" ? Chat : Hud).Drag(); break;
             default: throw new NovaException("Unknown request.");

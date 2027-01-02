@@ -3,7 +3,7 @@ namespace Nova;
 /// How Nova's pages are served and how the chat page, which it shares with the Mac app, talks to it.
 public static class Bridge {
     public static string Type(string file) => Path.GetExtension(file) switch {
-        ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".jpg" => "image/jpeg", ".png" => "image/png", ".ttf" => "font/ttf", ".ogg" => "audio/ogg", _ => "application/octet-stream"
+        ".html" => "text/html; charset=utf-8", ".js" => "text/javascript; charset=utf-8", ".css" => "text/css; charset=utf-8", ".jpg" => "image/jpeg", ".png" => "image/png", ".ttf" => "font/ttf", ".mp3" => "audio/mpeg", ".ogg" => "audio/ogg", _ => "application/octet-stream"
     };
     /// A picture, font or sound that a page shows. `names` are Nova's own files, like Cursors/Dot.png, and `read` opens one.
     public static byte[]? Preview(string path, string query, IEnumerable<string> names, Func<string, byte[]> read) {

@@ -53,13 +53,15 @@ public static class Web {
         return [];
     }
     sealed record Universe(long? UniverseId);
-    sealed record Details(string? Name, long RootPlaceId);
+    sealed record Details(string? Name, long RootPlaceId, string? Genre = null, string? Genre_l1 = null, string? Genre_l2 = null);
     sealed record Found(List<Details>? Data);
     /// Which game a place belongs to. Throws when Roblox doesn't answer, so Nova can try again later.
     public static async Task<RobloxPlace> FindPlace(string id) =>
         (await Get<Universe>($"https://apis.roblox.com/universes/v1/places/{id}/universe")).UniverseId is { } universe
         && (await Get<Found>($"https://games.roblox.com/v1/games?universeIds={universe}")).Data?.FirstOrDefault() is { Name: { } name } game
-            ? new(game.RootPlaceId.ToString(), name.Length > 70 ? name[..70] : name) : new(id, "Place " + id);
+            ? new(game.RootPlaceId.ToString(), name.Length > 70 ? name[..70] : name, string.Join(' ', new[] { game.Genre, game.Genre_l1, game.Genre_l2 }.Where(g => !string.IsNullOrWhiteSpace(g)))) : new(id, "Place " + id);
+    sealed record Spot(string? City, string? Region, string? Country);
+    public static async Task<string?> FindServer(string address) { if (!ServerPlace.Open(address)) return null; var spot = await Get<Spot>($"https://ipinfo.io/{address}/json"); return ServerPlace.Say(spot.City, spot.Region, spot.Country); }
     sealed record Picture(long TargetId, string? State, string? ImageUrl);
     sealed record Pictures(List<Picture>? Data);
     static readonly Dictionary<string, (string Link, DateTime Found)> Known = []; // Roblox's picture links expire.

@@ -109,3 +109,4 @@ body.hud{flex-direction:column;background:linear-gradient(145deg,#ffffff26,#ffff
 [data-nav="Icon rail"] .links .badge,[data-nav="Top navigation"] .links .badge{position:absolute;top:1px;right:1px;margin:0}.links [data-page=chat]{position:relative}@media (max-width:760px){.links .badge{position:absolute;top:1px;right:1px}}
 .chat .badge{pointer-events:none;position:absolute;right:38px}.chat:not(.open) .badge{top:0;right:0}
 iframe.opening{flex:none;width:min(100%,520px);height:auto;aspect-ratio:16/9;border-radius:12px;pointer-events:none}
+#falling{position:fixed;inset:0;width:100%;height:100%;z-index:8;pointer-events:none}

@@ -55,12 +55,12 @@ public sealed partial class Launcher(string folder, IHost host) {
         State.Daily.Turn(DateTime.Now);
         var all = JsonSerializer.SerializeToNode(State, NovaState.Json)!.AsObject();
         all["daily"]!["puzzles"] = new JsonArray([.. DailySet.Today(DateTime.Now).Select(p => (JsonNode)new JsonObject { ["title"] = p.Title, ["prompt"] = p.Prompt, ["hint"] = p.Hint })]);
-        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, openings = Opening.Styles, shapes = Crosshair.Shapes, regions = Region.All, fontTips = FontTip.All }, NovaState.Json);
+        all["options"] = JsonSerializer.SerializeToNode(new { themes = Theme.BuiltIn, looks = Shader.Looks, styles = Home.Styles, navs = Layout.Navs, speeds = Circle.Speeds.Keys, times = Circle.Times, mods = Mods.Choices, openings = Opening.Styles, shapes = Crosshair.Shapes, regions = Region.All, fontTips = FontTip.All, emojis = EmojiFont.Styles, moves = MoveSound.Spots, zooms = Extras.Zooms, seasons = Seasons.All }, NovaState.Json);
         all["packs"] = JsonSerializer.SerializeToNode(Shop.Packs.Select(p => new { p.Id, p.Name, p.Kinds, p.Credit, page = GameBanana.PageId(p.Credit), on = State.Mods.Packs.Contains(p.Id) }), NovaState.Json);
         all["shop"] = JsonSerializer.SerializeToNode(new { Shop.Message, Shop.Busy, choices = Shop.Choices.Select(c => new { c.Name, c.Detail }) }, NovaState.Json);
         all["fonts"] = JsonSerializer.SerializeToNode(Shop.Fonts);
         all["playing"] = Playing is { } now ? new JsonObject { ["name"] = now.Place.Name, ["place"] = now.Place.Root } : null;
-        all["unread"] = Alerts.Total; all.Remove("chatMarks"); all["openingPage"] = Opening.Page(State, true);
+        all["extras"] = ExtrasShown(); all["unread"] = Alerts.Total; all.Remove("chatMarks"); all["openingPage"] = Opening.Page(State, true);
         all["live"] = host.Status(); all["update"] = Updates.Newest;
         return all;
     }
@@ -142,7 +142,8 @@ public sealed partial class Launcher(string folder, IHost host) {
             case "regional":
                 if (!State.RegionLookup) throw new NovaException("Turn on region lookup first.");
                 { var place = Place(m); return JsonSerializer.SerializeToNode(new { place, servers = await Web.Regional(place, OneOf(Region.All, Text(m, "region"))) }, NovaState.Json); }
-            case "verify": State.Verify.On = Flag(m, "on") ?? State.Verify.On; if (Text(m, "name") is { } shownName) State.Verify.Name = shownName.Trim() is { Length: > 30 } cut ? cut[..30] : shownName.Trim(); break;
+            case "verify": State.Verify.On = Flag(m, "on") ?? State.Verify.On; if (Text(m, "name") is { } shownName) State.Verify.Name = Short(shownName, 30); if (Text(m, "shownName") is { } cover) State.Verify.ShownName = Short(cover, 30);
+                if (Text(m, "robux") is { } robux) State.Verify.Robux = Short(robux, 20); if (Text(m, "shownRobux") is { } more) State.Verify.ShownRobux = Short(more, 20); break;
             case "opening": State.Opening = OneOf(Opening.Styles, Text(m, "style")); break;
             case "chatNotices": State.ChatNotices = Flag(m, "on") == true; break;
             case "share": State.ShareGame = Flag(m, "on") == true; Save(); await Alerts.Share(); return true;
@@ -185,7 +186,7 @@ public sealed partial class Launcher(string folder, IHost host) {
                 if (m.ContainsKey("arrow")) (State.Mods.Arrow, State.Mods.Cursor, State.Mods.Tip) = (Color(Text(m, "arrow")), Mods.Colored, null);
                 if (m.ContainsKey("quality")) State.Mods.Quality = Mods.Qualities.Contains((int)(Number(m, "quality") ?? -9)) ? (int)Number(m, "quality")! : throw new NovaException("Pick one of the choices.");
                 if (m.ContainsKey("smooth")) State.Mods.Smooth = Mods.Smooths.Contains((int)(Number(m, "smooth") ?? -9)) ? (int)Number(m, "smooth")! : throw new NovaException("Pick one of the choices.");
-                State.Mods.Tip = Flag(m, "tip") ?? State.Mods.Tip; State.Mods.Fps = Flag(m, "fps") ?? State.Mods.Fps;
+                State.Mods.Tip = Flag(m, "tip") ?? State.Mods.Tip; State.Mods.Fps = Flag(m, "fps") ?? State.Mods.Fps; State.Mods.Plain = Flag(m, "plain") ?? State.Mods.Plain; if (m.ContainsKey("emoji")) State.Mods.Emoji = OneOf([Mods.Original, .. EmojiFont.Styles], Text(m, "emoji"));
                 if (Flag(m, "shiftLock") is { } locked) State.Mods.ShiftLock = locked ? State.Crosshair with { } : null;
                 break;
             case "crosshair": {
@@ -261,11 +262,9 @@ public sealed partial class Launcher(string folder, IHost host) {
                 host.WriteSecret(token); Alerts.SignedIn(token != ""); return true;
             case "openInvite": Open(RobloxLinks.Invite(Text(m, "url")) ?? throw new NovaException("Invalid Roblox invite.")); return true;
             case "context":
-                // The server you're in, or else the game you played last. Roblox only lets people start in a game's first place.
-                if (Playing is { } here) return new JsonObject { ["invite"] = RobloxLinks.WebUrl(here.Place.Root) + (here.Join.Closed || here.Join.Place != here.Place.Root ? "" : "&gameInstanceId=" + here.Join.Server), ["game"] = here.Place.Name };
-                var recent = State.Games.Where(g => g.Played != null).MaxBy(g => g.Played); return new JsonObject { ["invite"] = recent == null ? "" : RobloxLinks.PageUrl(recent.Place), ["game"] = recent?.Name ?? "" };
+                var (invite, inGame) = Invite(); return new JsonObject { ["invite"] = invite, ["game"] = inGame };
 
-            default: return await host.Handle(action, m);
+            default: { var (mine, answer) = await Extra(action, m); return mine ? answer : await host.Handle(action, m); }
         }
         Save();
         return true;

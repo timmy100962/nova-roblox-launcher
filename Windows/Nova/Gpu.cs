@@ -88,7 +88,7 @@ sealed class Gpu : IDisposable {
     // Effect sizes are in points, so they look the same on every screen.
     static Uniforms Start(Picture source, float scale) => new() { Pixel = new(scale / source.Width, scale / source.Height) };
     /// Draws a game. Its menus are left alone when there is a `watch`.
-    public void DrawGame(Picture source, ID3D11RenderTargetView target, string look, double strength, float scale, Watch? watch) {
+    public void DrawGame(Picture source, ID3D11RenderTargetView target, string look, double strength, float scale, Watch? watch, Size? onto = null) {
         var u = Start(source, scale); u.Mode = Array.IndexOf(Shader.Looks, look); u.Strength = (float)Math.Clamp(strength, 0, 1); u.Extra = new(1, 1, 0, 0);
         if (watch != null && u.Mode > 0) {
             var step = u; step.Mode = watch.Fresh ? 1 : 0; var c = watch.Changes;
@@ -97,7 +97,7 @@ sealed class Gpu : IDisposable {
             watch.Fresh = false; (watch.Past, watch.Next) = (watch.Next, watch.Past);
             u.Extra.Z = 1;
         }
-        Draw(game, [source.View, (watch != null && u.Mode > 0 ? watch.Past[0] : blank).View], u, [target], source.Width, source.Height);
+        Draw(game, [source.View, (watch != null && u.Mode > 0 ? watch.Past[0] : blank).View], u, [target], onto?.Width ?? source.Width, onto?.Height ?? source.Height);
     }
     /// Draws Roblox's home page with `art` behind it.
     public void DrawHome(Picture source, ID3D11RenderTargetView target, HomePage page, Picture art, float scale) {

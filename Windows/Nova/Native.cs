@@ -80,12 +80,16 @@ static class Native {
     }
     /// A mouse button is down, also when the mouse is over another app.
     public static bool Holding => GetAsyncKeyState(1) < 0 || GetAsyncKeyState(2) < 0;
+    /// A key is down, and it was pressed since the last look.
+    public static (bool Held, bool Since) Look(int code) { var state = GetAsyncKeyState(code); return (state < 0, (state & 1) != 0); }
     /// Fills a see-through window. The pixels are BGRA and already multiplied with how solid they are.
     public static void Paint(nint window, uint[] pixels, int side) {
         using var picture = new Bitmap(side, side, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-        var data = picture.LockBits(new(0, 0, side, side), System.Drawing.Imaging.ImageLockMode.WriteOnly, picture.PixelFormat); Marshal.Copy(Array.ConvertAll(pixels, p => (int)p), 0, data.Scan0, pixels.Length); picture.UnlockBits(data);
+        var data = picture.LockBits(new(0, 0, side, side), System.Drawing.Imaging.ImageLockMode.WriteOnly, picture.PixelFormat); Marshal.Copy(Array.ConvertAll(pixels, p => (int)p), 0, data.Scan0, pixels.Length); picture.UnlockBits(data); Paint(window, picture);
+    }
+    public static void Paint(nint window, Bitmap picture) {
         nint bitmap = picture.GetHbitmap(Color.FromArgb(0)), canvas = CreateCompatibleDC(0), old = SelectObject(canvas, bitmap);
-        try { if (!UpdateLayeredWindow(window, 0, 0, new Size(side, side), canvas, Point.Empty, 0, new Blend { Alpha = 255, Format = 1 }, 2)) throw new System.ComponentModel.Win32Exception(); }
+        try { if (!UpdateLayeredWindow(window, 0, 0, picture.Size, canvas, Point.Empty, 0, new Blend { Alpha = 255, Format = 1 }, 2)) throw new System.ComponentModel.Win32Exception(); }
         finally { SelectObject(canvas, old); DeleteDC(canvas); DeleteObject(bitmap); }
     }
     /// Presses or lets go of W, A, S or D the way a keyboard does.
@@ -115,6 +119,8 @@ sealed class RobloxFinder {
         return found;
     }
     /// `ours` are Nova's own panels: while you click in one, Roblox still counts as in front.
+    /// Any open Roblox window, also one behind Nova.
+    public nint Window { get { if (last != 0 && !Native.Client(last).IsEmpty) return last; foreach (var id in Running()) try { using var p = Process.GetProcessById(id); if (p.MainWindowHandle != 0) return p.MainWindowHandle; } catch (Exception e) when (e is ArgumentException or InvalidOperationException) { } return 0; } }
     public (nint Window, Rectangle Client)? Front(params nint[] ours) {
         var front = Native.GetForegroundWindow(); Small = false;
         if (front == 0) return null;

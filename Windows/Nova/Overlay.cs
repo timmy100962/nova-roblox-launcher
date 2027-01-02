@@ -9,27 +9,47 @@ using WinRT;
 
 namespace Nova;
 
-/// Films one window with Windows' own capture and draws it, changed, in a see-through window on top that clicks pass through.
-sealed class Overlay : NativeWindow, IDisposable {
+/// Films one window with Windows' own capture.
+sealed class Film : IDisposable {
     [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ICaptureInterop { nint CreateForWindow(nint window, in Guid iid); nint CreateForMonitor(nint monitor, in Guid iid); }
     [ComImport, Guid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDxgiAccess { nint GetInterface(in Guid iid); }
     [DllImport("d3d11.dll", PreserveSig = false)] static extern void CreateDirect3D11DeviceFromDXGIDevice(nint device, out nint result);
     static readonly Guid ItemId = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
-    const DirectXPixelFormat Pixels = DirectXPixelFormat.B8G8R8A8UIntNormalized;
+    readonly IDirect3DDevice device; readonly Direct3D11CaptureFramePool? pool; readonly GraphicsCaptureSession? session;
+    /// `arrived` gets every new picture, on another thread.
+    public Film(ID3D11Device from, nint target, Action<Direct3D11CaptureFramePool> arrived) {
+        using (var dxgi = from.QueryInterface<IDXGIDevice>()) { CreateDirect3D11DeviceFromDXGIDevice(dxgi.NativePointer, out var made); device = MarshalInterface<IDirect3DDevice>.FromAbi(made); Marshal.Release(made); }
+        try {
+            var pointer = GraphicsCaptureItem.As<ICaptureInterop>().CreateForWindow(target, ItemId);
+            var item = GraphicsCaptureItem.FromAbi(pointer); Marshal.Release(pointer);
+            pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
+            pool.FrameArrived += (p, _) => arrived(p);
+            session = pool.CreateCaptureSession(item); session.IsCursorCaptureEnabled = false;
+            // Windows 11 can leave out its yellow border. Windows 10 always draws it.
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) try { session.IsBorderRequired = false; } catch (UnauthorizedAccessException e) { Overlay.Border = e.Message; }
+        } catch { Dispose(); throw; }
+    }
+    public void Start() => session!.StartCapture();
+    public static ID3D11Texture2D Picture(Direct3D11CaptureFrame frame) => new(frame.Surface.As<IDxgiAccess>().GetInterface(typeof(ID3D11Texture2D).GUID));
+    public void Dispose() { session?.Dispose(); pool?.Dispose(); }
+}
 
-    public readonly nint Target; public Rectangle Client { get; private set; }
+/// Draws the picture of a window, changed, in a see-through window on top that clicks pass through.
+sealed class Overlay : NativeWindow, IDisposable {
+    public readonly nint Target; public Rectangle Client { get; private set; } public readonly double Zoom;
     /// How many pictures were drawn, for tests.
     public int Frames; public Exception? Problem;
     readonly Gpu gpu; readonly float scale; readonly Lock gate = new(); bool closed;
     readonly Gpu.Picture source; readonly IDXGISwapChain1 chain; readonly ID3D11RenderTargetView screen;
     readonly IDCompositionDevice composition; readonly IDCompositionTarget layer; readonly IDCompositionVisual visual;
-    readonly IDirect3DDevice device; readonly Direct3D11CaptureFramePool pool; readonly GraphicsCaptureSession session; readonly GraphicsCaptureItem item;
+    readonly Film film;
     readonly Point corner; Gpu.Watch? watch; HomePage? page; string look = "Off"; double strength = 1; Gpu.Picture? art;
 
-    public Overlay(Gpu gpu, nint target, Rectangle client, nint below) {
-        this.gpu = gpu; Target = target; Client = client; scale = Math.Max(1, Native.GetDpiForWindow(target) / 96f);
-        var frame = Native.Frame(target); corner = new(Math.Max(0, client.X - frame.X), Math.Max(0, client.Y - frame.Y));
-        source = gpu.Make(client.Width, client.Height);
+    public Overlay(Gpu gpu, nint target, Rectangle client, nint below, double zoom = 1) {
+        this.gpu = gpu; Zoom = zoom; Target = target; Client = client; scale = Math.Max(1, Native.GetDpiForWindow(target) / 96f);
+        var frame = Native.Frame(target); // Zoomed in, only the middle is filmed, and it is drawn as big as the window.
+        var part = new Size((int)(client.Width / zoom), (int)(client.Height / zoom)); corner = new(Math.Max(0, client.X - frame.X) + (client.Width - part.Width) / 2, Math.Max(0, client.Y - frame.Y) + (client.Height - part.Height) / 2);
+        source = gpu.Make(part.Width, part.Height);
         try {
             // On top, clicks pass through, no taskbar button, never in front of the keyboard, and drawn only by the graphics card.
             CreateHandle(new CreateParams { Caption = "Nova look", Style = unchecked((int)0x80000000), ExStyle = 0x8 | 0x20 | 0x80 | 0x80000 | 0x8000000 | 0x200000, X = client.X, Y = client.Y, Width = client.Width, Height = client.Height });
@@ -42,20 +62,12 @@ sealed class Overlay : NativeWindow, IDisposable {
                 composition = DComp.DCompositionCreateDevice<IDCompositionDevice>(dxgi);
                 composition.CreateTargetForHwnd(Handle, true, out layer).CheckError(); visual = composition.CreateVisual();
                 visual.SetContent(chain).CheckError(); layer.SetRoot(visual).CheckError(); composition.Commit().CheckError();
-                CreateDirect3D11DeviceFromDXGIDevice(dxgi.NativePointer, out var made);
-                device = MarshalInterface<IDirect3DDevice>.FromAbi(made); Marshal.Release(made);
             }
-            var pointer = GraphicsCaptureItem.As<ICaptureInterop>().CreateForWindow(target, ItemId);
-            item = GraphicsCaptureItem.FromAbi(pointer); Marshal.Release(pointer);
-            pool = Direct3D11CaptureFramePool.CreateFreeThreaded(device, Pixels, 2, item.Size);
-            pool.FrameArrived += Arrived;
-            session = pool.CreateCaptureSession(item); session.IsCursorCaptureEnabled = false;
-            // Windows 11 can leave out its yellow border. Windows 10 always draws it.
-            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348)) try { session.IsBorderRequired = false; } catch (UnauthorizedAccessException e) { Border = e.Message; }
+            film = new(gpu.Device, target, Arrived);
             Native.SetWindowPos(Handle, below == 0 ? Native.OnTop : below, client.X, client.Y, client.Width, client.Height, Native.NoActivate | Native.Show);
         } catch { Dispose(); throw; } // Nova tries again every few seconds, so nothing may stay behind.
     }
-    public void Start() => session.StartCapture();
+    public void Start() => film.Start();
     /// What Windows said about leaving out its yellow border. Windows 10 always draws it.
     public static string Border = "not asked";
     public static async Task AskBorderless() {
@@ -70,21 +82,20 @@ sealed class Overlay : NativeWindow, IDisposable {
         }
     }
     public void Move(Rectangle client) { Client = client; Native.SetWindowPos(Handle, 0, client.X, client.Y, 0, 0, Native.NoSize | Native.NoActivate | 4); }
-    void Arrived(Direct3D11CaptureFramePool from, object _) {
+    void Arrived(Direct3D11CaptureFramePool from) {
         lock (gate) {
             if (closed) return;
             try {
                 using var frame = from.TryGetNextFrame();
                 if (frame == null) return;
-                var pointer = frame.Surface.As<IDxgiAccess>().GetInterface(typeof(ID3D11Texture2D).GUID);
-                using var picture = new ID3D11Texture2D(pointer);
+                using var picture = Film.Picture(frame);
                 // While the window changes its size, Nova starts again with the new one.
                 if (corner.X + source.Width > picture.Description.Width || corner.Y + source.Height > picture.Description.Height) return;
                 gpu.Copy(picture, corner, source);
                 if (art != null) {
                     page = gpu.FindPage(source) ?? page;
                     if (page != null) gpu.DrawHome(source, screen, page, art, scale); else gpu.DrawGame(source, screen, "Off", 0, scale, null);
-                } else gpu.DrawGame(source, screen, look, strength, scale, look == "Off" ? null : watch ??= gpu.NewWatch(source.Width, source.Height, scale));
+                } else gpu.DrawGame(source, screen, look, strength, scale, look == "Off" ? null : watch ??= gpu.NewWatch(source.Width, source.Height, scale), Client.Size);
                 chain.Present(1, PresentFlags.None).CheckError(); Frames++;
             } catch (Exception e) { Problem = e; closed = true; }
         }
@@ -92,7 +103,7 @@ sealed class Overlay : NativeWindow, IDisposable {
     protected override void WndProc(ref Message m) { if (m.Msg == 0x84) m.Result = -1; else base.WndProc(ref m); } // Clicks go to the game.
     public void Dispose() {
         lock (gate) closed = true;
-        session?.Dispose(); pool?.Dispose(); DestroyHandle(); // Some parts are missing when starting failed.
+        film?.Dispose(); DestroyHandle(); // Some parts are missing when starting failed.
         foreach (var part in new IDisposable?[] { visual, layer, composition, screen, chain, watch, source }) part?.Dispose();
     }
 }
@@ -105,6 +116,8 @@ sealed class ShaderController(Launcher nova, string folder, string logs) : IDisp
     public Overlay? Current => overlay;
     /// Draws without a graphics card, for tests.
     public bool Software;
+    /// Makes the middle of a game bigger.
+    public double Zoom = 1; public bool Broken => broken;
 
     /// Roblox shows a game, not its home page. Without a log Nova can't tell, so then it says yes.
     public bool InGame() {
@@ -114,7 +127,7 @@ sealed class ShaderController(Launcher nova, string folder, string logs) : IDisp
     /// The look goes right under the window `below`.
     public void Tick((nint Window, Rectangle Client)? roblox, nint below) {
         var state = nova.State;
-        if (state.Shader.Look == "Off" && state.Home.Style == "Original") { Stop(); Message = ""; return; }
+        if (state.Shader.Look == "Off" && state.Home.Style == "Original" && Zoom == 1) { Stop(); Message = ""; return; }
         if (broken) return;
         if (gpu == null) {
             starting ??= Task.Run(async () => { await Overlay.AskBorderless(); return new Gpu(Software); });
@@ -127,18 +140,18 @@ sealed class ShaderController(Launcher nova, string folder, string logs) : IDisp
         var inGame = InGame();
         try {
             Paint(state.Home);
-            if (inGame ? state.Shader.Look == "Off" : art == null) { Stop(); Message = inGame ? "Ready. It shows on the Roblox home page." : "Ready. Shaders start when you join a game."; return; }
-            if (overlay != null && (overlay.Target != r.Window || overlay.Client.Size != r.Client.Size)) Stop();
+            var zoom = inGame ? Zoom : 1; if (inGame ? state.Shader.Look == "Off" && zoom == 1 : art == null) { Stop(); Message = inGame ? "Ready. It shows on the Roblox home page." : "Ready. Shaders start when you join a game."; return; }
+            if (overlay != null && (overlay.Target != r.Window || overlay.Client.Size != r.Client.Size || overlay.Zoom != zoom)) Stop();
             if (DateTime.UtcNow < retry) return;
             if (overlay == null) {
-                overlay = new(gpu, r.Window, r.Client, below);
+                overlay = new(gpu, r.Window, r.Client, below, zoom);
                 overlay.Use(state.Shader.Look, state.Shader.Strength, inGame ? null : art); overlay.Start();
             } else {
                 if (overlay.Client != r.Client) overlay.Move(r.Client);
                 if (Native.Under(overlay.Handle, r.Window)) Native.SetWindowPos(overlay.Handle, below == 0 ? Native.OnTop : below, 0, 0, 0, 0, Native.NoMove | Native.NoSize | Native.NoActivate);
                 overlay.Use(state.Shader.Look, state.Shader.Strength, inGame ? null : art);
             }
-            Message = overlay.Frames == 0 ? "Starting…" : inGame ? state.Shader.Look + " is on." : "Your Roblox background is on.";
+            Message = overlay.Frames == 0 ? "Starting…" : inGame ? state.Shader.Look == "Off" ? "" : state.Shader.Look + " is on." : "Your Roblox background is on.";
         } catch (Exception e) { Fail(e); }
     }
     /// Makes the picture for behind the home page again when its settings change.

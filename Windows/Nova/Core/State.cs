@@ -67,6 +67,8 @@ public sealed record Mods {
     public Crosshair? ShiftLock { get; set; } public bool Fps { get; set; }
     /// Roblox's own graphics settings, only in the copy. -1 and 0 leave them alone.
     public int Quality { get; set; } = -1; public int Smooth { get; set; }
+    /// Other colors for emojis, smooth textures, and the sounds your character makes: which file gets which sound.
+    public string Emoji { get; set; } = Original; public bool Plain { get; set; } public Dictionary<string, string> Sounds { get; set; } = [];
     /// The picture while Roblox starts.
     public Home Loading { get; set; } = new();
     /// The downloaded mods that are on.
@@ -75,9 +77,9 @@ public sealed record Mods {
     public static bool FontFile(string font, string file) => file.Split('-')[0] is var name && (name == font.Replace(" ", "") || name == "Nova" + font.Replace(" ", ""));
     public void Set(string kind, string name) { switch (kind) { case "font": Font = name; break; case "cursor": Cursor = name; break; case "sound": Sound = name; break; case "sky": Sky = name; break; } }
     (string Kind, string Name)[] Picked => [("font", Font), ("cursor", Cursor), ("sound", Sound), ("sky", Sky)];
-    public bool Any => Picked.Any(m => m.Name != Original) || ShiftLock != null || Fps || Quality >= 0 || Smooth > 0 || Loading.Style != Original || Packs.Count > 0;
-    public Mods Copy() => this with { Packs = [.. Packs], Loading = new() { Style = Loading.Style, Color = Loading.Color, Second = Loading.Second, Picture = Loading.Picture } };
-    public bool Good() => Packs != null && Loading != null && Home.Styles.Contains(Loading.Style) && Qualities.Contains(Quality) && Smooths.Contains(Smooth) && Targets.Contains(Target) &&
+    public bool Any => Picked.Any(m => m.Name != Original) || ShiftLock != null || Fps || Plain || Emoji != Original || Sounds.Count > 0 || Quality >= 0 || Smooth > 0 || Loading.Style != Original || Packs.Count > 0;
+    public Mods Copy() => this with { Packs = [.. Packs], Sounds = new(Sounds), Loading = new() { Style = Loading.Style, Color = Loading.Color, Second = Loading.Second, Picture = Loading.Picture } };
+    public bool Good() => Packs != null && Loading != null && Sounds != null && (Emoji == Original || EmojiFont.Styles.Contains(Emoji)) && Sounds.All(s => MoveSound.Spots.ContainsKey(s.Key) && (s.Value == Own || Choices["sound"].Contains(s.Value))) && Home.Styles.Contains(Loading.Style) && Qualities.Contains(Quality) && Smooths.Contains(Smooth) && Targets.Contains(Target) &&
         NovaState.Color(Arrow) != null && NovaState.Color(Loading.Color) != null && NovaState.Color(Loading.Second) != null && (Cursor != Drawn || Aim != null) &&
         Picked.All(m => m.Name == Original || m.Name == Own && m.Kind is "font" or "cursor" or "sound" || m.Name is Colored or Drawn && m.Kind == "cursor" || m.Kind == "font" && FontTip.All.Any(t => t.Name == m.Name) || Choices[m.Kind].Contains(m.Name));
 }
@@ -109,6 +111,8 @@ public sealed partial class NovaState {
     /// The animation over Roblox when it opens.
     public string Opening { get; set; } = "Warp";
     public FakeVerify Verify { get; set; } = new();
+    /// The Extras page, and seconds played by each game's first place.
+    public Extras Extras { get; set; } = new(); public Dictionary<string, double> PlayTime { get; set; } = [];
     /// What you read in each chat, and whether new messages show a notification.
     public Dictionary<string, ChatMark>? ChatMarks { get; set; }
     public bool ChatNotices { get; set; } = true;
@@ -134,7 +138,7 @@ public sealed partial class NovaState {
         Circle ??= new(); if (!Circle.Speeds.ContainsKey(Circle.Speed ?? "") || !Circle.Times.Contains(Circle.Minutes)) Circle = new();
         foreach (var h in new[] { Hud ??= new(), Chat ??= new() }) { if (!Hud.Corners.Contains(h.Corner)) h.Corner = "topRight"; if (h is not { X: >= 0 and <= 1, Y: >= 0 and <= 1 }) h.X = h.Y = null; }
         if (Mods?.Good() != true) Mods = new(); Mods.ShiftLock = Mods.ShiftLock?.Checked(); Mods.Aim = Mods.Aim?.Checked(); Crosshair = (Crosshair ?? new()).Checked();
-        Verify ??= new(); Verify.Name ??= ""; UpdateTold ??= "";
+        Verify ??= new(); Verify.Name ??= ""; Verify.ShownName ??= ""; Verify.Robux ??= ""; Verify.ShownRobux ??= ""; Extras = (Extras ?? new()).Checked(); PlayTime = (PlayTime ?? []).Where(t => RobloxLinks.ValidId(t.Key) == t.Key && double.IsFinite(t.Value) && t.Value > 0).ToDictionary(); UpdateTold ??= "";
         if (!Nova.Opening.Styles.Contains(Opening)) Opening = "Warp"; if (ChatMarks?.Values.Any(m => m?.Id == null) == true) ChatMarks = null;
         Daily ??= new(); Daily.Completed ??= [];
         return this;
