@@ -1,4 +1,4 @@
-# Nova Launcher 3.9.1
+# Nova Launcher 3.10
 
 Nova is a Roblox launcher and workspace for Mac and Windows. The Mac app targets Apple Silicon and macOS 14 or later. macOS 26 uses native Liquid Glass surfaces, with a material fallback on earlier versions.
 
